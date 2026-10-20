@@ -1,0 +1,211 @@
+package client
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func newTestClient(t *testing.T, handler http.HandlerFunc, devkitRun string) *Client {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	c, err := New(Config{
+		Endpoint:  srv.URL + "/api/v1/",
+		Token:     "secret-token",
+		UserAgent: "terraform-provider-coolify/test",
+		DevkitRun: devkitRun,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestClient_requestHeadersAndBody(t *testing.T) {
+	var got *http.Request
+	var gotBody []byte
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		got = r
+		gotBody, _ = io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"uuid":"abc123"}`))
+	}, "run-42")
+
+	uuid, err := c.CreateProject(t.Context(), CreateProjectRequest{Name: "demo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if uuid != "abc123" {
+		t.Errorf("uuid = %q, want abc123", uuid)
+	}
+	checks := map[string][2]string{
+		"method":        {got.Method, http.MethodPost},
+		"path":          {got.URL.Path, "/api/v1/projects"},
+		"Authorization": {got.Header.Get("Authorization"), "Bearer secret-token"},
+		"Content-Type":  {got.Header.Get("Content-Type"), "application/json"},
+		"Accept":        {got.Header.Get("Accept"), "application/json"},
+		"User-Agent":    {got.Header.Get("User-Agent"), "terraform-provider-coolify/test"},
+		DevkitRunHeader: {got.Header.Get(DevkitRunHeader), "run-42"},
+		"body":          {string(gotBody), `{"name":"demo"}`},
+	}
+	for name, c := range checks {
+		if c[0] != c[1] {
+			t.Errorf("%s = %q, want %q", name, c[0], c[1])
+		}
+	}
+}
+
+func TestClient_noDevkitHeaderByDefault(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := r.Header[DevkitRunHeader]; ok {
+			t.Errorf("%s header sent although DevkitRun is empty", DevkitRunHeader)
+		}
+		_, _ = w.Write([]byte(`{"uuid":"x","name":"demo","description":""}`))
+	}, "")
+	if _, err := c.GetProject(t.Context(), "x"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClient_updateSendsNullDescription(t *testing.T) {
+	var gotBody []byte
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		gotBody, _ = io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"uuid":"x","name":"demo","description":""}`))
+	}, "")
+	if err := c.UpdateProject(t.Context(), "x", UpdateProjectRequest{Name: "demo"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"name":"demo","description":null}`; string(gotBody) != want {
+		t.Errorf("body = %s, want %s", gotBody, want)
+	}
+}
+
+func TestClient_notFound(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"Project not found."}`))
+	}, "")
+	_, err := c.GetProject(t.Context(), "missing")
+	if !IsNotFound(err) {
+		t.Fatalf("IsNotFound(%v) = false, want true", err)
+	}
+	if want := "GET /projects/missing: HTTP 404: Project not found."; err.Error() != want {
+		t.Errorf("error = %q, want %q", err.Error(), want)
+	}
+}
+
+func TestClient_validationErrorKeepsMessages(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = w.Write([]byte(`{"message":"Validation failed.","errors":{"name":["The name must be at least 3 characters."],"foo":["This field is not allowed."]}}`))
+	}, "")
+	_, err := c.CreateProject(t.Context(), CreateProjectRequest{Name: "x"})
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("error %v is not *APIError", err)
+	}
+	if apiErr.StatusCode != http.StatusUnprocessableEntity || IsNotFound(err) {
+		t.Errorf("status = %d, want 422", apiErr.StatusCode)
+	}
+	want := "POST /projects: HTTP 422: Validation failed.\n" +
+		"  foo: This field is not allowed.\n" +
+		"  name: The name must be at least 3 characters."
+	if err.Error() != want {
+		t.Errorf("error =\n%s\nwant\n%s", err.Error(), want)
+	}
+}
+
+func TestClient_nonJSONError(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte("<html>Bad Gateway</html>"))
+	}, "")
+	err := c.DeleteProject(t.Context(), "x")
+	if want := "DELETE /projects/x: HTTP 502: <html>Bad Gateway</html>"; err == nil || err.Error() != want {
+		t.Errorf("error = %v, want %q", err, want)
+	}
+}
+
+func TestNew_validation(t *testing.T) {
+	for _, endpoint := range []string{"", "coolify.example.com", "ftp://coolify.example.com", "https://"} {
+		if _, err := New(Config{Endpoint: endpoint, Token: "t"}); err == nil {
+			t.Errorf("New(endpoint %q) succeeded, want error", endpoint)
+		}
+	}
+	if _, err := New(Config{Endpoint: "https://coolify.example.com/api/v1"}); err == nil {
+		t.Error("New without token succeeded, want error")
+	}
+}
+
+// TestRequestsMatchSpec makes sure every request type only has fields that the
+// operation's request body in api/openapi.json declares. Coolify answers 422
+// "This field is not allowed." for any other field.
+func TestRequestsMatchSpec(t *testing.T) {
+	for opID, req := range map[string]any{
+		"create-project":         CreateProjectRequest{},
+		"update-project-by-uuid": UpdateProjectRequest{},
+	} {
+		allowed := specRequestFields(t, opID)
+		for _, field := range jsonFields(reflect.TypeOf(req)) {
+			if !allowed[field] {
+				t.Errorf("%T sends %q, which %s does not accept (spec fields: %v)", req, field, opID, allowed)
+			}
+		}
+	}
+}
+
+func specRequestFields(t *testing.T, operationID string) map[string]bool {
+	t.Helper()
+	raw, err := os.ReadFile("../../api/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec struct {
+		Paths map[string]map[string]struct {
+			OperationID string `json:"operationId"`
+			RequestBody struct {
+				Content map[string]struct {
+					Schema struct {
+						Properties map[string]json.RawMessage `json:"properties"`
+					} `json:"schema"`
+				} `json:"content"`
+			} `json:"requestBody"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		t.Fatal(err)
+	}
+	for _, ops := range spec.Paths {
+		for _, op := range ops {
+			if op.OperationID == operationID {
+				fields := map[string]bool{}
+				for name := range op.RequestBody.Content["application/json"].Schema.Properties {
+					fields[name] = true
+				}
+				return fields
+			}
+		}
+	}
+	t.Fatalf("operation %s not found in spec", operationID)
+	return nil
+}
+
+func jsonFields(typ reflect.Type) []string {
+	var fields []string
+	for i := range typ.NumField() {
+		name, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ",")
+		if name != "" && name != "-" {
+			fields = append(fields, name)
+		}
+	}
+	return fields
+}

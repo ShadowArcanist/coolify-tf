@@ -1,0 +1,73 @@
+package client
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+)
+
+// APIError is returned for every non-2xx answer of the Coolify API.
+type APIError struct {
+	Method     string
+	Path       string
+	StatusCode int
+	// Message is the "message" field of the answer, verbatim (e.g. "Project not found.").
+	Message string
+	// Errors holds the per-field validation errors of a 422 answer, verbatim.
+	Errors map[string][]string
+	// Body is the raw answer, used when it is not the usual JSON shape.
+	Body string
+}
+
+func (e *APIError) Error() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s %s: HTTP %d", e.Method, e.Path, e.StatusCode)
+	switch {
+	case e.Message != "":
+		b.WriteString(": " + e.Message)
+	case e.Body != "":
+		b.WriteString(": " + e.Body)
+	}
+	fields := make([]string, 0, len(e.Errors))
+	for field := range e.Errors {
+		fields = append(fields, field)
+	}
+	sort.Strings(fields)
+	for _, field := range fields {
+		fmt.Fprintf(&b, "\n  %s: %s", field, strings.Join(e.Errors[field], " "))
+	}
+	return b.String()
+}
+
+// IsNotFound reports whether err is an API answer with status 404.
+func IsNotFound(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
+}
+
+func newAPIError(method, path string, status int, body []byte) *APIError {
+	e := &APIError{Method: method, Path: path, StatusCode: status}
+	var payload struct {
+		Message string              `json:"message"`
+		Errors  map[string][]string `json:"errors"`
+		// Some endpoints put the detail in "error" (e.g. 400 "Invalid request.").
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(body, &payload); err == nil && payload.Message != "" {
+		e.Message = payload.Message
+		if payload.Error != "" {
+			e.Message += " " + payload.Error
+		}
+		e.Errors = payload.Errors
+		return e
+	}
+	const maxBody = 1000
+	e.Body = strings.TrimSpace(string(body))
+	if len(e.Body) > maxBody {
+		e.Body = e.Body[:maxBody] + "..."
+	}
+	return e
+}
