@@ -42,7 +42,7 @@ make build     # go build ./...
 make test      # unit tests and tests against a fake Coolify API (no instance needed)
 make testacc   # acceptance tests against a real Coolify instance (see below)
 make generate  # format examples and regenerate docs/
-make lint      # golangci-lint (pinned in tools/golangci-lint)
+make lint      # golangci-lint, pinned in tools/golangci-lint
 ```
 
 Acceptance tests create and delete real resources (names start with `tfacc-`). They need:

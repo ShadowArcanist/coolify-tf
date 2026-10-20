@@ -6,11 +6,14 @@ build:
 install: build
 	go install -v ./...
 
+# golangci-lint is pinned in its own module (tools/golangci-lint) so its
+# dependencies never mix with the provider's.
 lint:
-	golangci-lint run
+	go tool -modfile=tools/golangci-lint/go.mod golangci-lint run ./...
 
+# Formats examples/ and regenerates docs/ (directives in main.go).
 generate:
-	cd tools; go generate ./...
+	go generate ./...
 
 fmt:
 	gofmt -s -w -e .

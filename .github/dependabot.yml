@@ -14,9 +14,11 @@ updates:
         patterns:
           - "github.com/hashicorp/terraform-plugin-*"
   - package-ecosystem: "gomod"
-    directory: "/tools"
+    directories:
+      - "/tools"
+      - "/tools/golangci-lint"
     schedule:
-      interval: "daily"
+      interval: "weekly"
   - package-ecosystem: "github-actions"
     directory: "/"
     groups:
