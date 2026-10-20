@@ -1,9 +1,11 @@
 # Examples
 
-This directory contains examples that are mostly used for documentation, but can also be run/tested manually via the Terraform CLI.
+These examples are used in the generated documentation (`docs/`) and can also be run with the Terraform CLI.
 
-The document generation tool looks for files in the following locations by default. All other *.tf files besides the ones mentioned below are ignored by the documentation tool. This is useful for creating examples that can run and/or are testable even if some parts are not relevant for the documentation.
+The documentation tool (tfplugindocs) reads these files:
 
-* **provider/provider.tf** example file for the provider index page
-* **data-sources/`full data source name`/data-source.tf** example file for the named data source page
-* **resources/`full resource name`/resource.tf** example file for the named data source page
+* **provider/provider.tf**: example for the provider page
+* **resources/`resource name`/resource.tf**: example for the resource page
+* **resources/`resource name`/import.sh**: import example for the resource page
+
+Run `go generate ./...` after changing an example.
