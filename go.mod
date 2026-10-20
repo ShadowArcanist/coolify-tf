@@ -1,4 +1,4 @@
-module github.com/coollabsio/terraform-provider-coolify
+module github.com/coollabsio/coolify-terraform
 
 go 1.25.8
 

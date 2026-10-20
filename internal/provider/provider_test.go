@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coollabsio/terraform-provider-coolify/internal/client"
+	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"

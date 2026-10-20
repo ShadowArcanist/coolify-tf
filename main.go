@@ -5,7 +5,7 @@ import (
 	"flag"
 	"log"
 
-	"github.com/coollabsio/terraform-provider-coolify/internal/provider"
+	"github.com/coollabsio/coolify-terraform/internal/provider"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 )
 
