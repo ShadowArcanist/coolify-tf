@@ -124,6 +124,19 @@ func TestClient_validationErrorKeepsMessages(t *testing.T) {
 	}
 }
 
+func TestClient_validationErrorWithStringField(t *testing.T) {
+	// Some Coolify checks answer {"errors": {"field": "message"}} instead of a list.
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = w.Write([]byte(`{"message":"Validation failed.","errors":{"dockerfile":"The dockerfile should be base64 encoded."}}`))
+	}, "")
+	_, err := c.CreateProject(t.Context(), CreateProjectRequest{Name: "demo"})
+	want := "POST /projects: HTTP 422: Validation failed.\n  dockerfile: The dockerfile should be base64 encoded."
+	if err == nil || err.Error() != want {
+		t.Errorf("error = %v, want %q", err, want)
+	}
+}
+
 func TestClient_nonJSONError(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)

@@ -51,8 +51,10 @@ func IsNotFound(err error) bool {
 func newAPIError(method, path string, status int, body []byte) *APIError {
 	e := &APIError{Method: method, Path: path, StatusCode: status}
 	var payload struct {
-		Message string              `json:"message"`
-		Errors  map[string][]string `json:"errors"`
+		Message string `json:"message"`
+		// Field errors are a list of strings ({"name": ["..."]}) from the Laravel
+		// validator, but some checks send a single string ({"dockerfile": "..."}).
+		Errors map[string]json.RawMessage `json:"errors"`
 		// Some endpoints put the detail in "error" (e.g. 400 "Invalid request.").
 		Error string `json:"error"`
 	}
@@ -61,7 +63,21 @@ func newAPIError(method, path string, status int, body []byte) *APIError {
 		if payload.Error != "" {
 			e.Message += " " + payload.Error
 		}
-		e.Errors = payload.Errors
+		for field, raw := range payload.Errors {
+			var list []string
+			var single string
+			switch {
+			case json.Unmarshal(raw, &list) == nil:
+			case json.Unmarshal(raw, &single) == nil:
+				list = []string{single}
+			default:
+				list = []string{string(raw)}
+			}
+			if e.Errors == nil {
+				e.Errors = map[string][]string{}
+			}
+			e.Errors[field] = list
+		}
 		return e
 	}
 	const maxBody = 1000
