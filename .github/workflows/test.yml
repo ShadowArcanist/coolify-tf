@@ -52,9 +52,10 @@ jobs:
           git diff --compact-summary --exit-code || \
             (echo; echo "Unexpected difference in directories after code generation. Run 'make generate' command and commit."; exit 1)
 
-  # Run acceptance tests in a matrix with Terraform CLI versions
+  # Run unit tests, fake API tests and (when the secrets exist) acceptance tests
+  # in a matrix with Terraform CLI versions.
   test:
-    name: 'Acceptance Tests: Terraform ${{ matrix.terraform }}'
+    name: 'Tests: Terraform ${{ matrix.terraform }}'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -63,8 +64,9 @@ jobs:
       matrix:
         # Terraform versions
         terraform:
-          - '1.13.*'
           - '1.14.*'
+          - '1.15.*'
+          - '1.16.*'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -77,6 +79,9 @@ jobs:
           terraform_wrapper: false
       - run: go mod download
       - env:
-          TF_ACC: "1"
-        run: go test -v -cover ./internal/provider/
+          # Acceptance tests only run when a Coolify instance is configured.
+          TF_ACC: ${{ secrets.COOLIFY_ENDPOINT != '' && '1' || '' }}
+          COOLIFY_ENDPOINT: ${{ secrets.COOLIFY_ENDPOINT }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: go test -v -cover ./...
         timeout-minutes: 10
