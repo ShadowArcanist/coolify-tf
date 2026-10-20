@@ -1,0 +1,239 @@
+# AGENTS.md
+
+Rules for AI agents (and humans) who write code in this repository: the official
+Terraform provider for [Coolify](https://coolify.io).
+
+## Ground rules
+
+- Source of truth is the Coolify API at the tag in [`api/README.md`](api/README.md)
+  (now `v4.4.6`): the spec [`api/openapi.json`](api/openapi.json) and, when the spec is
+  unclear or wrong, the Coolify source at that tag
+  (`routes/api.php`, `app/Http/Controllers/Api/*.php`, `app/Models/*.php`,
+  `bootstrap/helpers/api.php`, `app/Support/ValidationPatterns.php`).
+  Read the controller before you model a resource. Link the lines you relied on in your PR.
+- Never copy code from community Coolify providers. Write it fresh.
+- Never put secrets in the repository: no tokens, no `.env`, no Terraform state.
+  The provider reads secrets only from its configuration or the environment.
+- Keep it simple: hand-written resources, plain Go, no code generators, no helper
+  layers "for later". Copy the shape of `coolify_project` for a new resource.
+- Commits: one-line conventional subject (`feat: add coolify_server resource`),
+  no body, no trailers. Every commit must pass `go build ./...`.
+
+## Stack
+
+| What | Version | Where |
+|---|---|---|
+| Go | 1.25 (`go.mod`) | |
+| terraform-plugin-framework | v1.19 | provider, resources |
+| terraform-plugin-framework-validators | v0.19 | plan-time validation |
+| terraform-plugin-testing | v1.16 | acceptance and fake API tests |
+| tfplugindocs | v0.25 | `docs/`, pinned in `tools/go.mod` (Go `tool` directive) |
+| golangci-lint | v2.15 | pinned in `tools/golangci-lint/go.mod` (own module, as upstream recommends) |
+| Terraform CLI | >= 1.0 for users; tests use the `terraform` on `PATH` | |
+
+## Layout
+
+```
+main.go                      provider server + go:generate directives (docs)
+api/openapi.json             Coolify OpenAPI spec, unchanged copy (see api/README.md)
+internal/client/             hand-written typed API client
+  client.go                  Config, New, do(): auth, JSON, User-Agent, X-Devkit-Run
+  errors.go                  APIError (status + message + field errors), IsNotFound
+  projects.go                one file per API area: types + methods
+internal/provider/
+  provider.go                provider schema and Configure (endpoint, token)
+  <name>_resource.go         one file per resource
+  <name>_resource_test.go    test cases, run against real Coolify and the fake
+  fake_coolify_test.go       in-memory Coolify API for tests (httptest)
+examples/                    examples used by the docs
+docs/                        generated, do not edit by hand
+tools/                       pinned tools (tfplugindocs, golangci-lint)
+```
+
+## Provider configuration
+
+| Attribute | Env | Notes |
+|---|---|---|
+| `endpoint` | `COOLIFY_ENDPOINT` | Full base URL including `/api/v1`. Config wins over env. |
+| `token` | `COOLIFY_TOKEN` | Sensitive. Prefer the env var. |
+| | `DEVKIT_RUN` | Optional. Sent as `X-Devkit-Run` header so the devkit can group recorded calls. |
+
+The client sends `Authorization: Bearer <token>`, `Accept: application/json`,
+`Content-Type: application/json` (with a body) and
+`User-Agent: terraform-provider-coolify/<version>`.
+
+## How to add a resource
+
+1. Read the controller methods for create, get, update and delete at the pinned tag.
+   Write down: the `$allowedFields` of create and update, the validation rules,
+   what create returns, what GET returns (and what it hides), status codes.
+2. Client (`internal/client/<area>.go`):
+   - a response struct with only the fields the provider uses,
+   - a `Create…Request` and `Update…Request` struct with **exactly** the fields that
+     endpoint accepts (they differ: e.g. create often takes `project_uuid`, update does not),
+   - methods that call `c.do(...)`.
+   - Add the operation ids to `TestRequestsMatchSpec` in `internal/client/client_test.go`.
+     If the spec is wrong and the controller accepts a field the spec lacks, say so in the
+     PR and handle it explicitly in the test.
+3. Resource (`internal/provider/<name>_resource.go`), copy `project_resource.go`:
+   - `uuid`: Computed + `UseStateForUnknown()`.
+   - Fields the API cannot change after create: `RequiresReplace()`.
+   - Secrets: `Sensitive: true`.
+   - Create: POST, then GET by uuid and set state from the GET (create returns only `{uuid}`).
+   - Read: GET; `client.IsNotFound(err)` means `resp.State.RemoveResource(ctx)`.
+   - Update: PATCH with only update-allowed fields, then GET.
+   - Delete: DELETE; treat 404 as success.
+   - Import: `ImportStatePassthroughID` on `uuid`.
+   - Normalise what Coolify normalises (see quirks), so the second plan is empty.
+4. Register it in `CoolifyProvider.Resources`.
+5. Fake API: add the endpoints to `fake_coolify_test.go`, copying the controller
+   (allowed fields, validation messages, status codes, answer shapes).
+6. Tests (`<name>_resource_test.go`), see below.
+7. Example `examples/resources/coolify_<name>/resource.tf` and `import.sh`, then `go generate ./...`.
+8. Run the checks in "Before you commit".
+
+## Resource contract
+
+Every resource must pass these checks. The devkit shows them per resource.
+
+| Check | Proves | How the test proves it |
+|---|---|---|
+| create | apply creates it with the config values | step with `plancheck.ExpectResourceAction(..., Create)` + state checks + compare with a GET |
+| read | state equals what the API returns | `ConfigStateChecks` on every attribute, `testCheck…MatchesAPI` |
+| idempotent | second plan is empty | framework plan after apply + `PostApplyPostRefresh: ExpectEmptyPlan()` |
+| update | updatable fields update in place | step with `ExpectResourceAction(..., Update)`, uuid unchanged (`statecheck.CompareValue`) |
+| replace | create-only fields plan a replace | step with `ExpectResourceAction(..., DestroyBeforeCreate)` (only if the resource has such fields) |
+| import | import by uuid equals the created state | `ImportState` + `ImportStateVerify` + `ImportStateVerifyIdentifierAttribute: "uuid"` |
+| delete | destroy removes it, GET is 404 after | `CheckDestroy` expects `client.IsNotFound` |
+| disappears | deleted in the UI means plan creates it again | `Check` deletes it via API, `ExpectNonEmptyPlan: true`, plan action Create |
+| sensitive | secrets are marked sensitive | `Sensitive: true` in the schema, schema unit test |
+| accepted | the API accepts every request | fake API fails the test on any 4xx/5xx except 404 on GET/DELETE; the devkit proxy does the same for real runs |
+
+## Test patterns
+
+- Each scenario is a function that returns a `resource.TestCase`, e.g. `testProjectBasic(t)`.
+  It runs twice:
+  - `TestAcc<Name>_<case>` with `resource.Test`: real Coolify, needs `TF_ACC=1`,
+    `COOLIFY_ENDPOINT`, `COOLIFY_TOKEN`. Skipped otherwise.
+  - `Test<Name>_<case>` with `resource.UnitTest` after `newFakeCoolify(t)`: the fake API,
+    always runs with `go test ./...`.
+  The case reads endpoint and token from the environment, so the same steps hit both.
+- Case names: `_basic` (create, read, idempotent, delete), `_update`, `_replace` (if needed),
+  `_import`, `_disappears`. Extra fake-only tests: `_validation`, `_schema`.
+- Names of real resources start with `tfacc-` (`acctest.RandomWithPrefix("tfacc")`) so
+  leftovers are easy to find and delete.
+- Checks that call the API use `testClient(t)` (same env as the provider).
+- The fake API copies Coolify: if you change it, cite the controller lines in a comment.
+- Commands:
+  ```shell
+  go test ./... -count=1                                   # unit + fake API tests
+  TF_ACC=1 go test ./internal/provider -run TestAccProject -count=1 -v   # real Coolify
+  ```
+
+## Coolify API quirks (v4.4.6)
+
+Links point to the Coolify source at the tag. Check them again when the tag changes.
+
+1. **Unknown fields are rejected.** Create and update compare the request keys with
+   `$allowedFields` and answer `422 {"message":"Validation failed.","errors":{"<field>":["This field is not allowed."]}}`.
+   Send only allowed fields; never send computed or read-only fields back.
+   [ProjectController.php#L238-L270](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ProjectController.php#L238-L270),
+   same pattern in every controller (e.g. `$allowedFields` in
+   [ApplicationsController.php#L1251](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L1251)).
+2. **Create returns only the uuid.** `201 {"uuid": "..."}`; read the object with a GET
+   after create. Update often answers `201` (not 200) with a partial object; also GET after.
+   [ProjectController.php#L272-L278](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ProjectController.php#L272-L278),
+   [#L395-L399](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ProjectController.php#L395-L399).
+3. **Request bodies must be non-empty JSON.** No `Content-Type: application/json`, invalid
+   JSON or `{}` answer 400 (`"Empty JSON."`). An update must send at least one field.
+   [bootstrap/helpers/api.php#L418-L441](https://github.com/coollabsio/coolify/blob/v4.4.6/bootstrap/helpers/api.php#L418-L441).
+4. **Strings are trimmed and `""` becomes `null`** (Laravel `TrimStrings` and
+   `ConvertEmptyStringsToNull` run on every request).
+   [app/Http/Kernel.php#L59-L60](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Kernel.php#L59-L60).
+   On top, `name` and `description` of several models go through `strip_tags`, so a `null`
+   description is stored as `""`.
+   [HasSafeStringAttribute.php](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Traits/HasSafeStringAttribute.php).
+   So: model "no value" as null in Terraform, map `""` from the API to null, and reject
+   `""` in config (`stringvalidator.LengthAtLeast(1)`), otherwise plans never settle.
+5. **Some fields are base64 in the request.** The API rejects plain text with
+   422 `"The <field> should be base64 encoded."`:
+   `dockerfile` ([ApplicationsController.php#L2158-L2175](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L2158-L2175)),
+   `custom_labels` ([#L4914-L4932](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L4914-L4932)),
+   `custom_nginx_configuration` ([#L1348-L1356](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L1348-L1356)),
+   service `docker_compose_raw` ([ServicesController.php#L714-L727](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ServicesController.php#L714-L727), update [#L1263-L1276](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ServicesController.php#L1263-L1276)).
+   Careful: the application endpoints check `docker_compose_raw` as a plain string
+   ([ApplicationsController.php#L1284-L1297](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L1284-L1297)),
+   and `custom_labels` is stored base64 again ([#L4932](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L4932)).
+   Let users write plain text in HCL, encode in the provider, and check per field what GET
+   returns before you compare it with state. Not verified against a real instance yet.
+   Field errors of these checks are a single string, not a list; `APIError` handles both.
+6. **Sensitive fields are hidden unless the token may read them.** `can_read_sensitive` is
+   true only when the token has `root` or `read:sensitive` **and** the user is admin/owner
+   of the team ([ApiSensitiveData.php](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Middleware/ApiSensitiveData.php)).
+   Otherwise GET leaves out e.g. `custom_labels`, `dockerfile`, `docker_compose_raw`,
+   webhook secrets, `http_basic_auth_password`, env `value`/`real_value`
+   ([ApplicationsController.php#L105-L135](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L105-L135)).
+   Env values with `is_shown_once` are always hidden. In Read, keep the state value when the
+   API does not return such a field; never set it to null. Mark them `Sensitive`.
+7. **Env vars are addressed by key; only bulk upserts.** `POST /applications/{uuid}/envs` answers 409
+   "Environment variable already exists. Use PATCH request to update it."
+   ([#L4265-L4273](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L4265-L4273));
+   `PATCH /applications/{uuid}/envs` updates the env with the given `key` and answers 404
+   "Environment variable not found." when the key does not exist (no env id in that path) ([#L3776-L3880](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L3776-L3880));
+   `PATCH /applications/{uuid}/envs/bulk` creates or updates by key
+   ([#L3998-L4146](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L3998-L4146)).
+   Keys are normalised (trimmed, spaces to `_`). Preview and normal envs are separate.
+8. **GitHub/GitLab apps use integer ids, not uuids.** Routes are
+   `/github-apps/{github_app_id}` and `/gitlab-apps/{gitlab_app_id}` with the numeric
+   database id ([routes/api.php#L300-L310](https://github.com/coollabsio/coolify/blob/v4.4.6/routes/api.php#L300-L310),
+   `GithubApp::where('id', $github_app_id)` in [GithubController.php#L578](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/GithubController.php#L578),
+   `GitlabApp::where('id', $gitlabAppId)` in [GitlabController.php#L37-L42](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/GitlabController.php#L37-L42));
+   `app_id` and `installation_id` are `required|integer`
+   ([GithubController.php#L226](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/GithubController.php#L226)).
+   Use `types.Int64` for them. Applications still reference the app by `github_app_uuid`.
+9. **Deploys are async.** Deploy endpoints queue the work and return `deployment_uuid`
+   right away ([DeployController.php#L500-L560](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/DeployController.php#L500-L560));
+   the status comes from `GET /deployments/{uuid}`
+   ([#L124](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/DeployController.php#L124)).
+   A successful apply does not mean the app is running. Do not deploy from Create unless
+   the user asks for it (e.g. an explicit attribute), and poll with a timeout if you wait.
+10. **Errors.** Missing token: 401 `"Unauthenticated."`; token of another team: 400
+    `"Invalid token."` ([api.php#L38-L41](https://github.com/coollabsio/coolify/blob/v4.4.6/bootstrap/helpers/api.php#L38-L41));
+    missing ability (`read`, `write`, `deploy`, ...) or API disabled / IP not allowed: 403
+    ([ApiAbility.php](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Middleware/ApiAbility.php),
+    [ApiAllowed.php](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Middleware/ApiAllowed.php)).
+    Show the API message to the user verbatim (`APIError.Error()` does).
+11. **The spec is not exact.** It references `#/components/responses/403` without defining
+    it, most fields are optional and untyped beyond `string`, and response schemas list
+    fewer fields than the API returns. Trust the controller.
+
+### Projects
+
+- Create and update accept only `name` and `description`
+  ([ProjectController.php#L238](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ProjectController.php#L238),
+  [#L352](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ProjectController.php#L352)).
+  Update touches only the keys sent (`$request->only(...)`), `description: null` clears it.
+- `name`: required on create, 3-255 characters, `ValidationPatterns::NAME_PATTERN`;
+  `description`: nullable, max 255, `DESCRIPTION_PATTERN`
+  ([ValidationPatterns.php#L13-L18](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Support/ValidationPatterns.php#L13-L18),
+  [#L478-L514](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Support/ValidationPatterns.php#L478-L514)).
+- Every new project gets a `production` environment
+  ([Project.php#L54-L66](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Models/Project.php#L54-L66));
+  GET returns it under `environments`
+  ([ProjectController.php#L102](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ProjectController.php#L102)).
+  The provider does not model environments in `coolify_project`.
+- Delete answers 400 "Project has resources, so it cannot be deleted." while applications,
+  databases or services exist
+  ([ProjectController.php#L470-L472](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ProjectController.php#L470-L472),
+  [Project.php#L153](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Models/Project.php#L153)).
+
+## Before you commit
+
+```shell
+go build ./...
+go vet ./...
+gofmt -l .            # must print nothing
+make lint             # golangci-lint
+go test ./... -count=1
+go generate ./...     # then git status must show no changes in docs/ or examples/
+```
