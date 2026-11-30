@@ -1,6 +1,8 @@
 package provider
 
 import (
+	"context"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -137,30 +139,18 @@ func checkRequiresReplace(t *testing.T, s schema.Schema, want ...string) {
 		}
 	}
 	for name, attr := range s.Attributes {
+		// Every attribute type has a PlanModifiers slice of its own modifier type; each has Description.
 		var descriptions []string
-		switch a := attr.(type) {
-		case schema.StringAttribute:
-			for _, m := range a.PlanModifiers {
-				descriptions = append(descriptions, m.Description(t.Context()))
+		modifiers := reflect.ValueOf(attr).FieldByName("PlanModifiers")
+		if !modifiers.IsValid() {
+			t.Fatalf("attribute %s: %T has no PlanModifiers field", name, attr)
+		}
+		for i := range modifiers.Len() {
+			m, ok := modifiers.Index(i).Interface().(interface{ Description(context.Context) string })
+			if !ok {
+				t.Fatalf("attribute %s: plan modifier %T has no Description", name, modifiers.Index(i).Interface())
 			}
-		case schema.Int64Attribute:
-			for _, m := range a.PlanModifiers {
-				descriptions = append(descriptions, m.Description(t.Context()))
-			}
-		case schema.BoolAttribute:
-			for _, m := range a.PlanModifiers {
-				descriptions = append(descriptions, m.Description(t.Context()))
-			}
-		case schema.ListAttribute:
-			for _, m := range a.PlanModifiers {
-				descriptions = append(descriptions, m.Description(t.Context()))
-			}
-		case schema.SingleNestedAttribute:
-			for _, m := range a.PlanModifiers {
-				descriptions = append(descriptions, m.Description(t.Context()))
-			}
-		default:
-			t.Fatalf("attribute %s: %T is not handled; add its type to checkRequiresReplace", name, attr)
+			descriptions = append(descriptions, m.Description(t.Context()))
 		}
 		replaces := slices.ContainsFunc(descriptions, func(d string) bool { return strings.Contains(d, "destroy and recreate") })
 		if replaces != slices.Contains(want, name) {
