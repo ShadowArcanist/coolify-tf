@@ -237,3 +237,24 @@ make lint             # golangci-lint
 go test ./... -count=1
 go generate ./...     # then git status must show no changes in docs/ or examples/
 ```
+
+## Check your work with the devkit
+
+The devkit (`../terraform-devkit`) runs the same checks as its UI from the command line. Run it
+from the devkit folder; `--json` prints one JSON document (progress goes to stderr). Exit code:
+0 ok, 1 a check or run failed, 2 wrong use. Tokens never leave the devkit: acceptance tests and
+Terraform runs go through its recording proxy.
+
+```shell
+cd ../terraform-devkit
+aube run devkit doctor --json                     # go, terraform, this repo, build, instance
+aube run devkit build                             # go install into the devkit (dev_overrides)
+aube run devkit resource coolify_<name> --json    # contract checks and field gaps
+aube run devkit test --resource coolify_<name> --suite all   # fake API + acceptance
+aube run devkit scenario <scenario> apply --json  # Terraform apply + the scenario checks
+aube run devkit scenario <scenario> destroy
+aube run devkit cleanup                           # tfacc- leftovers on the instance
+aube run devkit runs                              # recorded runs (newest first)
+aube run devkit run <run id>                      # each rejected request: body, answer, cause
+aube run devkit spec-diff                         # API changes between the newest two specs
+```
