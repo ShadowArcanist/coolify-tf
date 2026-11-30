@@ -1,18 +1,19 @@
 # 03 Data sources (lookups)
 
-The provider has no data sources yet. Users need them to use objects that exist outside
+Users need data sources to use objects that exist outside
 their configuration: the localhost server, the default destination, a project made in the
 UI, a GitHub App. Without them, users copy uuids from the UI into the configuration.
 
-## Priority 1 (needed by applications, databases, services)
+## Done (2026-11-30)
+
+`coolify_project`, `coolify_project_environment`, `coolify_private_key`, `coolify_server`
+(`name = "localhost"` finds the Coolify host) and `coolify_server_destination` (by `uuid`, or
+`server_uuid` + `network`, e.g. `coolify`). Rules and test cases are in AGENTS.md.
+
+## Still open, with applications ([04](04-applications.md))
 
 | Data source | API | Lookup |
 |---|---|---|
-| `coolify_server` | `GET /servers`, `GET /servers/{uuid}` | by `uuid` or `name`; `name = "localhost"` finds the Coolify host |
-| `coolify_server_destinations` | `GET /servers/{server_uuid}/destinations` | all destinations of a server (the default one has network `coolify`) |
-| `coolify_project` | `GET /projects`, `GET /projects/{uuid}` | by `uuid` or `name` |
-| `coolify_project_environment` | `GET /projects/{uuid}/environments`, `GET /projects/{uuid}/{env}` | by project + `name` (e.g. `production`) |
-| `coolify_private_key` | `GET /security/keys`, `GET /security/keys/{uuid}` | by `uuid` or `name`; never expose `private_key` |
 | `coolify_github_app` | `GET /github-apps` | by `name` or `app_id` |
 | `coolify_gitea_app` | `GET /gitea-apps` | list only: the API cannot create Gitea apps |
 
@@ -37,12 +38,11 @@ resource or a real use case needs it.
 - **Name lookups**: list, filter by exact name, then error on 0 matches ("no server named
   X") and on more than 1 ("2 servers named X; use uuid"). Names are not unique in Coolify.
 - `uuid` and `name` are mutually exclusive (`ExactlyOneOf` config validator).
-- **Pagination (verify)**: check in each list controller whether it pages or returns all
-  rows. If it pages, the client must follow the pages.
+- **Pagination**: the list routes of servers, projects, private keys and destinations return
+  all rows (checked at v4.7.10). Check each new list route.
 - Never return secrets in a data source unless the user asks for one by attribute name, and
   mark them `Sensitive`.
 - Tests: emulator tests for 0, 1 and 2 matches; acceptance tests that read objects created in
   the same configuration (and the localhost server, which every instance has).
-- A data source has no contract checks of the resource kind; add tests named
-  `TestAcc<Name>DataSource_<case>` and `Test<Name>DataSource_<case>`, and teach the devkit
-  these names if it must show them.
+- A data source has no contract checks of the resource kind; the devkit does not show its tests
+  yet ([12](12-provider-and-tooling.md)).

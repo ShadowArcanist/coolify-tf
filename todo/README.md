@@ -18,8 +18,8 @@ it. The spec is not exact (AGENTS.md, quirk 12): the controller is the truth.
 | `coolify_project_environment` | done (facts in AGENTS.md "Project environments") | - |
 | `coolify_server` | done (facts in AGENTS.md "Servers") | - |
 | `coolify_server_destination` | done (facts in AGENTS.md "Destinations"; open server points in [02](02-servers-and-destinations.md)) | - |
-| Data sources (lookups) | **next** | [03-data-sources.md](03-data-sources.md) |
-| `coolify_application` (6 create variants) | todo | [04-applications.md](04-applications.md) |
+| Data sources: project, environment, private key, server, destination | done; GitHub/Gitea apps open | [03-data-sources.md](03-data-sources.md) |
+| `coolify_application` (6 create variants) | **next** | [04-applications.md](04-applications.md) |
 | `coolify_database` (9 types) | todo | [05-databases.md](05-databases.md) |
 | `coolify_service` | todo | [06-services.md](06-services.md) |
 | Environment variables (resource and shared) | todo | [07-environment-variables.md](07-environment-variables.md) |
@@ -38,7 +38,7 @@ The API has 35 objects that can be resources, 16 settings and 52 read-only looku
    service lives in an environment.
 2. **Server and destination** (done): every application, database and service needs a server and a
    destination. Needs SSH in CI ([10](10-ci-test-infrastructure.md)).
-3. **Data sources**: users must find existing servers, destinations, projects and keys by
+3. **Data sources** (done, except GitHub/Gitea apps): users must find existing servers, destinations, projects and keys by
    name. Without them, users copy uuids from the UI.
 4. **Application, database, service**: the main value of the provider. Big schemas.
 5. **Environment variables**: needed to run real apps; depend on 4.

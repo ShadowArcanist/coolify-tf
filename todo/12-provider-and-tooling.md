@@ -43,7 +43,8 @@ with a related resource.
   provider repo has commits newer than the build.
 - The devkit's contract checks know the test case names `basic, update, replace, import,
   disappears, schema`. New names (`validation`, `readBackFails`, `changedOutside`,
-  `writeOnly`) are not shown; add them if the UI should show them.
+  `writeOnly`) are not shown, and neither are the data source tests
+  (`Test(Acc)<Name>DataSource_<case>`); add them if the UI should show them.
 
 ## Moving to a new Coolify version
 
