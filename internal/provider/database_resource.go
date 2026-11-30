@@ -228,21 +228,27 @@ func (v dbValues) common() databaseModel {
 		UUID: v.str("uuid"), ProjectUUID: v.str("project_uuid"), EnvironmentUUID: v.str("environment_uuid"),
 		ServerUUID: v.str("server_uuid"), DestinationUUID: v.str("destination_uuid"), Name: v.str("name"),
 		Description: v.str("description"), Image: v.str("image"), PublicPort: v.i64("public_port"),
-		IsPublic: types.BoolNull(), Limits: types.ObjectNull(limitsAttrTypes),
+		Limits: types.ObjectNull(limitsAttrTypes),
 	}
-	if x, ok := v["is_public"].(types.Bool); ok {
-		m.IsPublic = x
-	}
+	m.IsPublic = v.boolean("is_public")
 	if x, ok := v["limits"].(types.Object); ok {
 		m.Limits = x
 	}
 	return m
 }
 
-func (r *databaseResource) values(ctx context.Context, get func(context.Context, any) diag.Diagnostics, diags *diag.Diagnostics) dbValues {
+// dbValuesFrom reads a plan or state (get is its Get method) as a map of attributes.
+func dbValuesFrom(ctx context.Context, get func(context.Context, any) diag.Diagnostics, diags *diag.Diagnostics) dbValues {
 	var obj types.Object
 	diags.Append(get(ctx, &obj)...)
 	return obj.Attributes()
+}
+
+func (v dbValues) boolean(name string) types.Bool {
+	if x, ok := v[name].(types.Bool); ok {
+		return x
+	}
+	return types.BoolNull()
 }
 
 // typeFields returns the fields of the type to send; state is empty on create.
@@ -298,7 +304,7 @@ func (r *databaseResource) stateFrom(ctx context.Context, db *client.Database, p
 
 func (r *databaseResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	title := r.kind.title + " database"
-	plan := r.values(ctx, req.Plan.Get, &resp.Diagnostics)
+	plan := dbValuesFrom(ctx, req.Plan.Get, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -350,7 +356,7 @@ func (r *databaseResource) Create(ctx context.Context, req resource.CreateReques
 }
 
 func (r *databaseResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	state := r.values(ctx, req.State.Get, &resp.Diagnostics)
+	state := dbValuesFrom(ctx, req.State.Get, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -371,8 +377,8 @@ func (r *databaseResource) Read(ctx context.Context, req resource.ReadRequest, r
 
 func (r *databaseResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	title := r.kind.title + " database"
-	plan := r.values(ctx, req.Plan.Get, &resp.Diagnostics)
-	state := r.values(ctx, req.State.Get, &resp.Diagnostics)
+	plan := dbValuesFrom(ctx, req.Plan.Get, &resp.Diagnostics)
+	state := dbValuesFrom(ctx, req.State.Get, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
