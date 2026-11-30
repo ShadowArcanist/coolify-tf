@@ -1,7 +1,7 @@
 # 05 `coolify_database` (9 types)
 
 Standalone databases: PostgreSQL, ClickHouse, Dragonfly, Redis, KeyDB, MariaDB, MySQL,
-MongoDB, SQLite. Same prerequisites as applications ([01](01-project-environment.md),
+MongoDB, SQLite. Same prerequisites as applications (a `coolify_project_environment`,
 [02](02-servers-and-destinations.md), [10](10-ci-test-infrastructure.md)).
 
 ## API (v4.7.10), [DatabasesController.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php)

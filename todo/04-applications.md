@@ -3,7 +3,7 @@
 The biggest resource: about 120 fields, 6 ways to create, async deploys. Plan the schema
 with the user before you write code (see "Decide first").
 
-Needs: a project environment ([01](01-project-environment.md)), a server and destination
+Needs: a project environment (`coolify_project_environment`, done), a server and destination
 ([02](02-servers-and-destinations.md)), and for acceptance tests a reachable server
 ([10](10-ci-test-infrastructure.md)).
 
