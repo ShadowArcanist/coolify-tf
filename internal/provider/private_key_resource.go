@@ -61,6 +61,7 @@ func (r *privateKeyResource) Schema(ctx context.Context, req resource.SchemaRequ
 			"name": schema.StringAttribute{
 				MarkdownDescription: "Name of the private key. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`.",
 				Required:            true,
+				Validators:          []validator.String{trimmed()},
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "Description of the private key, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' \" + = * / @ &`. " +
@@ -69,6 +70,7 @@ func (r *privateKeyResource) Schema(ctx context.Context, req resource.SchemaRequ
 				Computed: true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
+					trimmed(),
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),

@@ -160,7 +160,9 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
    `null` description stays `null`; older versions stored it as `""`.
    [HasSafeStringAttribute.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Traits/HasSafeStringAttribute.php).
    So: model "no value" as null in Terraform, map `""` from the API to null, and reject
-   `""` in config (`stringvalidator.LengthAtLeast(1)`), otherwise plans never settle.
+   `""` in config (`stringvalidator.LengthAtLeast(1)`), otherwise plans never settle. Add
+   `trimmed()` (validators.go) to every string that Coolify returns: a value with whitespace
+   around it comes back trimmed and the apply fails with "Provider produced inconsistent result".
 5. **Some fields are base64 in the request.** The API rejects plain text with
    422 `"The <field> should be base64 encoded."`:
    `dockerfile` ([ApplicationsController.php#L2538-L2555](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L2538-L2555)),

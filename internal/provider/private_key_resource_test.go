@@ -254,7 +254,8 @@ func testPrivateKeyDisappears(t *testing.T) tfresource.TestCase {
 	}
 }
 
-// testPrivateKeyValidation: plan-time validation catches an empty description, and the
+// testPrivateKeyValidation: plan-time validation catches an empty description and whitespace
+// around the name, and the
 // refusals of Coolify (an invalid key, the same key twice) reach the user verbatim.
 func testPrivateKeyValidation(t *testing.T) tfresource.TestCase {
 	key := newTestKey(t)
@@ -272,6 +273,10 @@ resource "coolify_private_key" "test" {
 }
 `, key.private),
 				ExpectError: regexp.MustCompile(`string length must be at least 1`),
+			},
+			{
+				Config:      testPrivateKeyConfig(" tfacc-valid", "", key.private),
+				ExpectError: regexp.MustCompile(`must not start or end with whitespace`),
 			},
 			{
 				Config:      testPrivateKeyConfig(acctest.RandomWithPrefix("tfacc"), "", key.public),

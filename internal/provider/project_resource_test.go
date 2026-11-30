@@ -68,7 +68,7 @@ func TestProject_disappears(t *testing.T) {
 }
 
 // TestProject_validation checks that plan-time validation catches an empty
-// description and that a 422 from the API reaches the user verbatim.
+// description and whitespace around values, and that a 422 from the API reaches the user verbatim.
 func TestProject_validation(t *testing.T) {
 	emulator := newCoolifyEmulator(t)
 	emulator.expectRejections = true
@@ -84,6 +84,15 @@ resource "coolify_project" "test" {
 }
 `,
 				ExpectError: regexp.MustCompile(`string length must be at least 1`),
+			},
+			{
+				// Coolify trims strings, so the state would not match the configuration.
+				Config:      testProjectConfig("tfacc-valid ", ""),
+				ExpectError: regexp.MustCompile(`must not start or end with whitespace`),
+			},
+			{
+				Config:      testProjectConfig("tfacc-valid", "\tindented"),
+				ExpectError: regexp.MustCompile(`must not start or end with whitespace`),
 			},
 			{
 				Config:      testProjectConfig("ab", ""),
