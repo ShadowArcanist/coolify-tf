@@ -23,7 +23,8 @@ with a related resource.
 - **Timeouts.** Long operations (server validation, deploys with `wait`) need configurable
   timeouts (`terraform-plugin-framework-timeouts`, new dependency: tell the user the name
   and version first).
-- **Error text.** Terraform wraps long error lines; tests match with `\s+` between words.
+- **Error text.** Terraform wraps long error lines at any space: match API messages with
+  `errorText("...")` (provider_test.go), which allows any whitespace between words.
 
 ## Coolify emulator (`internal/provider/coolify_emulator_test.go`)
 
