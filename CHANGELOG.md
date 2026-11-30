@@ -30,6 +30,7 @@ FEATURES:
 * **New Resource:** `coolify_project_env`
 * **New Resource:** `coolify_project_environment_env`
 * **New Resource:** `coolify_server_env`
+* **New Resource:** `coolify_tag`
 * **New Data Source:** `coolify_project`
 * **New Data Source:** `coolify_project_environment`
 * **New Data Source:** `coolify_private_key`

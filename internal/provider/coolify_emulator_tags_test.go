@@ -1,0 +1,139 @@
+package provider
+
+import (
+	"net/http"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode/utf8"
+)
+
+// Tags copy app/Http/Controllers/Api/TagsController.php (v4.7.10).
+
+type emulatedTag struct {
+	ID         int
+	UUID, Name string
+}
+
+// emulatorHTMLTag is what strip_tags removes (close enough for the emulator).
+var emulatorHTMLTag = regexp.MustCompile(`<[^>]*>?`)
+
+// normalizeTagName copies normalizeTagName(): strtolower(trim(strip_tags($name))).
+func normalizeTagName(name string) string {
+	return strings.ToLower(strings.TrimSpace(emulatorHTMLTag.ReplaceAllString(name, "")))
+}
+
+// routeTags handles /tags and /tags/{uuid}. It reports false for other paths.
+func (f *coolifyEmulator) routeTags(w http.ResponseWriter, r *http.Request, path string, body []byte) bool {
+	if f.tags == nil {
+		f.tags = map[string]*emulatedTag{}
+	}
+	switch uuid, item := strings.CutPrefix(path, "/tags/"); {
+	case path == "/tags" && r.Method == http.MethodGet:
+		f.listTags(w)
+	case path == "/tags" && r.Method == http.MethodPost:
+		f.writeTag(w, r, nil, body)
+	case item && !strings.Contains(uuid, "/") && r.Method == http.MethodPatch:
+		tag, ok := f.tags[uuid]
+		if !ok {
+			// The controller validates before it looks for the tag.
+			if input, ok := readInput(w, r, body); ok && validateTagName(w, input) != "" {
+				writeJSON(w, http.StatusNotFound, map[string]any{"message": "Tag not found."})
+			}
+			return true
+		}
+		f.writeTag(w, r, tag, body)
+	case item && !strings.Contains(uuid, "/") && r.Method == http.MethodDelete:
+		if _, ok := f.tags[uuid]; !ok {
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Tag not found."})
+			return true
+		}
+		delete(f.tags, uuid) // taggables rows cascade
+		writeJSON(w, http.StatusOK, map[string]any{"message": "Tag deleted."})
+	default:
+		return false
+	}
+	return true
+}
+
+// validateTagName copies validateTagWriteRequest(): only name, a string of 2 to 255 characters,
+// at least 2 after normalizing. It answers 422 and returns "" when the input is invalid.
+func validateTagName(w http.ResponseWriter, input map[string]any) string {
+	errs := validationErrors{}
+	name, isString := input["name"].(string)
+	switch {
+	case input["name"] == nil:
+		errs.add("name", "The name field is required.")
+	case !isString:
+		errs.add("name", "The name field must be a string.")
+	case utf8.RuneCountInString(name) < 2:
+		errs.add("name", "The name field must be at least 2 characters.")
+	case utf8.RuneCountInString(name) > 255:
+		errs.add("name", "The name field must not be greater than 255 characters.")
+	}
+	errs.checkAllowed(input, "name")
+	if errs.reject(w) {
+		return ""
+	}
+	if name = normalizeTagName(name); utf8.RuneCountInString(name) < 2 {
+		validationErrors{"name": {"The tag name must be at least 2 characters after sanitization."}}.reject(w)
+		return ""
+	}
+	return name
+}
+
+// writeTag creates a tag (tag nil) or renames it.
+func (f *coolifyEmulator) writeTag(w http.ResponseWriter, r *http.Request, tag *emulatedTag, body []byte) {
+	input, ok := readInput(w, r, body)
+	if !ok {
+		return
+	}
+	name := validateTagName(w, input)
+	if name == "" {
+		return
+	}
+	if other := f.tagByName(name); other != nil && other != tag {
+		writeJSON(w, http.StatusConflict, map[string]any{"message": "Tag with this name already exists."})
+		return
+	}
+	status := http.StatusOK
+	if tag == nil {
+		f.nextID++
+		tag = &emulatedTag{ID: f.nextID, UUID: emulatorUUID()}
+		f.tags[tag.UUID] = tag
+		status = http.StatusCreated
+	}
+	tag.Name = name
+	writeJSON(w, status, tag.serialize())
+}
+
+// listTags copies tags(): the team's tags ordered by name.
+func (f *coolifyEmulator) listTags(w http.ResponseWriter) {
+	list := make([]*emulatedTag, 0, len(f.tags))
+	for _, t := range f.tags {
+		list = append(list, t)
+	}
+	writeJSON(w, http.StatusOK, serializeTags(list))
+}
+
+func (f *coolifyEmulator) tagByName(name string) *emulatedTag {
+	for _, t := range f.tags {
+		if t.Name == name {
+			return t
+		}
+	}
+	return nil
+}
+
+func (t *emulatedTag) serialize() map[string]any {
+	return map[string]any{"uuid": t.UUID, "name": t.Name, "created_at": "2026-01-01T00:00:00.000000Z", "updated_at": "2026-01-01T00:00:00.000000Z"}
+}
+
+func serializeTags(list []*emulatedTag) []map[string]any {
+	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+	out := []map[string]any{}
+	for _, t := range list {
+		out = append(out, t.serialize())
+	}
+	return out
+}

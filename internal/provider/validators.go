@@ -19,6 +19,18 @@ func trimmed() validator.String {
 		"must not start or end with whitespace, because Coolify removes it")
 }
 
+// tagName checks a tag name like Coolify stores it: trimmed, lower case (strtolower changes only
+// A-Z) and without HTML tags (strip_tags), 2 to 255 characters. Another name would come back
+// changed.
+func tagName() []validator.String {
+	return []validator.String{
+		stringvalidator.LengthBetween(2, 255),
+		trimmed(),
+		stringvalidator.RegexMatches(regexp.MustCompile(`^[^A-Z<]*$`),
+			"must be lower case and must not contain <, because Coolify changes the name"),
+	}
+}
+
 // canonicalIPv6 refuses an IPv6 address that is not in its short lower-case form (RFC 5952) or
 // has brackets. Coolify stores the short form (normalizeIpAddress), so another form would come
 // back changed. Host names and IPv4 addresses pass.

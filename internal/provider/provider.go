@@ -194,6 +194,7 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		NewProjectEnvResource,
 		NewProjectEnvironmentEnvResource,
 		NewServerEnvResource,
+		NewTagResource,
 	}
 }
 

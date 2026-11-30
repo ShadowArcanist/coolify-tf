@@ -273,6 +273,8 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"update-service-by-uuid", UpdateServiceRequest{}},
 		{"create-dockerfile-application", CreateDockerfileApplicationRequest{}},
 		{"create-private-deploy-key-application", CreateDeployKeyApplicationRequest{}},
+		{"create-tag", TagRequest{}},
+		{"update-tag-by-uuid", TagRequest{}},
 	} {
 		allowed := specRequestFields(t, c.opID)
 		for _, field := range jsonFields(reflect.TypeOf(c.req)) {
