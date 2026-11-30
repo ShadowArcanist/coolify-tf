@@ -314,6 +314,37 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
   ([SecurityController.php#L443-L448](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/SecurityController.php#L443-L448),
   [PrivateKey.php#L394-L402](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/PrivateKey.php#L394-L402)).
 
+### Servers
+
+- Routes: `POST /servers`, `GET`/`PATCH`/`DELETE /servers/{uuid}`
+  ([routes/api.php#L168-L206](https://github.com/coollabsio/coolify/blob/v4.7.10/routes/api.php#L168-L206)),
+  [ServersController.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php):
+  create [#L545](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L545),
+  get [#L217](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L217),
+  update [#L767](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L767),
+  delete [#L1044](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L1044).
+- Create defaults: random name, user `root`, port 22, proxy `TRAEFIK`, role `both`. The update
+  endpoint has many more fields (`concurrent_builds`, `wildcard_domain`, ...) that create does
+  not accept; the resource does not manage them yet.
+- The model rewrites values on save ([Server.php#L2042-L2098](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/Server.php#L2042-L2098)):
+  `ip` loses unsafe characters and IPv6 gets its short lower-case form, `user` loses characters
+  outside `[A-Za-z0-9._-]`. The provider refuses such values at plan time.
+- GET returns the private key only as `private_key_id` (an integer), so `private_key_uuid` comes
+  from the state. `proxy.type` and `settings.server_role`, `is_reachable`, `is_usable` are nested.
+- 400 "A server with this IP/Domain and SSH port is already in use." (any team).
+- Changing the proxy type needs the `deploy` permission (403 "Missing required permissions:
+  deploy. ..."); setting it on create does not.
+- `instant_validate` starts `ValidateServer` in the background; create and update answer before
+  it ends. `is_reachable`/`is_usable` show the result on a later GET.
+- Delete: 400 while the server has resources (unless `force`, which needs `deploy`) and always
+  for the localhost server (id 0). The delete job runs `docker rm -f coolify-sentinel` on the server.
+- The localhost server (id 0, `host.docker.internal`, user from the key file name) and its
+  destination `coolify` are created when Coolify starts, from `/data/coolify/ssh/keys/id.<user>@host.docker.internal`
+  ([ProductionSeeder.php#L84-L160](https://github.com/coollabsio/coolify/blob/v4.7.10/database/seeders/ProductionSeeder.php#L84-L160)).
+  Coolify then keeps the key in its database and removes that file.
+  CI's `coolify-up.sh` makes that key and lets it log in on the runner, plus a second key for
+  `coolify_server` tests (`COOLIFY_TEST_SSH_HOST`, `COOLIFY_TEST_SSH_KEY`).
+
 ## Before you commit
 
 ```shell

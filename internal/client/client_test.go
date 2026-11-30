@@ -243,6 +243,8 @@ func TestRequestsMatchSpec(t *testing.T) {
 		"update-private-key":     UpdatePrivateKeyRequest{},
 		"create-environment":     CreateEnvironmentRequest{},
 		"update-environment":     UpdateEnvironmentRequest{},
+		"create-server":          CreateServerRequest{},
+		"update-server-by-uuid":  UpdateServerRequest{},
 	} {
 		allowed := specRequestFields(t, opID)
 		for _, field := range jsonFields(reflect.TypeOf(req)) {

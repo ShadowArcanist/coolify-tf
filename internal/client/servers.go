@@ -1,0 +1,94 @@
+package client
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+)
+
+// Server is the answer of GET /servers/{uuid}. Coolify also returns many more fields; only what
+// the provider uses is decoded. The private key is in the answer only as a numeric id.
+type Server struct {
+	UUID        string         `json:"uuid"`
+	Name        string         `json:"name"`
+	Description *string        `json:"description"`
+	IP          string         `json:"ip"`
+	Port        int64          `json:"port"`
+	User        string         `json:"user"`
+	Proxy       ServerProxy    `json:"proxy"`
+	Settings    ServerSettings `json:"settings"`
+}
+
+// ServerProxy is the "proxy" object of a server.
+type ServerProxy struct {
+	// Type is TRAEFIK, CADDY, NGINX or NONE.
+	Type string `json:"type"`
+}
+
+// ServerSettings is the "settings" object of a server.
+type ServerSettings struct {
+	// ServerRole is deployment, build or both.
+	ServerRole  string `json:"server_role"`
+	IsReachable bool   `json:"is_reachable"`
+	IsUsable    bool   `json:"is_usable"`
+}
+
+// CreateServerRequest is the body of POST /servers (operationId create-server). Coolify names the
+// server randomly, uses user root and port 22 when they are missing.
+type CreateServerRequest struct {
+	Name            string  `json:"name"`
+	Description     *string `json:"description,omitempty"`
+	IP              string  `json:"ip"`
+	Port            int64   `json:"port"`
+	User            string  `json:"user"`
+	PrivateKeyUUID  string  `json:"private_key_uuid"`
+	ServerRole      *string `json:"server_role,omitempty"`
+	InstantValidate bool    `json:"instant_validate,omitempty"`
+	ProxyType       *string `json:"proxy_type,omitempty"`
+}
+
+// UpdateServerRequest is the body of PATCH /servers/{uuid} (operationId update-server-by-uuid).
+// Description is always sent: null clears it.
+type UpdateServerRequest struct {
+	Name            string  `json:"name"`
+	Description     *string `json:"description"`
+	IP              string  `json:"ip"`
+	Port            int64   `json:"port"`
+	User            string  `json:"user"`
+	PrivateKeyUUID  string  `json:"private_key_uuid"`
+	ServerRole      *string `json:"server_role,omitempty"`
+	InstantValidate bool    `json:"instant_validate,omitempty"`
+	ProxyType       *string `json:"proxy_type,omitempty"`
+}
+
+// CreateServer adds a server and returns its uuid. It does not wait for the validation that
+// InstantValidate starts.
+func (c *Client) CreateServer(ctx context.Context, req CreateServerRequest) (string, error) {
+	var out struct {
+		UUID string `json:"uuid"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/servers", req, &out); err != nil {
+		return "", err
+	}
+	return out.UUID, nil
+}
+
+// GetServer returns the server. A missing server is an *APIError with status 404.
+func (c *Client) GetServer(ctx context.Context, uuid string) (*Server, error) {
+	var out Server
+	if err := c.do(ctx, http.MethodGet, "/servers/"+url.PathEscape(uuid), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateServer changes the server.
+func (c *Client) UpdateServer(ctx context.Context, uuid string, req UpdateServerRequest) error {
+	return c.do(ctx, http.MethodPatch, "/servers/"+url.PathEscape(uuid), req, nil)
+}
+
+// DeleteServer deletes the server. Coolify refuses (400) while the server has resources, and
+// always for the server it runs on (localhost).
+func (c *Client) DeleteServer(ctx context.Context, uuid string) error {
+	return c.do(ctx, http.MethodDelete, "/servers/"+url.PathEscape(uuid), nil, nil)
+}

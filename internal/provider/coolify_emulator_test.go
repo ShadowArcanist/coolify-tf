@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"regexp"
 	"slices"
 	"sort"
@@ -52,7 +53,10 @@ type coolifyEmulator struct {
 	projects     map[string]*emulatedProject
 	environments map[string]*emulatedEnvironment // by uuid, for all projects
 	privateKeys  map[string]*emulatedPrivateKey
-	requests     []emulatedRequest
+	servers      map[string]*emulatedServer
+	// deployAbility gives the token the deploy permission. Off, like the CI token.
+	deployAbility bool
+	requests      []emulatedRequest
 }
 
 type emulatedProject struct {
@@ -70,6 +74,21 @@ type emulatedEnvironment struct {
 	Name        string
 	Description *string
 	CreatedAt   string
+}
+
+type emulatedServer struct {
+	ID             int
+	UUID           string
+	Name           string
+	Description    *string
+	IP             string
+	Port           int64
+	User           string
+	PrivateKeyUUID string
+	ProxyType      string
+	ServerRole     string
+	IsReachable    bool
+	IsUsable       bool
 }
 
 type emulatedPrivateKey struct {
@@ -94,7 +113,8 @@ const emulatorDevkitRun = "emulator-run"
 func newCoolifyEmulator(t *testing.T) *coolifyEmulator {
 	t.Helper()
 	f := &coolifyEmulator{t: t, token: "emulator-token", projects: map[string]*emulatedProject{},
-		environments: map[string]*emulatedEnvironment{}, privateKeys: map[string]*emulatedPrivateKey{}}
+		environments: map[string]*emulatedEnvironment{}, privateKeys: map[string]*emulatedPrivateKey{},
+		servers: map[string]*emulatedServer{}}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Setenv(EnvEndpoint, srv.URL+"/api/v1")
 	t.Setenv(EnvToken, f.token)
@@ -166,6 +186,10 @@ func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []b
 	if rest, ok := strings.CutPrefix(path, "/projects/"); ok && f.routeEnvironment(w, r, strings.Split(rest, "/"), body) {
 		return
 	}
+	if uuid, ok := strings.CutPrefix(path, "/servers/"); ok && !strings.Contains(uuid, "/") {
+		f.routeItem(w, r, uuid, body, f.getServer, f.updateServer, f.deleteServer)
+		return
+	}
 	if uuid, ok := strings.CutPrefix(path, "/security/keys/"); ok && !strings.Contains(uuid, "/") {
 		f.routeItem(w, r, uuid, body, f.getPrivateKey, f.updatePrivateKey, f.deletePrivateKey)
 		return
@@ -173,6 +197,8 @@ func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []b
 	switch {
 	case path == "/projects" && r.Method == http.MethodPost:
 		f.createProject(w, r, body)
+	case path == "/servers" && r.Method == http.MethodPost:
+		f.createServer(w, r, body)
 	case path == "/security/keys" && r.Method == http.MethodPost:
 		f.createPrivateKey(w, r, body)
 	default:
@@ -746,13 +772,272 @@ func (f *coolifyEmulator) updatePrivateKey(w http.ResponseWriter, r *http.Reques
 }
 
 func (f *coolifyEmulator) deletePrivateKey(w http.ResponseWriter, uuid string) {
-	// No server, application or git integration uses a key in the emulator, so isInUse() is false.
 	if _, ok := f.privateKeys[uuid]; !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Private Key not found."})
 		return
 	}
+	// PrivateKey::isInUse(): the emulator has servers, no applications or git apps.
+	for _, srv := range f.servers {
+		if srv.PrivateKeyUUID == uuid {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+				"message": "Private Key is in use and cannot be deleted.",
+				"details": "This private key is currently being used by servers, applications, or Git integrations.",
+			})
+			return
+		}
+	}
 	delete(f.privateKeys, uuid)
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Private Key deleted."})
+}
+
+// Servers copy create_server, server_by_uuid, update_server and delete_server of
+// app/Http/Controllers/Api/ServersController.php and the ip, port and user mutators of
+// app/Models/Server.php. Validation does not connect anywhere: instant_validate marks the
+// server reachable and usable at once.
+
+var emulatorServerUserPattern = regexp.MustCompile(`^[a-zA-Z0-9_.][a-zA-Z0-9._-]*$`)
+
+// normalizeServerIP copies Server::normalizeIp(): unsafe characters removed, IPv6 in short form.
+func normalizeServerIP(ip string) string {
+	ip = regexp.MustCompile(`[^0-9a-zA-Z.:%-]`).ReplaceAllString(ip, "")
+	if addr, err := netip.ParseAddr(ip); err == nil && addr.Is6() {
+		return addr.String()
+	}
+	return ip
+}
+
+// validateServer copies the validator and the allowed-fields check of create_server
+// (create) and update_server.
+func validateServer(w http.ResponseWriter, input map[string]any, create bool) bool {
+	errs := validationErrors{}
+	errs.checkNameDescription(input, false, false)
+	switch input["ip"].(type) {
+	case nil:
+		if create {
+			errs.add("ip", "The ip field is required.")
+		}
+	case string:
+	default:
+		errs.add("ip", "The ip field must be a string.")
+	}
+	switch port := input["port"].(type) {
+	case nil:
+	case float64:
+		if port != float64(int64(port)) {
+			errs.add("port", "The port field must be an integer.")
+		} else if port < 1 || port > 65535 {
+			errs.add("port", "The port field must be between 1 and 65535.")
+		}
+	default:
+		errs.add("port", "The port field must be an integer.")
+	}
+	if key, ok := input["private_key_uuid"].(string); create && (!ok || key == "") {
+		errs.add("private_key_uuid", "The private key uuid field is required.")
+	}
+	if user, ok := input["user"].(string); ok && !emulatorServerUserPattern.MatchString(user) {
+		errs.add("user", "The user may only contain letters, numbers, dots, underscores and hyphens.")
+	}
+	if role, ok := input["server_role"].(string); ok && role != "deployment" && role != "build" && role != "both" {
+		errs.add("server_role", "The selected server role is invalid.")
+	}
+	allowed := []string{"name", "description", "ip", "port", "user", "private_key_uuid", "server_role", "is_build_server", "instant_validate", "proxy_type"}
+	if create {
+		allowed = append(allowed, "ssh_host_key")
+	} else {
+		allowed = append(allowed, "concurrent_builds", "dynamic_timeout", "deployment_queue_limit", "server_disk_usage_notification_threshold",
+			"server_disk_usage_check_frequency", "server_disk_usage_notification_interval_hours", "connection_timeout", "is_terminal_enabled",
+			"wildcard_domain", "public_ipv4", "public_ipv6", "server_timezone", "backup_compression_cpu_percentage")
+	}
+	errs.checkAllowed(input, allowed...)
+	return !errs.reject(w)
+}
+
+// validProxyType reports whether the proxy type is one of ProxyTypes (any case).
+func validProxyType(proxyType string) bool {
+	switch strings.ToUpper(proxyType) {
+	case "NONE", "TRAEFIK", "NGINX", "CADDY":
+		return true
+	}
+	return false
+}
+
+// sshEndpointInUse copies Server::sshEndpointInUse().
+func (f *coolifyEmulator) sshEndpointInUse(ip string, port int64, exceptUUID string) bool {
+	for _, srv := range f.servers {
+		if srv.IP == normalizeServerIP(ip) && srv.Port == port && srv.UUID != exceptUUID {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *coolifyEmulator) hasBuildServer(exceptUUID string) bool {
+	for _, srv := range f.servers {
+		if srv.ServerRole == "build" && srv.UUID != exceptUUID {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *coolifyEmulator) createServer(w http.ResponseWriter, r *http.Request, body []byte) {
+	input, ok := readInput(w, r, body)
+	if !ok || !validateServer(w, input, true) {
+		return
+	}
+	name := stringOrEmpty(input["name"])
+	if name == "" {
+		name = "emulated-" + emulatorUUID()[:8] // generate_random_name()
+	}
+	user := stringOrEmpty(input["user"])
+	if user == "" {
+		user = "root"
+	}
+	port := int64(22)
+	if p, ok := input["port"].(float64); ok {
+		port = int64(p)
+	}
+	role := "both"
+	if v := stringOrEmpty(input["server_role"]); v != "" {
+		role = v
+	}
+	if role == "deployment" && !f.hasBuildServer("") {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+			"errors": map[string][]string{"server_role": {"Add a usable build server before you set this server to deployments only."}}})
+		return
+	}
+	proxyType := "TRAEFIK"
+	if v := stringOrEmpty(input["proxy_type"]); v != "" {
+		if !validProxyType(v) {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Invalid proxy type."})
+			return
+		}
+		proxyType = strings.ToUpper(v)
+	}
+	keyUUID := stringOrEmpty(input["private_key_uuid"])
+	if _, ok := f.privateKeys[keyUUID]; !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Private key not found."})
+		return
+	}
+	ip := stringOrEmpty(input["ip"])
+	if f.sshEndpointInUse(ip, port, "") {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "A server with this IP/Domain and SSH port is already in use."})
+		return
+	}
+	validate, _ := input["instant_validate"].(bool)
+	f.nextID++
+	srv := &emulatedServer{
+		ID: f.nextID, UUID: emulatorUUID(), Name: name, Description: stringOrNil(input["description"]),
+		IP: normalizeServerIP(ip), Port: port, User: user, PrivateKeyUUID: keyUUID,
+		ProxyType: proxyType, ServerRole: role, IsReachable: validate, IsUsable: validate,
+	}
+	f.servers[srv.UUID] = srv
+	f.justCreated = srv.UUID
+	writeJSON(w, http.StatusCreated, map[string]any{"uuid": srv.UUID})
+}
+
+func (f *coolifyEmulator) getServer(w http.ResponseWriter, uuid string) {
+	if f.failingReadBack(w, uuid) {
+		return
+	}
+	srv, ok := f.servers[uuid]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Server not found."})
+		return
+	}
+	privateKeyID := 0
+	if key, ok := f.privateKeys[srv.PrivateKeyUUID]; ok {
+		privateKeyID = key.ID
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"uuid": srv.UUID, "name": srv.Name, "description": srv.Description, "ip": srv.IP, "port": srv.Port,
+		"user": srv.User, "private_key_id": privateKeyID, "team_id": 0,
+		"proxy": map[string]any{"type": srv.ProxyType, "status": "exited"},
+		"settings": map[string]any{
+			"server_role": srv.ServerRole, "is_build_server": srv.ServerRole == "build",
+			"is_reachable": srv.IsReachable, "is_usable": srv.IsUsable,
+		},
+	})
+}
+
+func (f *coolifyEmulator) updateServer(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+	input, ok := readInput(w, r, body)
+	if !ok || !validateServer(w, input, false) {
+		return
+	}
+	srv, ok := f.servers[uuid]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Server not found."})
+		return
+	}
+	ip, port := srv.IP, srv.Port
+	if v := stringOrEmpty(input["ip"]); v != "" {
+		ip = v
+	}
+	if v, ok := input["port"].(float64); ok {
+		port = int64(v)
+	}
+	if (normalizeServerIP(ip) != srv.IP || port != srv.Port) && f.sshEndpointInUse(ip, port, srv.UUID) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "A server with this IP/Domain and SSH port is already in use."})
+		return
+	}
+	proxyType := stringOrEmpty(input["proxy_type"])
+	if proxyType != "" && !validProxyType(proxyType) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Invalid proxy type."})
+		return
+	}
+	keyUUID := srv.PrivateKeyUUID
+	if v := stringOrEmpty(input["private_key_uuid"]); v != "" {
+		if _, ok := f.privateKeys[v]; !ok {
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Private key not found."})
+			return
+		}
+		keyUUID = v
+	}
+	role := stringOrEmpty(input["server_role"])
+	if role == "deployment" && !f.hasBuildServer(srv.UUID) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+			"errors": map[string][]string{"server_role": {"Add a usable build server before you set this server to deployments only."}}})
+		return
+	}
+	proxyChanged := proxyType != "" && !strings.EqualFold(proxyType, srv.ProxyType)
+	if proxyChanged && !f.deployAbility {
+		writeJSON(w, http.StatusForbidden, map[string]any{"message": "Missing required permissions: deploy. " +
+			"Changing the proxy type starts the new proxy on the server, so it needs a token with the deploy permission."})
+		return
+	}
+	// $server->update($request->only(['name', 'description', 'ip', 'port', 'user'])) only
+	// touches sent keys.
+	if v, sent := input["name"]; sent {
+		srv.Name = stringOrEmpty(v)
+	}
+	if v, sent := input["description"]; sent {
+		srv.Description = stringOrNil(v)
+	}
+	if v, sent := input["user"]; sent {
+		srv.User = stringOrEmpty(v)
+	}
+	srv.IP, srv.Port, srv.PrivateKeyUUID = normalizeServerIP(ip), port, keyUUID
+	if role != "" {
+		srv.ServerRole = role
+	}
+	if proxyChanged {
+		srv.ProxyType = strings.ToUpper(proxyType)
+	}
+	if validate, _ := input["instant_validate"].(bool); validate {
+		srv.IsReachable, srv.IsUsable = true, true
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"uuid": srv.UUID})
+}
+
+func (f *coolifyEmulator) deleteServer(w http.ResponseWriter, uuid string) {
+	// An emulated server never has resources, so delete never answers 400.
+	if _, ok := f.servers[uuid]; !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Server not found."})
+		return
+	}
+	delete(f.servers, uuid)
+	writeJSON(w, http.StatusOK, map[string]any{"message": "Server deleted."})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
