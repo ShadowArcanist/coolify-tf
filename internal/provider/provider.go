@@ -170,6 +170,7 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 	return []func() resource.Resource{
 		NewProjectResource,
 		NewPrivateKeyResource,
+		NewProjectEnvironmentResource,
 	}
 }
 

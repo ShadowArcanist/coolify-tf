@@ -9,3 +9,4 @@ FEATURES:
 * **Provider:** `endpoint`, `token` and `allow_insecure` settings with `COOLIFY_ENDPOINT`, `COOLIFY_TOKEN` and `COOLIFY_ALLOW_INSECURE` fallbacks
 * **New Resource:** `coolify_project`
 * **New Resource:** `coolify_private_key`
+* **New Resource:** `coolify_project_environment`
