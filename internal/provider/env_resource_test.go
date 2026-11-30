@@ -474,24 +474,29 @@ func testEnvValidation(t *testing.T, e envType) tfresource.TestCase {
 	for name, expr := range e.parents {
 		fmt.Fprintf(&parents, "  %s = %s\n", name, expr)
 	}
-	return e.testCase(t,
-		tfresource.TestStep{Config: e.config(prefix, "1BAD", ""), ExpectError: regexp.MustCompile(`must contain only letters, numbers, _ and \.`)},
+	var noValue []tfresource.TestStep
+	if e.kind.shared {
+		noValue = append(noValue, tfresource.TestStep{Config: e.config(prefix, key, ""), ExpectError: regexp.MustCompile(`Exactly one of these attributes must be configured`)})
+	}
+	return e.testCase(t, append(noValue,
+		tfresource.TestStep{Config: e.config(prefix, "1BAD", `  value = "one"`), ExpectError: regexp.MustCompile(`must contain only letters, numbers, _ and \.`)},
 		tfresource.TestStep{
 			Config:      e.config(prefix, key, "  value = \"one\"\n  value_wo = \"two\"\n  value_wo_version = 1"),
 			ExpectError: regexp.MustCompile(`Invalid Attribute Combination`),
 		},
 		tfresource.TestStep{
 			// Two resources with one key: Coolify stores the first and refuses the second.
-			Config: e.config(prefix, key, "") + fmt.Sprintf(`
+			Config: e.config(prefix, key, `  value = "one"`) + fmt.Sprintf(`
 resource "coolify_%s" "same" {
 %s  key        = %q
+  value      = "two"
   depends_on = [coolify_%s.test]
 }
 `, e.kind.name, parents.String(), key, e.kind.name),
 			ExpectError: errorText("HTTP 409: Environment variable already exists. Use PATCH request to update it."),
 		},
-		tfresource.TestStep{Config: e.config(prefix, key, "")}, // the destroy at the end runs with this config
-	)
+		tfresource.TestStep{Config: e.config(prefix, key, `  value = "one"`)}, // the destroy at the end runs with this config
+	)...)
 }
 
 // testCheckEnvMatchesAPI compares the state with the list from the API.

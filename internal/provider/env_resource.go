@@ -10,6 +10,7 @@ import (
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -77,9 +78,10 @@ var (
 var envKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*$`)
 
 var (
-	_ resource.Resource                = &envResource{}
-	_ resource.ResourceWithConfigure   = &envResource{}
-	_ resource.ResourceWithImportState = &envResource{}
+	_ resource.Resource                     = &envResource{}
+	_ resource.ResourceWithConfigure        = &envResource{}
+	_ resource.ResourceWithImportState      = &envResource{}
+	_ resource.ResourceWithConfigValidators = &envResource{}
 )
 
 type envResource struct {
@@ -122,7 +124,8 @@ func (r *envResource) schema() schema.Schema {
 	attrs := map[string]schema.Attribute{
 		"key": key,
 		"value": schema.StringAttribute{
-			MarkdownDescription: "Value. Terraform stores it in the state; use `value_wo` to keep it out. Without either the variable is empty. " +
+			MarkdownDescription: "Value. Terraform stores it in the state; use `value_wo` to keep it out. Without either a resource variable is empty; " +
+				"a shared variable needs one of them. " +
 				"Coolify returns values only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan.",
 			Optional:   true,
 			Sensitive:  true,
@@ -194,6 +197,14 @@ func (r *envResource) attrTypes() map[string]attr.Type {
 		out[name] = attribute.GetType()
 	}
 	return out
+}
+
+// ConfigValidators: a shared variable needs a value (Coolify answers 500 to one without).
+func (r *envResource) ConfigValidators(ctx context.Context) []resource.ConfigValidator {
+	if !r.kind.shared {
+		return nil
+	}
+	return []resource.ConfigValidator{resourcevalidator.ExactlyOneOf(path.MatchRoot("value"), path.MatchRoot("value_wo"))}
 }
 
 func (r *envResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {

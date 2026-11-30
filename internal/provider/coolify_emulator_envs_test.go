@@ -144,6 +144,11 @@ func (f *coolifyEmulator) handleEnv(w http.ResponseWriter, r *http.Request, list
 				return
 			}
 		}
+		if kind == "shared" && input["value"] == nil {
+			// The value column of shared variables is not nullable: Coolify answers 500.
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"message": "Server Error"})
+			return
+		}
 		f.nextID++
 		e := &emulatedEnv{ID: f.nextID, UUID: emulatorUUID(), IsRuntime: true, IsBuildtime: true}
 		envFields(e, input, true)
