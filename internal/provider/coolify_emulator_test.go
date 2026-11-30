@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"regexp"
 	"slices"
 	"sort"
@@ -55,6 +56,7 @@ type coolifyEmulator struct {
 	privateKeys  map[string]*emulatedPrivateKey
 	servers      map[string]*emulatedServer
 	destinations map[string]*emulatedDestination
+	applications map[string]*emulatedApplication
 	// deployAbility gives the token the deploy permission. Off, like the CI token.
 	deployAbility bool
 	requests      []emulatedRequest
@@ -92,6 +94,14 @@ type emulatedServer struct {
 	IsUsable       bool
 }
 
+// emulatedApplication keeps an application as the API returns it, plus its placement.
+type emulatedApplication struct {
+	Fields          map[string]any // the GET answer without uuid
+	UUID            string
+	EnvironmentUUID string
+	DestinationUUID string
+}
+
 type emulatedDestination struct {
 	UUID       string
 	Name       string
@@ -122,7 +132,8 @@ func newCoolifyEmulator(t *testing.T) *coolifyEmulator {
 	t.Helper()
 	f := &coolifyEmulator{t: t, token: "emulator-token", projects: map[string]*emulatedProject{},
 		environments: map[string]*emulatedEnvironment{}, privateKeys: map[string]*emulatedPrivateKey{},
-		servers: map[string]*emulatedServer{}, destinations: map[string]*emulatedDestination{}}
+		servers: map[string]*emulatedServer{}, destinations: map[string]*emulatedDestination{},
+		applications: map[string]*emulatedApplication{}}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Setenv(EnvEndpoint, srv.URL+"/api/v1")
 	t.Setenv(EnvToken, f.token)
@@ -192,6 +203,14 @@ func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []b
 		return
 	}
 	if rest, ok := strings.CutPrefix(path, "/projects/"); ok && f.routeEnvironment(w, r, strings.Split(rest, "/"), body) {
+		return
+	}
+	if uuid, ok := strings.CutPrefix(path, "/applications/"); ok && !strings.Contains(uuid, "/") {
+		if r.Method == http.MethodPost && (uuid == "dockerimage" || uuid == "public") {
+			f.createApplication(w, r, uuid, body)
+			return
+		}
+		f.routeItem(w, r, uuid, body, f.getApplication, f.updateApplication, f.deleteApplication)
 		return
 	}
 	if uuid, ok := strings.CutPrefix(path, "/destinations/"); ok && !strings.Contains(uuid, "/") {
@@ -1259,6 +1278,252 @@ func (f *coolifyEmulator) deleteDestination(w http.ResponseWriter, uuid string) 
 		delete(f.destinations, uuid)
 		writeJSON(w, http.StatusOK, map[string]any{"message": "Deleted."})
 	}
+}
+
+// Applications copy create_application (dockerimage and public variants), application_by_uuid,
+// update_by_uuid and delete_by_uuid of app/Http/Controllers/Api/ApplicationsController.php and
+// the saving hook of app/Models/Application.php, for the fields the provider sends. Nothing is
+// deployed. The defaults of the health check and the limits are Coolify's column defaults.
+
+var (
+	emulatorApplicationSharedFields = []string{
+		"name", "description", "domains", "ports_exposes", "instant_deploy",
+		"health_check_enabled", "health_check_path", "health_check_port", "health_check_host", "health_check_method",
+		"health_check_return_code", "health_check_scheme", "health_check_interval", "health_check_timeout",
+		"health_check_retries", "health_check_start_period",
+		"limits_memory", "limits_memory_swap", "limits_memory_swappiness", "limits_memory_reservation",
+		"limits_cpus", "limits_cpuset", "limits_cpu_shares",
+	}
+	emulatorBuildPacks = []string{"nixpacks", "railpack", "static", "dockerfile", "dockercompose"}
+)
+
+// normalizeApplicationDomains copies normalizeApplicationDomains and DomainPortOverrides::normalize:
+// scheme and host in lower case, the port removed, duplicates removed.
+func normalizeApplicationDomains(domains string) any {
+	var out []string
+	seen := map[string]bool{}
+	for _, d := range strings.Split(domains, ",") {
+		u, err := url.Parse(strings.TrimSpace(d))
+		if err != nil || u.Host == "" {
+			continue
+		}
+		normalized := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Hostname()) + u.EscapedPath()
+		if !seen[normalized] {
+			seen[normalized] = true
+			out = append(out, normalized)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return strings.Join(out, ",")
+}
+
+func (f *coolifyEmulator) createApplication(w http.ResponseWriter, r *http.Request, variant string, body []byte) {
+	input, ok := readInput(w, r, body)
+	if !ok {
+		return
+	}
+	if deploy, _ := input["instant_deploy"].(bool); deploy && !f.deployAbility {
+		writeJSON(w, http.StatusForbidden, map[string]any{"message": "Missing required permissions: deploy"})
+		return
+	}
+	allowed := append([]string{"project_uuid", "environment_name", "environment_uuid", "server_uuid", "destination_uuid"}, emulatorApplicationSharedFields...)
+	if variant == "dockerimage" {
+		allowed = append(allowed, "docker_registry_image_name", "docker_registry_image_tag")
+	} else {
+		allowed = append(allowed, "git_repository", "git_branch", "build_pack")
+	}
+	errs := validationErrors{}
+	errs.checkNameDescription(input, false, false)
+	for _, field := range []string{"project_uuid", "server_uuid"} {
+		if stringOrEmpty(input[field]) == "" {
+			errs.add(field, "The "+strings.ReplaceAll(field, "_", " ")+" field is required.")
+		}
+	}
+	errs.checkAllowed(input, allowed...)
+	if errs.reject(w) {
+		return
+	}
+	envUUID := stringOrEmpty(input["environment_uuid"])
+	if envUUID == "" && stringOrEmpty(input["environment_name"]) == "" {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "You need to provide at least one of environment_name or environment_uuid."})
+		return
+	}
+	projectUUID := stringOrEmpty(input["project_uuid"])
+	if _, ok := f.projects[projectUUID]; !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Project not found."})
+		return
+	}
+	var env *emulatedEnvironment
+	for _, e := range f.environments {
+		if e.ProjectUUID == projectUUID && (e.Name == stringOrEmpty(input["environment_name"]) || e.UUID == envUUID) {
+			env = e
+		}
+	}
+	if env == nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Environment not found."})
+		return
+	}
+	srv, ok := f.servers[stringOrEmpty(input["server_uuid"])]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Server not found."})
+		return
+	}
+	var destinations []*emulatedDestination
+	for _, d := range f.destinations {
+		if d.ServerUUID == srv.UUID {
+			destinations = append(destinations, d)
+		}
+	}
+	destUUID, hasDest := input["destination_uuid"].(string)
+	switch {
+	case len(destinations) == 0:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Server has no destinations."})
+		return
+	case len(destinations) > 1 && !hasDest:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Server has multiple destinations and you do not set destination_uuid."})
+		return
+	}
+	destination := destinations[0] // with one destination, destination_uuid is ignored
+	if len(destinations) > 1 {
+		destination = nil
+		for _, d := range destinations {
+			if d.UUID == destUUID {
+				destination = d
+			}
+		}
+		if destination == nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+				"errors": map[string]any{"destination_uuid": "Provided destination_uuid does not belong to the specified server."}})
+			return
+		}
+	}
+	if ports, ok := input["ports_exposes"].(string); ok && !regexp.MustCompile(`^(\d+)(,\d+)*$`).MatchString(ports) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+			"errors": map[string][]string{"ports_exposes": {"The ports exposes field format is invalid."}}})
+		return
+	}
+
+	uuid := emulatorUUID()
+	app := map[string]any{
+		"description": stringOrNil(input["description"]), "ports_exposes": "80",
+		"health_check_enabled": false, "health_check_path": "/", "health_check_port": nil, "health_check_host": "localhost",
+		"health_check_method": "GET", "health_check_return_code": 200, "health_check_scheme": "http", "health_check_interval": 5,
+		"health_check_timeout": 5, "health_check_retries": 10, "health_check_start_period": 5,
+		"limits_memory": "0", "limits_memory_swap": "0", "limits_memory_swappiness": 60, "limits_memory_reservation": "0",
+		"limits_cpus": "0", "limits_cpuset": nil, "limits_cpu_shares": 1024,
+	}
+	if variant == "dockerimage" {
+		image := stringOrEmpty(input["docker_registry_image_name"])
+		if image == "" {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+				"errors": map[string][]string{"docker_registry_image_name": {"The docker registry image name field is required."}}})
+			return
+		}
+		tag := stringOrEmpty(input["docker_registry_image_tag"])
+		if tag == "" {
+			tag = "latest" // DockerImageParser
+		}
+		app["build_pack"], app["docker_registry_image_name"], app["docker_registry_image_tag"] = "dockerimage", image, tag
+		app["git_repository"], app["git_branch"] = "coollabsio/coolify", "main"
+		app["name"] = "docker-image-" + uuid
+	} else {
+		repository, branch, buildPack := stringOrEmpty(input["git_repository"]), stringOrEmpty(input["git_branch"]), stringOrEmpty(input["build_pack"])
+		if repository == "" || branch == "" || !slices.Contains(emulatorBuildPacks, buildPack) {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+				"errors": map[string][]string{"git_repository": {"The git repository, git branch and build pack fields are required."}}})
+			return
+		}
+		if buildPack == "dockercompose" && input["domains"] != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+				"errors": map[string]any{"domains": "The domains field cannot be used for dockercompose applications. Use docker_compose_domains instead to set domains for individual services."}})
+			return
+		}
+		if u, err := url.Parse(repository); err == nil && u.Host == "github.com" {
+			segments := strings.Split(strings.Trim(u.Path, "/"), "/")
+			repository = segments[0] + "/" + segments[1]
+		}
+		app["build_pack"], app["git_repository"], app["git_branch"] = buildPack, repository, branch
+		app["docker_registry_image_name"], app["docker_registry_image_tag"] = nil, nil
+		app["name"] = strings.ReplaceAll(repository, "/", "-") + ":" + branch // generate_application_name
+	}
+	for _, field := range emulatorApplicationSharedFields {
+		if v, sent := input[field]; sent && v != nil && field != "instant_deploy" && field != "domains" {
+			app[field] = v
+		}
+	}
+	app["fqdn"] = nil
+	if domains, ok := input["domains"].(string); ok {
+		app["fqdn"] = normalizeApplicationDomains(domains)
+	}
+	if app["fqdn"] == nil && app["build_pack"] != "dockercompose" {
+		app["fqdn"] = "http://" + uuid + ".127.0.0.1.sslip.io" // autogenerate_domain
+	}
+	f.applications[uuid] = &emulatedApplication{Fields: app, UUID: uuid, EnvironmentUUID: env.UUID, DestinationUUID: destination.UUID}
+	f.justCreated = uuid
+	writeJSON(w, http.StatusCreated, map[string]any{"uuid": uuid, "domains": app["fqdn"]})
+}
+
+func (f *coolifyEmulator) getApplication(w http.ResponseWriter, uuid string) {
+	if f.failingReadBack(w, uuid) {
+		return
+	}
+	a, ok := f.applications[uuid]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Application not found."})
+		return
+	}
+	out := map[string]any{"uuid": a.UUID, "environment_id": 1, "destination_id": 1, "destination_type": "App\\Models\\StandaloneDocker"}
+	for k, v := range a.Fields {
+		out[k] = v
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (f *coolifyEmulator) updateApplication(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+	input, ok := readInput(w, r, body)
+	if !ok {
+		return
+	}
+	errs := validationErrors{}
+	errs.checkNameDescription(input, false, true)
+	errs.checkAllowed(input, append([]string{"git_repository", "git_branch", "build_pack", "docker_registry_image_name", "docker_registry_image_tag"},
+		emulatorApplicationSharedFields...)...)
+	if errs.reject(w) {
+		return
+	}
+	a, ok := f.applications[uuid]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Application not found."})
+		return
+	}
+	for k, v := range input {
+		switch k {
+		case "domains":
+			a.Fields["fqdn"] = normalizeApplicationDomains(stringOrEmpty(v))
+		case "git_repository":
+			repository := stringOrEmpty(v)
+			if u, err := url.Parse(repository); err == nil && u.Host == "github.com" {
+				segments := strings.Split(strings.Trim(u.Path, "/"), "/")
+				repository = segments[0] + "/" + segments[1]
+			}
+			a.Fields[k] = repository
+		case "instant_deploy":
+		default:
+			a.Fields[k] = v
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"uuid": a.UUID})
+}
+
+func (f *coolifyEmulator) deleteApplication(w http.ResponseWriter, uuid string) {
+	if _, ok := f.applications[uuid]; !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Application not found."})
+		return
+	}
+	delete(f.applications, uuid)
+	writeJSON(w, http.StatusOK, map[string]any{"message": "Application deletion request queued."})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

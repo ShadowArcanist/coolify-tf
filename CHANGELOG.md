@@ -12,6 +12,7 @@ FEATURES:
 * **New Resource:** `coolify_project_environment`
 * **New Resource:** `coolify_server`
 * **New Resource:** `coolify_server_destination`
+* **New Resource:** `coolify_application` (Docker image and public git repository)
 * **New Data Source:** `coolify_project`
 * **New Data Source:** `coolify_project_environment`
 * **New Data Source:** `coolify_private_key`

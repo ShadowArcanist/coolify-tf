@@ -1,0 +1,154 @@
+package client
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+)
+
+// Application is the answer of GET /applications/{uuid}. Coolify returns about 150 fields; only
+// what the provider uses is decoded. The environment and the destination are in the answer only
+// as numeric ids. Commands and secrets are hidden from tokens without read:sensitive.
+type Application struct {
+	UUID                    string  `json:"uuid"`
+	Name                    string  `json:"name"`
+	Description             *string `json:"description"`
+	FQDN                    *string `json:"fqdn"` // the domains, comma separated
+	PortsExposes            string  `json:"ports_exposes"`
+	BuildPack               string  `json:"build_pack"`
+	GitRepository           string  `json:"git_repository"`
+	GitBranch               string  `json:"git_branch"`
+	DockerRegistryImageName *string `json:"docker_registry_image_name"`
+	DockerRegistryImageTag  *string `json:"docker_registry_image_tag"`
+
+	HealthCheckEnabled     bool    `json:"health_check_enabled"`
+	HealthCheckPath        string  `json:"health_check_path"`
+	HealthCheckPort        *string `json:"health_check_port"`
+	HealthCheckHost        *string `json:"health_check_host"`
+	HealthCheckMethod      string  `json:"health_check_method"`
+	HealthCheckReturnCode  int64   `json:"health_check_return_code"`
+	HealthCheckScheme      string  `json:"health_check_scheme"`
+	HealthCheckInterval    int64   `json:"health_check_interval"`
+	HealthCheckTimeout     int64   `json:"health_check_timeout"`
+	HealthCheckRetries     int64   `json:"health_check_retries"`
+	HealthCheckStartPeriod int64   `json:"health_check_start_period"`
+
+	LimitsMemory            string  `json:"limits_memory"`
+	LimitsMemorySwap        string  `json:"limits_memory_swap"`
+	LimitsMemorySwappiness  int64   `json:"limits_memory_swappiness"`
+	LimitsMemoryReservation string  `json:"limits_memory_reservation"`
+	LimitsCPUs              string  `json:"limits_cpus"`
+	LimitsCPUSet            *string `json:"limits_cpuset"`
+	LimitsCPUShares         int64   `json:"limits_cpu_shares"`
+}
+
+// ApplicationFields are the fields that every create variant and the update accept. Nil
+// pointers are not sent: Coolify keeps its value (on create, its default).
+type ApplicationFields struct {
+	Name         *string `json:"name,omitempty"`
+	Description  *string `json:"description,omitempty"`
+	Domains      *string `json:"domains,omitempty"` // comma separated
+	PortsExposes *string `json:"ports_exposes,omitempty"`
+
+	HealthCheckEnabled     *bool   `json:"health_check_enabled,omitempty"`
+	HealthCheckPath        *string `json:"health_check_path,omitempty"`
+	HealthCheckPort        *string `json:"health_check_port,omitempty"`
+	HealthCheckHost        *string `json:"health_check_host,omitempty"`
+	HealthCheckMethod      *string `json:"health_check_method,omitempty"`
+	HealthCheckReturnCode  *int64  `json:"health_check_return_code,omitempty"`
+	HealthCheckScheme      *string `json:"health_check_scheme,omitempty"`
+	HealthCheckInterval    *int64  `json:"health_check_interval,omitempty"`
+	HealthCheckTimeout     *int64  `json:"health_check_timeout,omitempty"`
+	HealthCheckRetries     *int64  `json:"health_check_retries,omitempty"`
+	HealthCheckStartPeriod *int64  `json:"health_check_start_period,omitempty"`
+
+	LimitsMemory            *string `json:"limits_memory,omitempty"`
+	LimitsMemorySwap        *string `json:"limits_memory_swap,omitempty"`
+	LimitsMemorySwappiness  *int64  `json:"limits_memory_swappiness,omitempty"`
+	LimitsMemoryReservation *string `json:"limits_memory_reservation,omitempty"`
+	LimitsCPUs              *string `json:"limits_cpus,omitempty"`
+	LimitsCPUSet            *string `json:"limits_cpuset,omitempty"`
+	LimitsCPUShares         *int64  `json:"limits_cpu_shares,omitempty"`
+}
+
+// ApplicationPlacement says where a new application goes. The destination is needed only when
+// the server has more than one (Coolify ignores it otherwise).
+type ApplicationPlacement struct {
+	ProjectUUID     string  `json:"project_uuid"`
+	EnvironmentUUID string  `json:"environment_uuid"`
+	ServerUUID      string  `json:"server_uuid"`
+	DestinationUUID *string `json:"destination_uuid,omitempty"`
+}
+
+// CreateDockerImageApplicationRequest is the body of POST /applications/dockerimage (operationId
+// create-dockerimage-application). A missing tag becomes "latest".
+type CreateDockerImageApplicationRequest struct {
+	ApplicationPlacement
+	ApplicationFields
+	DockerRegistryImageName string  `json:"docker_registry_image_name"`
+	DockerRegistryImageTag  *string `json:"docker_registry_image_tag,omitempty"`
+}
+
+// CreatePublicApplicationRequest is the body of POST /applications/public (operationId
+// create-public-application): a public git repository. Coolify stores a github.com URL as
+// "owner/repo".
+type CreatePublicApplicationRequest struct {
+	ApplicationPlacement
+	ApplicationFields
+	GitRepository string `json:"git_repository"`
+	GitBranch     string `json:"git_branch"`
+	BuildPack     string `json:"build_pack"`
+}
+
+// UpdateApplicationRequest is the body of PATCH /applications/{uuid} (operationId
+// update-application-by-uuid). The source fields are set for the source of the application only.
+type UpdateApplicationRequest struct {
+	ApplicationFields
+	GitRepository           *string `json:"git_repository,omitempty"`
+	GitBranch               *string `json:"git_branch,omitempty"`
+	BuildPack               *string `json:"build_pack,omitempty"`
+	DockerRegistryImageName *string `json:"docker_registry_image_name,omitempty"`
+	DockerRegistryImageTag  *string `json:"docker_registry_image_tag,omitempty"`
+}
+
+// CreateDockerImageApplication creates an application that runs a Docker image, without a
+// deployment, and returns its uuid.
+func (c *Client) CreateDockerImageApplication(ctx context.Context, req CreateDockerImageApplicationRequest) (string, error) {
+	return c.createApplication(ctx, "/applications/dockerimage", req)
+}
+
+// CreatePublicApplication creates an application from a public git repository, without a
+// deployment, and returns its uuid.
+func (c *Client) CreatePublicApplication(ctx context.Context, req CreatePublicApplicationRequest) (string, error) {
+	return c.createApplication(ctx, "/applications/public", req)
+}
+
+func (c *Client) createApplication(ctx context.Context, path string, req any) (string, error) {
+	var out struct {
+		UUID string `json:"uuid"`
+	}
+	if err := c.do(ctx, http.MethodPost, path, req, &out); err != nil {
+		return "", err
+	}
+	return out.UUID, nil
+}
+
+// GetApplication returns the application. A missing application is an *APIError with status 404.
+func (c *Client) GetApplication(ctx context.Context, uuid string) (*Application, error) {
+	var out Application
+	if err := c.do(ctx, http.MethodGet, "/applications/"+url.PathEscape(uuid), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateApplication changes the application. It does not deploy the change.
+func (c *Client) UpdateApplication(ctx context.Context, uuid string, req UpdateApplicationRequest) error {
+	return c.do(ctx, http.MethodPatch, "/applications/"+url.PathEscape(uuid), req, nil)
+}
+
+// DeleteApplication deletes the application. Coolify answers at once and removes the containers,
+// volumes and configuration in the background (its defaults for the delete options).
+func (c *Client) DeleteApplication(ctx context.Context, uuid string) error {
+	return c.do(ctx, http.MethodDelete, "/applications/"+url.PathEscape(uuid), nil, nil)
+}
