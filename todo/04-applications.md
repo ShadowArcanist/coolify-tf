@@ -95,7 +95,7 @@ plus `APPLICATION_SETTING_FIELDS`. It allows fields that the spec does not list 
 - **Public git** ([#L1791](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L1793)):
   required `git_repository` (`ValidGitRepositoryUrl`), `git_branch`, `build_pack`
   (`BuildPackTypes`: nixpacks, static, dockerfile, dockercompose, ...). Rewrites: an SSH URL
-  becomes https; a `github.com` URL is stored as `owner/repo`. Compare the normalized form,
+  becomes https; on create a `github.com` URL is stored as `owner/repo` (update stores the URL as sent, CI 2026-11-30). Compare the normalized form,
   or the plan never settles. `dockercompose` refuses `domains` (uses `docker_compose_domains`).
 - **Model mutators**: `base_directory` gets a leading `/`, `publish_directory` too (or null),
   `ports_mappings` `""` becomes null; the saving hook trims `install/build/start_command`,
