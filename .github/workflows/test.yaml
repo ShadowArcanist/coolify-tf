@@ -187,8 +187,9 @@ jobs:
           tag="$(awk -F'`' '/^\| Tag \|/ { print $2 }' api/README.md)"
           commit="$(awk -F'`' '/^\| Commit \|/ { print $2 }' api/README.md)"
           output="$(.github/scripts/coolify-up.sh "$tag" "$commit")"
-          token="$(sed -n 's/^COOLIFY_TOKEN=//p' <<< "$output")"
-          echo "::add-mask::$token"
+          for secret in COOLIFY_TOKEN COOLIFY_TEST_SSH_KEY; do
+            echo "::add-mask::$(sed -n "s/^$secret=//p" <<< "$output")"
+          done
           echo "$output" >> "$GITHUB_ENV"
 
       - name: Run the acceptance tests
