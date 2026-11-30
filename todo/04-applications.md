@@ -82,9 +82,9 @@ AGENTS.md "Applications".
 
 ## Next steps
 
-1. The other sources: `dockerfile {}` (base64 `dockerfile`), `deploy_key {}` (needs a
-   `coolify_private_key`), `github_app {}` and `gitea_app {}` (need the GitHub/Gitea app data
-   sources of [03](03-data-sources.md); emulator tests only, they need real accounts).
+1. The other sources: `dockerfile {}` and `deploy_key {}` are done (2026-11-30). Open:
+   `github_app {}` and `gitea_app {}` (need the GitHub/Gitea app data sources of
+   [03](03-data-sources.md); emulator tests only, they need real accounts).
 2. More fields in small, tested groups: `base_directory`/`publish_directory` (Coolify adds a
    leading `/`), `install/build/start_command` (hidden without `read:sensitive`: keep from
    state), `ports_mappings`, `is_static`/`is_spa`, `custom_labels`, `http_basic_auth` (secret:
