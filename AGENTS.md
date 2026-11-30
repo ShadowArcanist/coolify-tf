@@ -23,7 +23,7 @@ Terraform provider for [Coolify](https://coolify.io).
 
 | What | Version | Where |
 |---|---|---|
-| Go | 1.26 (`go.mod`) | |
+| Go | 1.26 (`go.mod`) | `toolchain` in `go.mod` names the newest 1.26 patch: CI and releases build with it (security fixes); raise it when govulncheck reports the standard library |
 | terraform-plugin-framework | v1.19 | provider, resources |
 | terraform-plugin-framework-validators | v0.19 | plan-time validation |
 | terraform-plugin-testing | v1.16 | acceptance and fake API tests |
