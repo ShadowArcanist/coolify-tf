@@ -343,7 +343,27 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
   ([ProductionSeeder.php#L84-L160](https://github.com/coollabsio/coolify/blob/v4.7.10/database/seeders/ProductionSeeder.php#L84-L160)).
   Coolify then keeps the key in its database and removes that file.
   CI's `coolify-up.sh` makes that key and lets it log in on the runner, plus a second key for
-  `coolify_server` tests (`COOLIFY_TEST_SSH_HOST`, `COOLIFY_TEST_SSH_KEY`).
+  `coolify_server` tests (`COOLIFY_TEST_SSH_HOST`, `COOLIFY_TEST_SSH_KEY`). Tests that need a
+  validated server use the localhost server (`testLocalhostServerUUID`).
+
+### Destinations
+
+- Routes: `POST /servers/{server_uuid}/destinations`, `GET`/`PATCH`/`DELETE /destinations/{uuid}`
+  ([routes/api.php#L198-L203](https://github.com/coollabsio/coolify/blob/v4.7.10/routes/api.php#L198-L203),
+  [DestinationsController.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DestinationsController.php)).
+  Create and update answer with the whole destination (`uuid, name, network, type,
+  server_uuid`), so the provider needs no read-back. A missing destination or server is a 404
+  from `firstOrFail()` ("No query results for model ...").
+- Create: `network` required (`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`, max 255; `bridge`, `host`, `none`
+  refused), `name` defaults to `<server name>-<network>`, `type` must match the server. Only
+  `name` can be updated.
+- Create does not make the Docker network (the first deployment does), but checks over SSH that
+  it does not exist: 400 "Server is not functional." until the server is validated, 422 when the
+  network exists (every validated server has `coolify`), 409 for the same network twice.
+  A new `coolify_server` with `instant_validate` and its destination in one apply fail with the
+  400, because the validation runs in the background.
+- Delete: 409 "Destination has attached resources, detach first."; otherwise it runs
+  `docker network rm` on the server (a missing network is ignored) and answers 200 "Deleted.".
 
 ## Before you commit
 

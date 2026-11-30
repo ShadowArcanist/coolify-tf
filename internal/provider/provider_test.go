@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -156,4 +157,9 @@ func checkRequiresReplace(t *testing.T, s schema.Schema, want ...string) {
 			t.Errorf("attribute %s: requires replace = %t, want %t", name, replaces, !replaces)
 		}
 	}
+}
+
+// errorText matches an error message in Terraform's output, which wraps long lines at any space.
+func errorText(message string) *regexp.Regexp {
+	return regexp.MustCompile(strings.Join(strings.Fields(regexp.QuoteMeta(message)), `\s+`))
 }

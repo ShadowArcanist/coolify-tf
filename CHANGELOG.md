@@ -11,3 +11,4 @@ FEATURES:
 * **New Resource:** `coolify_private_key`
 * **New Resource:** `coolify_project_environment`
 * **New Resource:** `coolify_server`
+* **New Resource:** `coolify_server_destination`

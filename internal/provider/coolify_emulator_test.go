@@ -54,6 +54,7 @@ type coolifyEmulator struct {
 	environments map[string]*emulatedEnvironment // by uuid, for all projects
 	privateKeys  map[string]*emulatedPrivateKey
 	servers      map[string]*emulatedServer
+	destinations map[string]*emulatedDestination
 	// deployAbility gives the token the deploy permission. Off, like the CI token.
 	deployAbility bool
 	requests      []emulatedRequest
@@ -91,6 +92,13 @@ type emulatedServer struct {
 	IsUsable       bool
 }
 
+type emulatedDestination struct {
+	UUID       string
+	Name       string
+	Network    string
+	ServerUUID string
+}
+
 type emulatedPrivateKey struct {
 	ID          int
 	UUID        string
@@ -114,7 +122,7 @@ func newCoolifyEmulator(t *testing.T) *coolifyEmulator {
 	t.Helper()
 	f := &coolifyEmulator{t: t, token: "emulator-token", projects: map[string]*emulatedProject{},
 		environments: map[string]*emulatedEnvironment{}, privateKeys: map[string]*emulatedPrivateKey{},
-		servers: map[string]*emulatedServer{}}
+		servers: map[string]*emulatedServer{}, destinations: map[string]*emulatedDestination{}}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Setenv(EnvEndpoint, srv.URL+"/api/v1")
 	t.Setenv(EnvToken, f.token)
@@ -186,6 +194,16 @@ func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []b
 	if rest, ok := strings.CutPrefix(path, "/projects/"); ok && f.routeEnvironment(w, r, strings.Split(rest, "/"), body) {
 		return
 	}
+	if uuid, ok := strings.CutPrefix(path, "/destinations/"); ok && !strings.Contains(uuid, "/") {
+		f.routeItem(w, r, uuid, body, f.getDestination, f.updateDestination, f.deleteDestination)
+		return
+	}
+	if rest, ok := strings.CutPrefix(path, "/servers/"); ok && r.Method == http.MethodPost {
+		if serverUUID, ok := strings.CutSuffix(rest, "/destinations"); ok && !strings.Contains(serverUUID, "/") {
+			f.createDestination(w, r, serverUUID, body)
+			return
+		}
+	}
 	if uuid, ok := strings.CutPrefix(path, "/servers/"); ok && !strings.Contains(uuid, "/") {
 		f.routeItem(w, r, uuid, body, f.getServer, f.updateServer, f.deleteServer)
 		return
@@ -199,6 +217,8 @@ func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []b
 		f.createProject(w, r, body)
 	case path == "/servers" && r.Method == http.MethodPost:
 		f.createServer(w, r, body)
+	case path == "/servers" && r.Method == http.MethodGet:
+		f.listServers(w)
 	case path == "/security/keys" && r.Method == http.MethodPost:
 		f.createPrivateKey(w, r, body)
 	default:
@@ -945,11 +965,23 @@ func (f *coolifyEmulator) getServer(w http.ResponseWriter, uuid string) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Server not found."})
 		return
 	}
+	writeJSON(w, http.StatusOK, f.serverJSON(srv))
+}
+
+func (f *coolifyEmulator) listServers(w http.ResponseWriter) {
+	list := []map[string]any{}
+	for _, srv := range f.servers {
+		list = append(list, f.serverJSON(srv))
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (f *coolifyEmulator) serverJSON(srv *emulatedServer) map[string]any {
 	privateKeyID := 0
 	if key, ok := f.privateKeys[srv.PrivateKeyUUID]; ok {
 		privateKeyID = key.ID
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	return map[string]any{
 		"uuid": srv.UUID, "name": srv.Name, "description": srv.Description, "ip": srv.IP, "port": srv.Port,
 		"user": srv.User, "private_key_id": privateKeyID, "team_id": 0,
 		"proxy": map[string]any{"type": srv.ProxyType, "status": "exited"},
@@ -957,7 +989,7 @@ func (f *coolifyEmulator) getServer(w http.ResponseWriter, uuid string) {
 			"server_role": srv.ServerRole, "is_build_server": srv.ServerRole == "build",
 			"is_reachable": srv.IsReachable, "is_usable": srv.IsUsable,
 		},
-	})
+	}
 }
 
 func (f *coolifyEmulator) updateServer(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
@@ -1038,6 +1070,149 @@ func (f *coolifyEmulator) deleteServer(w http.ResponseWriter, uuid string) {
 	}
 	delete(f.servers, uuid)
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Server deleted."})
+}
+
+// addLocalhostServer adds the server that Coolify runs on, as ProductionSeeder creates it: id 0,
+// validated, with the destination "localhost-coolify" (network coolify).
+func (f *coolifyEmulator) addLocalhostServer() *emulatedServer {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	srv := &emulatedServer{
+		UUID: emulatorUUID(), Name: "localhost", IP: "host.docker.internal", Port: 22, User: "root",
+		ProxyType: "TRAEFIK", ServerRole: "both", IsReachable: true, IsUsable: true,
+	}
+	f.servers[srv.UUID] = srv
+	d := &emulatedDestination{UUID: emulatorUUID(), Name: "localhost-coolify", Network: "coolify", ServerUUID: srv.UUID}
+	f.destinations[d.UUID] = d
+	return srv
+}
+
+// Destinations copy create, show, update and delete of
+// app/Http/Controllers/Api/DestinationsController.php. Every emulated server has the Docker
+// networks bridge, host, none and coolify; a destination does not create its network. Swarm
+// servers and destinations with resources do not exist in the emulator.
+
+var emulatorDockerNetworks = []string{"bridge", "host", "none", "coolify"}
+
+func destinationJSON(d *emulatedDestination) map[string]any {
+	return map[string]any{"uuid": d.UUID, "name": d.Name, "network": d.Network, "type": "standalone", "server_uuid": d.ServerUUID}
+}
+
+// destinationName checks the name rule of create (nullable) and update (required).
+func destinationName(errs validationErrors, input map[string]any, required bool) {
+	switch name := input["name"].(type) {
+	case nil:
+		if required {
+			errs.add("name", "The name field is required.")
+		}
+	case string:
+		if utf8.RuneCountInString(name) > 255 {
+			errs.add("name", "The name field must not be greater than 255 characters.")
+		}
+	default:
+		errs.add("name", "The name field must be a string.")
+	}
+}
+
+func (f *coolifyEmulator) createDestination(w http.ResponseWriter, r *http.Request, serverUUID string, body []byte) {
+	input, ok := readInput(w, r, body)
+	if !ok {
+		return
+	}
+	srv, ok := f.servers[serverUUID]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "No query results for model [App\\Models\\Server]."})
+		return
+	}
+	errs := validationErrors{}
+	destinationName(errs, input, false)
+	network, isString := input["network"].(string)
+	switch {
+	case input["network"] == nil:
+		errs.add("network", "The network field is required.")
+	case !isString:
+		errs.add("network", "The network field must be a string.")
+	case !regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`).MatchString(network) || len(network) > 255:
+		errs.add("network", "The network field format is invalid.")
+	}
+	if t, ok := input["type"].(string); ok && t != "standalone" && t != "swarm" {
+		errs.add("type", "The selected type is invalid.")
+	}
+	errs.checkAllowed(input, "name", "network", "type")
+	if errs.reject(w) {
+		return
+	}
+	if slices.Contains([]string{"bridge", "host", "none"}, strings.ToLower(network)) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+			"errors": map[string][]string{"network": {"The network name is reserved by Docker. Use a different name."}}})
+		return
+	}
+	if t, ok := input["type"].(string); ok && t != "standalone" {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Destination type must be standalone for this server."})
+		return
+	}
+	name := stringOrEmpty(input["name"])
+	if name == "" {
+		name = srv.Name + "-" + network
+	}
+	for _, d := range f.destinations {
+		if d.ServerUUID == srv.UUID && d.Network == network {
+			writeJSON(w, http.StatusConflict, map[string]any{"message": "A destination with this network already exists on the server."})
+			return
+		}
+	}
+	if !srv.IsReachable || !srv.IsUsable {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Server is not functional."})
+		return
+	}
+	if slices.Contains(emulatorDockerNetworks, network) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+			"errors": map[string][]string{"network": {"A Docker network with this name already exists on the server. Use a new network name."}}})
+		return
+	}
+	d := &emulatedDestination{UUID: emulatorUUID(), Name: name, Network: network, ServerUUID: srv.UUID}
+	f.destinations[d.UUID] = d
+	writeJSON(w, http.StatusCreated, destinationJSON(d))
+}
+
+func (f *coolifyEmulator) findDestination(w http.ResponseWriter, uuid string) *emulatedDestination {
+	d, ok := f.destinations[uuid]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "No query results for model [App\\Models\\SwarmDocker]."})
+	}
+	return d
+}
+
+func (f *coolifyEmulator) getDestination(w http.ResponseWriter, uuid string) {
+	if d := f.findDestination(w, uuid); d != nil {
+		writeJSON(w, http.StatusOK, destinationJSON(d))
+	}
+}
+
+func (f *coolifyEmulator) updateDestination(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+	input, ok := readInput(w, r, body)
+	if !ok {
+		return
+	}
+	errs := validationErrors{}
+	destinationName(errs, input, true)
+	errs.checkAllowed(input, "name")
+	if errs.reject(w) {
+		return
+	}
+	d := f.findDestination(w, uuid)
+	if d == nil {
+		return
+	}
+	d.Name = stringOrEmpty(input["name"])
+	writeJSON(w, http.StatusOK, destinationJSON(d))
+}
+
+func (f *coolifyEmulator) deleteDestination(w http.ResponseWriter, uuid string) {
+	if d := f.findDestination(w, uuid); d != nil {
+		delete(f.destinations, uuid)
+		writeJSON(w, http.StatusOK, map[string]any{"message": "Deleted."})
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

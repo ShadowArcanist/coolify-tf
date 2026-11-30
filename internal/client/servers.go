@@ -73,6 +73,15 @@ func (c *Client) CreateServer(ctx context.Context, req CreateServerRequest) (str
 	return out.UUID, nil
 }
 
+// ListServers returns every server of the token's team.
+func (c *Client) ListServers(ctx context.Context) ([]Server, error) {
+	var out []Server
+	if err := c.do(ctx, http.MethodGet, "/servers", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GetServer returns the server. A missing server is an *APIError with status 404.
 func (c *Client) GetServer(ctx context.Context, uuid string) (*Server, error) {
 	var out Server
