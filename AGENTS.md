@@ -260,5 +260,6 @@ aube run devkit scenario <scenario> destroy
 aube run devkit cleanup                           # tfacc- leftovers on the instance
 aube run devkit runs                              # recorded runs (newest first)
 aube run devkit run <run id>                      # each rejected request: body, answer, cause
-aube run devkit spec-diff                         # API changes between the newest two specs
+aube run devkit versions                          # Coolify version of this provider vs the newest release
+aube run devkit spec-diff                         # API changes from api/openapi.json's version to the newest
 ```
