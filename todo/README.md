@@ -20,8 +20,8 @@ it. The spec is not exact (AGENTS.md, quirk 12): the controller is the truth.
 | `coolify_server_destination` | done (facts in AGENTS.md "Destinations"; open server points in [02](02-servers-and-destinations.md)) | - |
 | Data sources: project, environment, private key, server, destination | done; GitHub/Gitea apps open | [03-data-sources.md](03-data-sources.md) |
 | `coolify_application` | Docker image, public git, Dockerfile, deploy key done; GitHub/Gitea apps and more fields open | [04-applications.md](04-applications.md) |
-| Databases | PostgreSQL and Redis done; the other 7 types **next** | [05-databases.md](05-databases.md) |
-| `coolify_service` | todo | [06-services.md](06-services.md) |
+| Databases (9 types) | done; backups, health checks, URLs open | [05-databases.md](05-databases.md) |
+| `coolify_service` | **next** | [06-services.md](06-services.md) |
 | Environment variables (resource and shared) | todo | [07-environment-variables.md](07-environment-variables.md) |
 | Other resources (tags, S3, git apps, tokens, storages, tasks, settings) | todo | [08-other-resources.md](08-other-resources.md) |
 | Operations that are not resources (deploy, start, logs) | decide per item | [09-actions-and-out-of-scope.md](09-actions-and-out-of-scope.md) |
@@ -30,7 +30,7 @@ it. The spec is not exact (AGENTS.md, quirk 12): the controller is the truth.
 | Provider and tooling gaps (devkit, emulator, upgrades) | todo | [12-provider-and-tooling.md](12-provider-and-tooling.md) |
 
 The API has 35 objects that can be resources, 16 settings and 52 read-only lookups
-(`aube run devkit missing` in the devkit). The provider has 8 resources and 5 data sources.
+(`aube run devkit missing` in the devkit). The provider has 15 resources and 5 data sources.
 
 ## Order and why
 

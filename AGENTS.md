@@ -453,6 +453,16 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
 - Create answers `{uuid}` (plus the URLs with `read:sensitive`).
 - The resources keep the placement, the passwords and the configuration files from the state;
   `is_public` is sent only when it changes.
+- One implementation serves all 9 types (`database_resource.go`): a `databaseKind` lists the
+  readable fields, the secrets (each with a write-only pair) and the configuration file of a type;
+  `client.DatabaseTypeFields` lists the request fields, checked against the spec. A new type is a
+  new `databaseKinds` entry, a constructor, a `dbType` in the tests and the emulator defaults.
+- Per type ([#L2297-L2775](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L2297)):
+  MySQL and MariaDB have two passwords (root and user); MongoDB's create also takes
+  `mongo_initdb_root_password` and `mongo_initdb_database`, which the spec lacks
+  (`specMissingFields` in client_test.go); SQLite has no public port and no password, and
+  `sqlite_databases` is a comma-separated list of file names. Every password is random (64
+  characters) when it is not set ([databases.php](https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/databases.php)).
 
 ## Before you commit
 
