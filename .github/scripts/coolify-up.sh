@@ -42,7 +42,8 @@ printf 'PermitRootLogin prohibit-password\nPubkeyAuthentication yes\n' |
 	sudo tee /etc/ssh/sshd_config.d/00-coolify-ci.conf >/dev/null
 sudo systemctl restart ssh
 sudo install -d -m 700 /root/.ssh
-authorize() { sudo sh -c 'cat "$1" >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys' sh "$1"; }
+# The runner's authorized_keys can end without a newline: start each key on a new line.
+authorize() { sudo sh -c '{ echo; cat "$1"; } >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys' sh "$1"; }
 
 # The key of the localhost server, as install.sh makes it. Coolify loads it while it starts
 # (ProductionSeeder), so it must exist before "docker compose up".
@@ -127,7 +128,8 @@ ssh_check() {
 		-o ConnectTimeout=10 -i "$1" "root@$2" true && return
 	echo "SSH from Coolify to root@$2 failed. sshd settings and log:" >&2
 	sudo sshd -T | grep -iE '^(permitrootlogin|pubkeyauthentication|authorizedkeysfile|strictmodes) ' >&2
-	sudo ls -la /etc/ssh/sshd_config.d /root /root/.ssh >&2
+	sudo ls -la /etc/ssh/sshd_config.d /root/.ssh >&2
+	echo "authorized_keys lines with a coolify key: $(sudo grep -c ' coolify' /root/.ssh/authorized_keys)" >&2
 	sudo journalctl -u ssh --no-pager -n 30 >&2
 	return 1
 }
