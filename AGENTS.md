@@ -30,7 +30,7 @@ Terraform provider for [Coolify](https://coolify.io).
 | tfplugindocs | v0.25 | `docs/`, pinned in `tools/go.mod` (Go `tool` directive) |
 | golangci-lint | v2.15 | pinned in `tools/golangci-lint/go.mod` (own module, as upstream recommends) |
 | govulncheck | v1.10 | pinned in `tools/govulncheck/go.mod` (own module) |
-| Terraform CLI | >= 1.0 for users; tests use the `terraform` on `PATH` | |
+| Terraform CLI | >= 1.14 for users: CI tests the newest patch of 1.14 to 1.17 (`.github/workflows/test.yaml`); keep this, the README and the test matrix in step | tests use the `terraform` on `PATH` |
 
 ## Layout
 
