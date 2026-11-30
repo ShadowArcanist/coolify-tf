@@ -117,8 +117,9 @@ endpoint="http://localhost:8000/api/v1"
 curl -fsS --retry 10 --retry-all-errors --retry-delay 3 -H "Authorization: Bearer $token" "$endpoint/version" >&2
 echo >&2
 
-# Prove that Coolify reaches this runner over SSH with both keys, from inside its container.
-# The test host is the gateway of the coolify network: the same machine, but not the
+# Prove that Coolify's container reaches this runner over SSH with the test key. (Coolify loads
+# the localhost key into its database while it starts and removes the file; sshd's log shows its
+# own login.) The test host is the gateway of the coolify network: the same machine, but not the
 # address of the localhost server (Coolify refuses two servers with the same IP and port).
 test_host="$(sudo docker network inspect coolify -f '{{(index .IPAM.Config 0).Gateway}}')"
 sudo docker cp "$test_key_dir/id" coolify:/tmp/test-key
@@ -131,17 +132,14 @@ ssh_check() {
 	sudo ls -la /etc/ssh/sshd_config.d /root/.ssh >&2
 	echo "authorized_keys lines with a coolify key: $(sudo grep -c ' coolify' /root/.ssh/authorized_keys)" >&2
 	sudo ssh-keygen -lf /root/.ssh/authorized_keys >&2 || true
-	sudo docker exec -u root coolify ssh-keygen -lf "$1" >&2 || true
-	sudo docker exec -u root coolify ls -la "$(dirname "$1")" >&2 || true
 	sudo docker exec -u root coolify ssh -vvv -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes \
 		-o ConnectTimeout=10 -i "$1" "root@$2" true 2>&1 | grep -iE 'identity|offer|key|auth|denied|load' | tail -40 >&2 || true
 	sudo journalctl -u ssh --no-pager -n 30 >&2
 	return 1
 }
-ssh_check /var/www/html/storage/app/ssh/keys/id.root@host.docker.internal host.docker.internal
 ssh_check /tmp/test-key "$test_host"
 sudo docker exec -u root coolify rm -f /tmp/test-key
-echo "Coolify reaches this runner over SSH (host.docker.internal and $test_host)" >&2
+echo "Coolify's container reaches this runner over SSH at $test_host" >&2
 
 echo "COOLIFY_ENDPOINT=$endpoint"
 echo "COOLIFY_TOKEN=$token"
