@@ -3,6 +3,9 @@
 Rules for AI agents (and humans) who write code in this repository: the official
 Terraform provider for [Coolify](https://coolify.io).
 
+What to build next, in which order, and what each part must handle:
+[`todo/README.md`](todo/README.md). Update it when you finish an item.
+
 ## Ground rules
 
 - Source of truth is the Coolify API at the tag in [`api/README.md`](api/README.md)
