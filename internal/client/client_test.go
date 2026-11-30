@@ -296,8 +296,12 @@ func specRequestFields(t *testing.T, operationID string) map[string]bool {
 func jsonFields(typ reflect.Type) []string {
 	var fields []string
 	for i := range typ.NumField() {
-		name, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ",")
-		if name != "" && name != "-" {
+		field := typ.Field(i)
+		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		switch {
+		case field.Anonymous && name == "":
+			fields = append(fields, jsonFields(field.Type)...) // encoding/json promotes these fields
+		case name != "" && name != "-":
 			fields = append(fields, name)
 		}
 	}
