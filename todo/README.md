@@ -16,7 +16,8 @@ it. The spec is not exact (AGENTS.md, quirk 12): the controller is the truth.
 | `coolify_project` | done, CI green against real Coolify | - |
 | `coolify_private_key` (with write-only `private_key_wo`) | done, CI green against real Coolify | - |
 | `coolify_project_environment` | done (facts in AGENTS.md "Project environments") | - |
-| `coolify_server`, `coolify_server_destination` | **next** | [02-servers-and-destinations.md](02-servers-and-destinations.md) |
+| `coolify_server` | done (facts in AGENTS.md "Servers") | - |
+| `coolify_server_destination` | **next** | [02-servers-and-destinations.md](02-servers-and-destinations.md) |
 | Data sources (lookups) | todo | [03-data-sources.md](03-data-sources.md) |
 | `coolify_application` (6 create variants) | todo | [04-applications.md](04-applications.md) |
 | `coolify_database` (9 types) | todo | [05-databases.md](05-databases.md) |
@@ -29,7 +30,7 @@ it. The spec is not exact (AGENTS.md, quirk 12): the controller is the truth.
 | Provider and tooling gaps (devkit, emulator, upgrades) | todo | [12-provider-and-tooling.md](12-provider-and-tooling.md) |
 
 The API has 35 objects that can be resources, 16 settings and 52 read-only lookups
-(`aube run devkit missing` in the devkit). The provider has 3 resources.
+(`aube run devkit missing` in the devkit). The provider has 4 resources.
 
 ## Order and why
 

@@ -4,7 +4,10 @@ Today the acceptance job starts a throwaway Coolify (`.github/scripts/coolify-up
 token that has `read, write, delete`. That is enough for projects and private keys. Servers,
 destinations, applications, databases and services need more.
 
-## Problem 1: no reachable server
+## Problem 1: no reachable server (solved 2026-11-30)
+
+`coolify-up.sh` now does steps 1, 2 and 4 below; `TestAccServer_validate` proves step 3 for a
+created server. Kept for the record.
 
 Coolify manages servers over SSH, also its own host ("localhost" server, id 0, at
 `host.docker.internal`). Coolify's `scripts/install.sh` makes this work: it generates
