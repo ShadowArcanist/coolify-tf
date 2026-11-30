@@ -79,8 +79,8 @@ func (r *privateKeyResource) Schema(ctx context.Context, req resource.SchemaRequ
 			"private_key": schema.StringAttribute{
 				MarkdownDescription: "The private key in OpenSSH or PEM format (it starts with `-----BEGIN`), unencrypted: Ed25519, ECDSA or RSA with at least 2048 bits. " +
 					"Coolify refuses a key that the team already has. Changing it updates the key in place. " +
-					"The provider never reads the key back from Coolify (Coolify returns it only to tokens with `read:sensitive`, reformatted), " +
-					"so a change made outside Terraform shows only in `fingerprint`. After an import, the first apply sends the key again.",
+					"The provider never reads the key back from Coolify (Coolify returns it only to tokens with `read:sensitive`, reformatted). " +
+					"When `fingerprint` shows that the key was changed outside Terraform, and after an import, the next apply sends the key again.",
 				Required:  true,
 				Sensitive: true,
 			},
@@ -194,7 +194,13 @@ func (r *privateKeyResource) Read(ctx context.Context, req resource.ReadRequest,
 		resp.Diagnostics.AddError("Error reading private key", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, privateKeyToModel(key, state.PrivateKey))...)
+	newState := privateKeyToModel(key, state.PrivateKey)
+	// Another fingerprint means the key was changed outside Terraform. Forget the configured
+	// key, so the next plan sends it again.
+	if !state.Fingerprint.IsNull() && !newState.Fingerprint.IsNull() && !state.Fingerprint.Equal(newState.Fingerprint) {
+		newState.PrivateKey = types.StringNull()
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
 }
 
 func (r *privateKeyResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

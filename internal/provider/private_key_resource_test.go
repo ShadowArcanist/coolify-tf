@@ -31,6 +31,9 @@ func TestAccPrivateKey_update(t *testing.T)     { tfresource.Test(t, testPrivate
 func TestAccPrivateKey_import(t *testing.T)     { tfresource.Test(t, testPrivateKeyImport(t)) }
 func TestAccPrivateKey_disappears(t *testing.T) { tfresource.Test(t, testPrivateKeyDisappears(t)) }
 func TestAccPrivateKey_validation(t *testing.T) { tfresource.Test(t, testPrivateKeyValidation(t)) }
+func TestAccPrivateKey_changedOutside(t *testing.T) {
+	tfresource.Test(t, testPrivateKeyChangedOutside(t))
+}
 
 func TestPrivateKey_basic(t *testing.T) {
 	newCoolifyEmulator(t)
@@ -50,6 +53,11 @@ func TestPrivateKey_import(t *testing.T) {
 func TestPrivateKey_disappears(t *testing.T) {
 	newCoolifyEmulator(t)
 	tfresource.UnitTest(t, testPrivateKeyDisappears(t))
+}
+
+func TestPrivateKey_changedOutside(t *testing.T) {
+	newCoolifyEmulator(t)
+	tfresource.UnitTest(t, testPrivateKeyChangedOutside(t))
 }
 
 func TestPrivateKey_validation(t *testing.T) {
@@ -249,6 +257,44 @@ func testPrivateKeyDisappears(t *testing.T) tfresource.TestCase {
 					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectResourceAction(privateKeyAddr, plancheck.ResourceActionCreate)},
 				},
 				ExpectNonEmptyPlan: true,
+			},
+		},
+	}
+}
+
+// testPrivateKeyChangedOutside: when someone changes the key in Coolify, the next plan updates
+// it in place and the apply puts the configured key back.
+func testPrivateKeyChangedOutside(t *testing.T) tfresource.TestCase {
+	name := acctest.RandomWithPrefix("tfacc")
+	configured, other := newTestKey(t), newTestKey(t)
+	config := testPrivateKeyConfig(name, "", configured.private)
+	return tfresource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testCheckPrivateKeyDestroyed(t),
+		Steps: []tfresource.TestStep{
+			{
+				Config: config,
+				Check: func(s *terraform.State) error {
+					uuid, err := privateKeyUUIDFromState(s)
+					if err != nil {
+						return err
+					}
+					return testClient(t).UpdatePrivateKey(t.Context(), uuid, client.UpdatePrivateKeyRequest{Name: name, PrivateKey: &other.private})
+				},
+				ConfigPlanChecks: tfresource.ConfigPlanChecks{
+					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectResourceAction(privateKeyAddr, plancheck.ResourceActionUpdate)},
+				},
+				ExpectNonEmptyPlan: true,
+			},
+			{
+				Config: config,
+				ConfigPlanChecks: tfresource.ConfigPlanChecks{
+					PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(privateKeyAddr, plancheck.ResourceActionUpdate)},
+					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				ConfigStateChecks: keyStateChecks(configured),
+				Check:             testCheckPrivateKeyMatchesAPI(t),
 			},
 		},
 	}

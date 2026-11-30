@@ -37,7 +37,7 @@ output "deploy_key_public" {
 ### Required
 
 - `name` (String) Name of the private key. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`.
-- `private_key` (String, Sensitive) The private key in OpenSSH or PEM format (it starts with `-----BEGIN`), unencrypted: Ed25519, ECDSA or RSA with at least 2048 bits. Coolify refuses a key that the team already has. Changing it updates the key in place. The provider never reads the key back from Coolify (Coolify returns it only to tokens with `read:sensitive`, reformatted), so a change made outside Terraform shows only in `fingerprint`. After an import, the first apply sends the key again.
+- `private_key` (String, Sensitive) The private key in OpenSSH or PEM format (it starts with `-----BEGIN`), unencrypted: Ed25519, ECDSA or RSA with at least 2048 bits. Coolify refuses a key that the team already has. Changing it updates the key in place. The provider never reads the key back from Coolify (Coolify returns it only to tokens with `read:sensitive`, reformatted). When `fingerprint` shows that the key was changed outside Terraform, and after an import, the next apply sends the key again.
 
 ### Optional
 
