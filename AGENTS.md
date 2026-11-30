@@ -55,8 +55,9 @@ tools/                       pinned tools (tfplugindocs, golangci-lint)
 
 | Attribute | Env | Notes |
 |---|---|---|
-| `endpoint` | `COOLIFY_ENDPOINT` | Full base URL including `/api/v1`. Config wins over env. |
+| `endpoint` | `COOLIFY_ENDPOINT` | Full base URL ending with `/api/v1` (checked). Config wins over env. `http` off this machine is refused unless `allow_insecure`. |
 | `token` | `COOLIFY_TOKEN` | Sensitive. Prefer the env var. |
+| `allow_insecure` | `COOLIFY_ALLOW_INSECURE` | Bool. Allows `http` to another machine; config wins over env. |
 | | `DEVKIT_RUN` | Optional. Sent as `X-Devkit-Run` header so the devkit can group recorded calls. |
 
 The client sends `Authorization: Bearer <token>`, `Accept: application/json`,

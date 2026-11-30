@@ -33,10 +33,13 @@ func TestProvider_schema(t *testing.T) {
 
 func TestProvider_configure(t *testing.T) {
 	str := func(s string) *string { return &s }
+	yes, no := true, false
 	tests := []struct {
 		name                  string
 		envEndpoint, envToken string
+		envAllowInsecure      string
 		cfgEndpoint, cfgToken *string
+		cfgAllowInsecure      *bool
 		wantErrors            []string
 	}{
 		{name: "from env", envEndpoint: "https://env.example.com/api/v1", envToken: "env-token"},
@@ -45,13 +48,21 @@ func TestProvider_configure(t *testing.T) {
 		{name: "missing both", wantErrors: []string{"Missing Coolify API endpoint", "Missing Coolify API token"}},
 		{name: "missing token", envEndpoint: "https://env.example.com/api/v1", wantErrors: []string{"Missing Coolify API token"}},
 		{name: "invalid endpoint", envEndpoint: "coolify.example.com", envToken: "t", wantErrors: []string{"Invalid Coolify API configuration"}},
+		{name: "http on the network", envEndpoint: "http://10.0.0.5:8000/api/v1", envToken: "t", wantErrors: []string{"Unencrypted Coolify API endpoint"}},
+		{name: "http allowed in config", envEndpoint: "http://10.0.0.5:8000/api/v1", envToken: "t", cfgAllowInsecure: &yes},
+		{name: "http allowed in env", envEndpoint: "http://10.0.0.5:8000/api/v1", envToken: "t", envAllowInsecure: "true"},
+		{name: "config false wins over env", envEndpoint: "http://10.0.0.5:8000/api/v1", envToken: "t", envAllowInsecure: "true", cfgAllowInsecure: &no, wantErrors: []string{"Unencrypted Coolify API endpoint"}},
+		{name: "invalid env", envEndpoint: "https://env.example.com/api/v1", envToken: "t", envAllowInsecure: "yes please", wantErrors: []string{"Invalid " + EnvAllowInsecure}},
+		{name: "http on this machine", envEndpoint: "http://localhost:8000/api/v1", envToken: "t"},
+		{name: "http on loopback ip", envEndpoint: "http://[::1]:8000/api/v1", envToken: "t"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv(EnvEndpoint, tt.envEndpoint)
 			t.Setenv(EnvToken, tt.envToken)
+			t.Setenv(EnvAllowInsecure, tt.envAllowInsecure)
 
-			resp := configureProvider(t, tt.cfgEndpoint, tt.cfgToken)
+			resp := configureProvider(t, tt.cfgEndpoint, tt.cfgToken, tt.cfgAllowInsecure)
 
 			var got []string
 			for _, d := range resp.Diagnostics.Errors() {
@@ -59,6 +70,9 @@ func TestProvider_configure(t *testing.T) {
 			}
 			if strings.Join(got, "|") != strings.Join(tt.wantErrors, "|") {
 				t.Fatalf("errors = %q, want %q", got, tt.wantErrors)
+			}
+			if w := resp.Diagnostics.Warnings(); len(w) > 0 {
+				t.Errorf("warnings = %v, want none", w)
 			}
 			if len(tt.wantErrors) == 0 {
 				if _, ok := resp.ResourceData.(*client.Client); !ok {
@@ -69,7 +83,7 @@ func TestProvider_configure(t *testing.T) {
 	}
 }
 
-func configureProvider(t *testing.T, endpoint, token *string) *provider.ConfigureResponse {
+func configureProvider(t *testing.T, endpoint, token *string, allowInsecure *bool) *provider.ConfigureResponse {
 	t.Helper()
 	p := New("test")()
 	schemaResp := &provider.SchemaResponse{}
@@ -81,9 +95,14 @@ func configureProvider(t *testing.T, endpoint, token *string) *provider.Configur
 		}
 		return tftypes.NewValue(tftypes.String, *s)
 	}
+	boolValue := tftypes.NewValue(tftypes.Bool, nil)
+	if allowInsecure != nil {
+		boolValue = tftypes.NewValue(tftypes.Bool, *allowInsecure)
+	}
 	raw := tftypes.NewValue(schemaResp.Schema.Type().TerraformType(t.Context()), map[string]tftypes.Value{
-		"endpoint": strValue(endpoint),
-		"token":    strValue(token),
+		"endpoint":       strValue(endpoint),
+		"token":          strValue(token),
+		"allow_insecure": boolValue,
 	})
 
 	resp := &provider.ConfigureResponse{}

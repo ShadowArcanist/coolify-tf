@@ -32,6 +32,7 @@ provider "coolify" {
 |------------|----------------------|---------------------------------------------------------------|
 | `endpoint` | `COOLIFY_ENDPOINT`   | Base URL of the Coolify API, including `/api/v1`.             |
 | `token`    | `COOLIFY_TOKEN`      | API token (Keys & Tokens > API tokens in the Coolify UI).     |
+| `allow_insecure` | `COOLIFY_ALLOW_INSECURE` | Allow an `http` endpoint on another machine (refused without it). |
 
 See [`docs/`](docs/) for every resource.
 

@@ -25,5 +25,6 @@ provider "coolify" {
 
 ### Optional
 
+- `allow_insecure` (Boolean) Allow an `http` endpoint on another machine. Without it, the provider refuses such an endpoint, because the token and secrets such as private keys would go over the network unencrypted. `http` to this machine (`localhost`, `127.0.0.1`, `::1`) is always allowed. Can also be set with the `COOLIFY_ALLOW_INSECURE` environment variable (`true` or `false`).
 - `endpoint` (String) Base URL of the Coolify API, including `/api/v1`, e.g. `https://coolify.example.com/api/v1`. Can also be set with the `COOLIFY_ENDPOINT` environment variable.
 - `token` (String, Sensitive) Coolify API token. Create one in the Coolify UI under **Keys & Tokens > API tokens** with the `read`, `write` and `delete` permissions (`delete` is needed to destroy resources). Can also be set with the `COOLIFY_TOKEN` environment variable (recommended, so the token is not in your configuration).

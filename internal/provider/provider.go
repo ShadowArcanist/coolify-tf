@@ -3,7 +3,10 @@ package provider
 
 import (
 	"context"
+	"net"
+	"net/url"
 	"os"
+	"strconv"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -16,9 +19,10 @@ import (
 
 // Environment variables read by the provider.
 const (
-	EnvEndpoint  = "COOLIFY_ENDPOINT"
-	EnvToken     = "COOLIFY_TOKEN"
-	EnvDevkitRun = "DEVKIT_RUN"
+	EnvEndpoint      = "COOLIFY_ENDPOINT"
+	EnvToken         = "COOLIFY_TOKEN"
+	EnvAllowInsecure = "COOLIFY_ALLOW_INSECURE"
+	EnvDevkitRun     = "DEVKIT_RUN"
 )
 
 var _ provider.Provider = &CoolifyProvider{}
@@ -31,8 +35,9 @@ type CoolifyProvider struct {
 }
 
 type coolifyProviderModel struct {
-	Endpoint types.String `tfsdk:"endpoint"`
-	Token    types.String `tfsdk:"token"`
+	Endpoint      types.String `tfsdk:"endpoint"`
+	Token         types.String `tfsdk:"token"`
+	AllowInsecure types.Bool   `tfsdk:"allow_insecure"`
 }
 
 // New returns a function that creates the provider, as providerserver expects.
@@ -63,6 +68,13 @@ func (p *CoolifyProvider) Schema(ctx context.Context, req provider.SchemaRequest
 				Optional:  true,
 				Sensitive: true,
 			},
+			"allow_insecure": schema.BoolAttribute{
+				MarkdownDescription: "Allow an `http` endpoint on another machine. Without it, the provider refuses such an endpoint, " +
+					"because the token and secrets such as private keys would go over the network unencrypted. " +
+					"`http` to this machine (`localhost`, `127.0.0.1`, `::1`) is always allowed. " +
+					"Can also be set with the `" + EnvAllowInsecure + "` environment variable (`true` or `false`).",
+				Optional: true,
+			},
 		},
 	}
 }
@@ -77,6 +89,10 @@ func (p *CoolifyProvider) Configure(ctx context.Context, req provider.ConfigureR
 	if config.Endpoint.IsUnknown() {
 		resp.Diagnostics.AddAttributeError(path.Root("endpoint"), "Unknown Coolify API endpoint",
 			"The endpoint depends on a value that is only known after apply. Set it to a static value or use the "+EnvEndpoint+" environment variable.")
+	}
+	if config.AllowInsecure.IsUnknown() {
+		resp.Diagnostics.AddAttributeError(path.Root("allow_insecure"), "Unknown allow_insecure",
+			"allow_insecure depends on a value that is only known after apply. Set it to a static value or use the "+EnvAllowInsecure+" environment variable.")
 	}
 	if config.Token.IsUnknown() {
 		resp.Diagnostics.AddAttributeError(path.Root("token"), "Unknown Coolify API token",
@@ -93,6 +109,17 @@ func (p *CoolifyProvider) Configure(ctx context.Context, req provider.ConfigureR
 	token := os.Getenv(EnvToken)
 	if !config.Token.IsNull() {
 		token = config.Token.ValueString()
+	}
+
+	allowInsecure := config.AllowInsecure.ValueBool()
+	if config.AllowInsecure.IsNull() {
+		if env := os.Getenv(EnvAllowInsecure); env != "" {
+			var err error
+			if allowInsecure, err = strconv.ParseBool(env); err != nil {
+				resp.Diagnostics.AddAttributeError(path.Root("allow_insecure"), "Invalid "+EnvAllowInsecure,
+					EnvAllowInsecure+" must be true or false, not "+strconv.Quote(env)+".")
+			}
+		}
 	}
 
 	if endpoint == "" {
@@ -119,9 +146,24 @@ func (p *CoolifyProvider) Configure(ctx context.Context, req provider.ConfigureR
 		resp.Diagnostics.AddAttributeError(path.Root("endpoint"), "Invalid Coolify API configuration", err.Error())
 		return
 	}
+	if u, err := url.Parse(endpoint); err == nil && u.Scheme == "http" && !isLoopback(u.Hostname()) && !allowInsecure {
+		resp.Diagnostics.AddAttributeError(path.Root("endpoint"), "Unencrypted Coolify API endpoint",
+			"The endpoint uses http, so the API token and secrets such as private keys would go over the network unencrypted. "+
+				"Use https, or set allow_insecure = true in the provider \"coolify\" block (or "+EnvAllowInsecure+"=true) to accept the risk.")
+		return
+	}
 
 	resp.DataSourceData = c
 	resp.ResourceData = c
+}
+
+// isLoopback reports whether host is this machine, where http does not leave the host.
+func isLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resource {
