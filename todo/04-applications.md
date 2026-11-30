@@ -92,7 +92,7 @@ plus `APPLICATION_SETTING_FIELDS`. It allows fields that the spec does not list 
   through `DockerImageParser`: a missing tag becomes `latest`, a digest gets `@sha256` on the
   name. `ports_exposes` matches `^(\d+)(,\d+)*$`. Coolify sets `git_repository =
   coollabsio/coolify`, `git_branch = main` on image apps: do not expose them for this source.
-- **Public git** ([#L1791](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L1791)):
+- **Public git** ([#L1791](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L1793)):
   required `git_repository` (`ValidGitRepositoryUrl`), `git_branch`, `build_pack`
   (`BuildPackTypes`: nixpacks, static, dockerfile, dockercompose, ...). Rewrites: an SSH URL
   becomes https; a `github.com` URL is stored as `owner/repo`. Compare the normalized form,
