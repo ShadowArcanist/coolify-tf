@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"regexp"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -59,6 +60,52 @@ var databaseKinds = map[string]databaseKind{
 		name: "redis", title: "Redis", conf: "redis_conf", confFile: "redis.conf", public: true,
 		secrets: []databaseField{password("redis_password", "Password of the `default` user (Coolify keeps it in the env var `REDIS_PASSWORD`)")},
 	},
+	"keydb": {
+		name: "keydb", title: "KeyDB", conf: "keydb_conf", confFile: "keydb.conf", public: true,
+		secrets: []databaseField{password("keydb_password", "Password")},
+	},
+	"dragonfly": {
+		name: "dragonfly", title: "Dragonfly", public: true,
+		secrets: []databaseField{password("dragonfly_password", "Password")},
+	},
+	"mysql": {
+		name: "mysql", title: "MySQL", conf: "mysql_conf", confFile: "my.cnf", public: true,
+		fields: []databaseField{
+			identifier("mysql_user", "Name of the normal user that MySQL creates at the first start."),
+			identifier("mysql_database", "Name of the database that MySQL creates at the first start."),
+		},
+		secrets: []databaseField{password("mysql_root_password", "Password of `root`"), password("mysql_password", "Password of `mysql_user`")},
+	},
+	"mariadb": {
+		name: "mariadb", title: "MariaDB", conf: "mariadb_conf", confFile: "my.cnf", public: true,
+		fields: []databaseField{
+			identifier("mariadb_user", "Name of the normal user that MariaDB creates at the first start."),
+			identifier("mariadb_database", "Name of the database that MariaDB creates at the first start."),
+		},
+		secrets: []databaseField{password("mariadb_root_password", "Password of `root`"), password("mariadb_password", "Password of `mariadb_user`")},
+	},
+	"mongodb": {
+		name: "mongodb", title: "MongoDB", conf: "mongo_conf", confFile: "mongod.conf", public: true,
+		fields: []databaseField{
+			identifier("mongo_initdb_root_username", "Name of the root user that MongoDB creates at the first start."),
+			identifier("mongo_initdb_database", "Name of the database that MongoDB creates at the first start."),
+		},
+		secrets: []databaseField{password("mongo_initdb_root_password", "Password of the root user")},
+	},
+	"clickhouse": {
+		name: "clickhouse", title: "ClickHouse", public: true,
+		fields:  []databaseField{identifier("clickhouse_admin_user", "Name of the admin user.")},
+		secrets: []databaseField{password("clickhouse_admin_password", "Password of the admin user")},
+	},
+	"sqlite": {
+		name: "sqlite", title: "SQLite",
+		fields: []databaseField{{
+			name:        "sqlite_databases",
+			description: "Database files, comma separated, e.g. `app.db,cache.db`: letters, numbers and `. _ -`, up to 255 characters.",
+			validators: []validator.String{stringvalidator.LengthAtMost(255), stringvalidator.RegexMatches(
+				regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*(,[A-Za-z0-9][A-Za-z0-9._-]*)*$`), "must be file names separated by commas")},
+		}},
+	},
 }
 
 func newDatabaseResource(name string) func() resource.Resource {
@@ -69,6 +116,13 @@ func newDatabaseResource(name string) func() resource.Resource {
 var (
 	NewPostgresqlResource = newDatabaseResource("postgresql")
 	NewRedisResource      = newDatabaseResource("redis")
+	NewKeydbResource      = newDatabaseResource("keydb")
+	NewDragonflyResource  = newDatabaseResource("dragonfly")
+	NewMysqlResource      = newDatabaseResource("mysql")
+	NewMariadbResource    = newDatabaseResource("mariadb")
+	NewMongodbResource    = newDatabaseResource("mongodb")
+	NewClickhouseResource = newDatabaseResource("clickhouse")
+	NewSqliteResource     = newDatabaseResource("sqlite")
 )
 
 var (

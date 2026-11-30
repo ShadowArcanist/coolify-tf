@@ -42,6 +42,13 @@ func dbType(name, image string) databaseType {
 var (
 	postgresqlType = dbType("postgresql", "postgres:17-alpine")
 	redisType      = dbType("redis", "redis:7.4-alpine")
+	keydbType      = dbType("keydb", "eqalpha/keydb:alpine")
+	dragonflyType  = dbType("dragonfly", "docker.dragonflydb.io/dragonflydb/dragonfly:v1.30.0")
+	mysqlType      = dbType("mysql", "mysql:8.4")
+	mariadbType    = dbType("mariadb", "mariadb:11.4")
+	mongodbType    = dbType("mongodb", "mongo:7")
+	clickhouseType = dbType("clickhouse", "clickhouse/clickhouse-server:25.3-alpine")
+	sqliteType     = dbType("sqlite", "peakimages/sqlite:3.53.0-v0.2.0")
 )
 
 func (d databaseType) addr() string { return d.resource + ".test" }
@@ -132,6 +139,216 @@ func TestRedis_replace(t *testing.T) {
 	checkRequiresReplace(t, resourceSchema(t, NewRedisResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
 }
 func TestRedis_schema(t *testing.T) { testDatabaseSchema(t, NewRedisResource(), redisType) }
+
+func TestAccKeydb_basic(t *testing.T)      { tfresource.Test(t, testDatabaseBasic(t, keydbType)) }
+func TestAccKeydb_update(t *testing.T)     { tfresource.Test(t, testDatabaseUpdate(t, keydbType)) }
+func TestAccKeydb_import(t *testing.T)     { tfresource.Test(t, testDatabaseImport(t, keydbType)) }
+func TestAccKeydb_disappears(t *testing.T) { tfresource.Test(t, testDatabaseDisappears(t, keydbType)) }
+func TestAccKeydb_validation(t *testing.T) { tfresource.Test(t, testDatabaseValidation(t, keydbType)) }
+func TestAccKeydb_writeOnly(t *testing.T)  { tfresource.Test(t, testDatabaseWriteOnly(t, keydbType)) }
+func TestAccKeydb_public(t *testing.T)     { tfresource.Test(t, testDatabasePublic(t, keydbType)) }
+
+func TestKeydb_basic(t *testing.T)      { databaseEmulatorTest(t, keydbType, testDatabaseBasic) }
+func TestKeydb_update(t *testing.T)     { databaseEmulatorTest(t, keydbType, testDatabaseUpdate) }
+func TestKeydb_import(t *testing.T)     { databaseEmulatorTest(t, keydbType, testDatabaseImport) }
+func TestKeydb_disappears(t *testing.T) { databaseEmulatorTest(t, keydbType, testDatabaseDisappears) }
+func TestKeydb_validation(t *testing.T) { databaseEmulatorTest(t, keydbType, testDatabaseValidation) }
+func TestKeydb_writeOnly(t *testing.T)  { databaseEmulatorTest(t, keydbType, testDatabaseWriteOnly) }
+func TestKeydb_public(t *testing.T) {
+	newDestinationTestEmulator(t).expectRejections = true
+	tfresource.UnitTest(t, testDatabasePublic(t, keydbType))
+}
+func TestKeydb_replace(t *testing.T) {
+	checkRequiresReplace(t, resourceSchema(t, NewKeydbResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+}
+func TestKeydb_schema(t *testing.T) { testDatabaseSchema(t, NewKeydbResource(), keydbType) }
+
+func TestAccDragonfly_basic(t *testing.T)  { tfresource.Test(t, testDatabaseBasic(t, dragonflyType)) }
+func TestAccDragonfly_update(t *testing.T) { tfresource.Test(t, testDatabaseUpdate(t, dragonflyType)) }
+func TestAccDragonfly_import(t *testing.T) { tfresource.Test(t, testDatabaseImport(t, dragonflyType)) }
+func TestAccDragonfly_disappears(t *testing.T) {
+	tfresource.Test(t, testDatabaseDisappears(t, dragonflyType))
+}
+func TestAccDragonfly_validation(t *testing.T) {
+	tfresource.Test(t, testDatabaseValidation(t, dragonflyType))
+}
+func TestAccDragonfly_writeOnly(t *testing.T) {
+	tfresource.Test(t, testDatabaseWriteOnly(t, dragonflyType))
+}
+func TestAccDragonfly_public(t *testing.T) { tfresource.Test(t, testDatabasePublic(t, dragonflyType)) }
+
+func TestDragonfly_basic(t *testing.T)  { databaseEmulatorTest(t, dragonflyType, testDatabaseBasic) }
+func TestDragonfly_update(t *testing.T) { databaseEmulatorTest(t, dragonflyType, testDatabaseUpdate) }
+func TestDragonfly_import(t *testing.T) { databaseEmulatorTest(t, dragonflyType, testDatabaseImport) }
+func TestDragonfly_disappears(t *testing.T) {
+	databaseEmulatorTest(t, dragonflyType, testDatabaseDisappears)
+}
+func TestDragonfly_validation(t *testing.T) {
+	databaseEmulatorTest(t, dragonflyType, testDatabaseValidation)
+}
+func TestDragonfly_writeOnly(t *testing.T) {
+	databaseEmulatorTest(t, dragonflyType, testDatabaseWriteOnly)
+}
+func TestDragonfly_public(t *testing.T) {
+	newDestinationTestEmulator(t).expectRejections = true
+	tfresource.UnitTest(t, testDatabasePublic(t, dragonflyType))
+}
+func TestDragonfly_replace(t *testing.T) {
+	checkRequiresReplace(t, resourceSchema(t, NewDragonflyResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+}
+func TestDragonfly_schema(t *testing.T) { testDatabaseSchema(t, NewDragonflyResource(), dragonflyType) }
+
+func TestAccMysql_basic(t *testing.T)      { tfresource.Test(t, testDatabaseBasic(t, mysqlType)) }
+func TestAccMysql_update(t *testing.T)     { tfresource.Test(t, testDatabaseUpdate(t, mysqlType)) }
+func TestAccMysql_import(t *testing.T)     { tfresource.Test(t, testDatabaseImport(t, mysqlType)) }
+func TestAccMysql_disappears(t *testing.T) { tfresource.Test(t, testDatabaseDisappears(t, mysqlType)) }
+func TestAccMysql_validation(t *testing.T) { tfresource.Test(t, testDatabaseValidation(t, mysqlType)) }
+func TestAccMysql_writeOnly(t *testing.T)  { tfresource.Test(t, testDatabaseWriteOnly(t, mysqlType)) }
+func TestAccMysql_public(t *testing.T)     { tfresource.Test(t, testDatabasePublic(t, mysqlType)) }
+
+func TestMysql_basic(t *testing.T)      { databaseEmulatorTest(t, mysqlType, testDatabaseBasic) }
+func TestMysql_update(t *testing.T)     { databaseEmulatorTest(t, mysqlType, testDatabaseUpdate) }
+func TestMysql_import(t *testing.T)     { databaseEmulatorTest(t, mysqlType, testDatabaseImport) }
+func TestMysql_disappears(t *testing.T) { databaseEmulatorTest(t, mysqlType, testDatabaseDisappears) }
+func TestMysql_validation(t *testing.T) { databaseEmulatorTest(t, mysqlType, testDatabaseValidation) }
+func TestMysql_writeOnly(t *testing.T)  { databaseEmulatorTest(t, mysqlType, testDatabaseWriteOnly) }
+func TestMysql_public(t *testing.T) {
+	newDestinationTestEmulator(t).expectRejections = true
+	tfresource.UnitTest(t, testDatabasePublic(t, mysqlType))
+}
+func TestMysql_replace(t *testing.T) {
+	checkRequiresReplace(t, resourceSchema(t, NewMysqlResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+}
+func TestMysql_schema(t *testing.T) { testDatabaseSchema(t, NewMysqlResource(), mysqlType) }
+
+func TestAccMariadb_basic(t *testing.T)  { tfresource.Test(t, testDatabaseBasic(t, mariadbType)) }
+func TestAccMariadb_update(t *testing.T) { tfresource.Test(t, testDatabaseUpdate(t, mariadbType)) }
+func TestAccMariadb_import(t *testing.T) { tfresource.Test(t, testDatabaseImport(t, mariadbType)) }
+func TestAccMariadb_disappears(t *testing.T) {
+	tfresource.Test(t, testDatabaseDisappears(t, mariadbType))
+}
+func TestAccMariadb_validation(t *testing.T) {
+	tfresource.Test(t, testDatabaseValidation(t, mariadbType))
+}
+func TestAccMariadb_writeOnly(t *testing.T) {
+	tfresource.Test(t, testDatabaseWriteOnly(t, mariadbType))
+}
+func TestAccMariadb_public(t *testing.T) { tfresource.Test(t, testDatabasePublic(t, mariadbType)) }
+
+func TestMariadb_basic(t *testing.T)  { databaseEmulatorTest(t, mariadbType, testDatabaseBasic) }
+func TestMariadb_update(t *testing.T) { databaseEmulatorTest(t, mariadbType, testDatabaseUpdate) }
+func TestMariadb_import(t *testing.T) { databaseEmulatorTest(t, mariadbType, testDatabaseImport) }
+func TestMariadb_disappears(t *testing.T) {
+	databaseEmulatorTest(t, mariadbType, testDatabaseDisappears)
+}
+func TestMariadb_validation(t *testing.T) {
+	databaseEmulatorTest(t, mariadbType, testDatabaseValidation)
+}
+func TestMariadb_writeOnly(t *testing.T) { databaseEmulatorTest(t, mariadbType, testDatabaseWriteOnly) }
+func TestMariadb_public(t *testing.T) {
+	newDestinationTestEmulator(t).expectRejections = true
+	tfresource.UnitTest(t, testDatabasePublic(t, mariadbType))
+}
+func TestMariadb_replace(t *testing.T) {
+	checkRequiresReplace(t, resourceSchema(t, NewMariadbResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+}
+func TestMariadb_schema(t *testing.T) { testDatabaseSchema(t, NewMariadbResource(), mariadbType) }
+
+func TestAccMongodb_basic(t *testing.T)  { tfresource.Test(t, testDatabaseBasic(t, mongodbType)) }
+func TestAccMongodb_update(t *testing.T) { tfresource.Test(t, testDatabaseUpdate(t, mongodbType)) }
+func TestAccMongodb_import(t *testing.T) { tfresource.Test(t, testDatabaseImport(t, mongodbType)) }
+func TestAccMongodb_disappears(t *testing.T) {
+	tfresource.Test(t, testDatabaseDisappears(t, mongodbType))
+}
+func TestAccMongodb_validation(t *testing.T) {
+	tfresource.Test(t, testDatabaseValidation(t, mongodbType))
+}
+func TestAccMongodb_writeOnly(t *testing.T) {
+	tfresource.Test(t, testDatabaseWriteOnly(t, mongodbType))
+}
+func TestAccMongodb_public(t *testing.T) { tfresource.Test(t, testDatabasePublic(t, mongodbType)) }
+
+func TestMongodb_basic(t *testing.T)  { databaseEmulatorTest(t, mongodbType, testDatabaseBasic) }
+func TestMongodb_update(t *testing.T) { databaseEmulatorTest(t, mongodbType, testDatabaseUpdate) }
+func TestMongodb_import(t *testing.T) { databaseEmulatorTest(t, mongodbType, testDatabaseImport) }
+func TestMongodb_disappears(t *testing.T) {
+	databaseEmulatorTest(t, mongodbType, testDatabaseDisappears)
+}
+func TestMongodb_validation(t *testing.T) {
+	databaseEmulatorTest(t, mongodbType, testDatabaseValidation)
+}
+func TestMongodb_writeOnly(t *testing.T) { databaseEmulatorTest(t, mongodbType, testDatabaseWriteOnly) }
+func TestMongodb_public(t *testing.T) {
+	newDestinationTestEmulator(t).expectRejections = true
+	tfresource.UnitTest(t, testDatabasePublic(t, mongodbType))
+}
+func TestMongodb_replace(t *testing.T) {
+	checkRequiresReplace(t, resourceSchema(t, NewMongodbResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+}
+func TestMongodb_schema(t *testing.T) { testDatabaseSchema(t, NewMongodbResource(), mongodbType) }
+
+func TestAccClickhouse_basic(t *testing.T) { tfresource.Test(t, testDatabaseBasic(t, clickhouseType)) }
+func TestAccClickhouse_update(t *testing.T) {
+	tfresource.Test(t, testDatabaseUpdate(t, clickhouseType))
+}
+func TestAccClickhouse_import(t *testing.T) {
+	tfresource.Test(t, testDatabaseImport(t, clickhouseType))
+}
+func TestAccClickhouse_disappears(t *testing.T) {
+	tfresource.Test(t, testDatabaseDisappears(t, clickhouseType))
+}
+func TestAccClickhouse_validation(t *testing.T) {
+	tfresource.Test(t, testDatabaseValidation(t, clickhouseType))
+}
+func TestAccClickhouse_writeOnly(t *testing.T) {
+	tfresource.Test(t, testDatabaseWriteOnly(t, clickhouseType))
+}
+func TestAccClickhouse_public(t *testing.T) {
+	tfresource.Test(t, testDatabasePublic(t, clickhouseType))
+}
+
+func TestClickhouse_basic(t *testing.T)  { databaseEmulatorTest(t, clickhouseType, testDatabaseBasic) }
+func TestClickhouse_update(t *testing.T) { databaseEmulatorTest(t, clickhouseType, testDatabaseUpdate) }
+func TestClickhouse_import(t *testing.T) { databaseEmulatorTest(t, clickhouseType, testDatabaseImport) }
+func TestClickhouse_disappears(t *testing.T) {
+	databaseEmulatorTest(t, clickhouseType, testDatabaseDisappears)
+}
+func TestClickhouse_validation(t *testing.T) {
+	databaseEmulatorTest(t, clickhouseType, testDatabaseValidation)
+}
+func TestClickhouse_writeOnly(t *testing.T) {
+	databaseEmulatorTest(t, clickhouseType, testDatabaseWriteOnly)
+}
+func TestClickhouse_public(t *testing.T) {
+	newDestinationTestEmulator(t).expectRejections = true
+	tfresource.UnitTest(t, testDatabasePublic(t, clickhouseType))
+}
+func TestClickhouse_replace(t *testing.T) {
+	checkRequiresReplace(t, resourceSchema(t, NewClickhouseResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+}
+func TestClickhouse_schema(t *testing.T) {
+	testDatabaseSchema(t, NewClickhouseResource(), clickhouseType)
+}
+
+func TestAccSqlite_basic(t *testing.T)  { tfresource.Test(t, testDatabaseBasic(t, sqliteType)) }
+func TestAccSqlite_update(t *testing.T) { tfresource.Test(t, testDatabaseUpdate(t, sqliteType)) }
+func TestAccSqlite_import(t *testing.T) { tfresource.Test(t, testDatabaseImport(t, sqliteType)) }
+func TestAccSqlite_disappears(t *testing.T) {
+	tfresource.Test(t, testDatabaseDisappears(t, sqliteType))
+}
+func TestAccSqlite_validation(t *testing.T) {
+	tfresource.Test(t, testDatabaseValidation(t, sqliteType))
+}
+
+func TestSqlite_basic(t *testing.T)      { databaseEmulatorTest(t, sqliteType, testDatabaseBasic) }
+func TestSqlite_update(t *testing.T)     { databaseEmulatorTest(t, sqliteType, testDatabaseUpdate) }
+func TestSqlite_import(t *testing.T)     { databaseEmulatorTest(t, sqliteType, testDatabaseImport) }
+func TestSqlite_disappears(t *testing.T) { databaseEmulatorTest(t, sqliteType, testDatabaseDisappears) }
+func TestSqlite_validation(t *testing.T) { databaseEmulatorTest(t, sqliteType, testDatabaseValidation) }
+func TestSqlite_replace(t *testing.T) {
+	checkRequiresReplace(t, resourceSchema(t, NewSqliteResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+}
+func TestSqlite_schema(t *testing.T) { testDatabaseSchema(t, NewSqliteResource(), sqliteType) }
 
 // databaseEmulatorTest runs a shared case against the emulator.
 func databaseEmulatorTest(t *testing.T, d databaseType, testCase func(*testing.T, databaseType) tfresource.TestCase) {

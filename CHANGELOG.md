@@ -15,6 +15,13 @@ FEATURES:
 * **New Resource:** `coolify_application` (Docker image, public git repository, Dockerfile, private repository with a deploy key)
 * **New Resource:** `coolify_postgresql`
 * **New Resource:** `coolify_redis`
+* **New Resource:** `coolify_mysql`
+* **New Resource:** `coolify_mariadb`
+* **New Resource:** `coolify_mongodb`
+* **New Resource:** `coolify_keydb`
+* **New Resource:** `coolify_dragonfly`
+* **New Resource:** `coolify_clickhouse`
+* **New Resource:** `coolify_sqlite`
 * **New Data Source:** `coolify_project`
 * **New Data Source:** `coolify_project_environment`
 * **New Data Source:** `coolify_private_key`

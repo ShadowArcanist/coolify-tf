@@ -179,6 +179,13 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		NewApplicationResource,
 		NewPostgresqlResource,
 		NewRedisResource,
+		NewKeydbResource,
+		NewDragonflyResource,
+		NewMysqlResource,
+		NewMariadbResource,
+		NewMongodbResource,
+		NewClickhouseResource,
+		NewSqliteResource,
 	}
 }
 
