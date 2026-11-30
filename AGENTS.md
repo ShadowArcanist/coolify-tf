@@ -107,7 +107,7 @@ Every resource must pass these checks. The devkit shows them per resource.
 | read | state equals what the API returns | `ConfigStateChecks` on every attribute, `testCheck…MatchesAPI` |
 | idempotent | second plan is empty | framework plan after apply + `PostApplyPostRefresh: ExpectEmptyPlan()` |
 | update | updatable fields update in place | step with `ExpectResourceAction(..., Update)`, uuid unchanged (`statecheck.CompareValue`) |
-| replace | create-only fields plan a replace | step with `ExpectResourceAction(..., DestroyBeforeCreate)` (only if the resource has such fields) |
+| replace | create-only fields plan a replace, all others update in place | `checkRequiresReplace(t, schema, <create-only fields>)` in `Test<Name>_replace`; with such fields also a step with `ExpectResourceAction(..., DestroyBeforeCreate)` |
 | import | import by uuid equals the created state | `ImportState` + `ImportStateVerify` + `ImportStateVerifyIdentifierAttribute: "uuid"` |
 | delete | destroy removes it, GET is 404 after | `CheckDestroy` expects `client.IsNotFound` |
 | disappears | deleted in the UI means plan creates it again | `Check` deletes it via API, `ExpectNonEmptyPlan: true`, plan action Create |
@@ -123,8 +123,9 @@ Every resource must pass these checks. The devkit shows them per resource.
   - `Test<Name>_<case>` with `resource.UnitTest` after `newCoolifyEmulator(t)`: the Coolify emulator,
     always runs with `go test ./...`.
   The case reads endpoint and token from the environment, so the same steps hit both.
-- Case names: `_basic` (create, read, idempotent, delete), `_update`, `_replace` (if needed),
-  `_import`, `_disappears`. Extra emulator-only tests: `_validation`, `_schema`.
+- Case names: `_basic` (create, read, idempotent, delete), `_update`, `_replace`, `_import`,
+  `_disappears`. `_replace` is a schema test (`checkRequiresReplace`) when the resource has no
+  create-only fields. Extra tests: `_validation`, `_schema`, `_readBackFails` (emulator).
 - Names of real resources start with `tfacc-` (`acctest.RandomWithPrefix("tfacc")`) so
   leftovers are easy to find and delete.
 - Checks that call the API use `testClient(t)` (same env as the provider).

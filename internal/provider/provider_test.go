@@ -1,11 +1,14 @@
 package provider
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
@@ -86,4 +89,44 @@ func configureProvider(t *testing.T, endpoint, token *string) *provider.Configur
 	resp := &provider.ConfigureResponse{}
 	p.Configure(t.Context(), provider.ConfigureRequest{Config: tfsdk.Config{Schema: schemaResp.Schema, Raw: raw}}, resp)
 	return resp
+}
+
+// resourceSchema returns the schema of r and fails when it is not a valid schema.
+func resourceSchema(t *testing.T, r resource.Resource) schema.Schema {
+	t.Helper()
+	resp := &resource.SchemaResponse{}
+	r.Schema(t.Context(), resource.SchemaRequest{}, resp)
+	if diags := resp.Schema.ValidateImplementation(t.Context()); diags.HasError() {
+		t.Fatal(diags)
+	}
+	return resp.Schema
+}
+
+// checkRequiresReplace fails unless exactly the attributes in want make Terraform destroy and
+// recreate the resource when they change (a RequiresReplace plan modifier). It is the
+// "replace" contract check of a resource: with no attributes in want, it proves that every
+// change is an update in place. A RequiresReplaceIf modifier with its own description is not
+// detected.
+func checkRequiresReplace(t *testing.T, s schema.Schema, want ...string) {
+	t.Helper()
+	for _, name := range want {
+		if _, ok := s.Attributes[name]; !ok {
+			t.Errorf("attribute %s is not in the schema", name)
+		}
+	}
+	for name, attr := range s.Attributes {
+		var descriptions []string
+		switch a := attr.(type) {
+		case schema.StringAttribute:
+			for _, m := range a.PlanModifiers {
+				descriptions = append(descriptions, m.Description(t.Context()))
+			}
+		default:
+			t.Fatalf("attribute %s: %T is not handled; add its type to checkRequiresReplace", name, attr)
+		}
+		replaces := slices.ContainsFunc(descriptions, func(d string) bool { return strings.Contains(d, "destroy and recreate") })
+		if replaces != slices.Contains(want, name) {
+			t.Errorf("attribute %s: requires replace = %t, want %t", name, replaces, !replaces)
+		}
+	}
 }

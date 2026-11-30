@@ -9,7 +9,6 @@ import (
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
-	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
@@ -125,14 +124,14 @@ func TestProject_readBackFails(t *testing.T) {
 	})
 }
 
+// TestProject_replace: every change to a project is an update in place.
+func TestProject_replace(t *testing.T) {
+	checkRequiresReplace(t, resourceSchema(t, NewProjectResource()))
+}
+
 func TestProject_schema(t *testing.T) {
-	resp := &resource.SchemaResponse{}
-	NewProjectResource().Schema(t.Context(), resource.SchemaRequest{}, resp)
-	if diags := resp.Schema.ValidateImplementation(t.Context()); diags.HasError() {
-		t.Fatal(diags)
-	}
 	// A project has no secret values; this fails if one is added without Sensitive.
-	for name, attr := range resp.Schema.Attributes {
+	for name, attr := range resourceSchema(t, NewProjectResource()).Attributes {
 		if attr.IsSensitive() {
 			t.Errorf("attribute %s is Sensitive; update the sensitive contract check", name)
 		}
