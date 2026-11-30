@@ -37,7 +37,9 @@ if ! systemctl is-active --quiet ssh; then
 	sudo apt-get update -qq >&2
 	sudo apt-get install -y -qq openssh-server >&2
 fi
-echo "PermitRootLogin prohibit-password" | sudo tee /etc/ssh/sshd_config.d/coolify-ci.conf >/dev/null
+# sshd takes the first value it reads, so this file must sort before the image's own files.
+printf 'PermitRootLogin prohibit-password\nPubkeyAuthentication yes\n' |
+	sudo tee /etc/ssh/sshd_config.d/00-coolify-ci.conf >/dev/null
 sudo systemctl restart ssh
 sudo install -d -m 700 /root/.ssh
 authorize() { sudo sh -c 'cat "$1" >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys' sh "$1"; }
@@ -122,7 +124,12 @@ sudo docker cp "$test_key_dir/id" coolify:/tmp/test-key
 sudo docker exec -u root coolify chmod 600 /tmp/test-key
 ssh_check() {
 	sudo docker exec -u root coolify ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes \
-		-o ConnectTimeout=10 -i "$1" "root@$2" true
+		-o ConnectTimeout=10 -i "$1" "root@$2" true && return
+	echo "SSH from Coolify to root@$2 failed. sshd settings and log:" >&2
+	sudo sshd -T | grep -iE '^(permitrootlogin|pubkeyauthentication|authorizedkeysfile|strictmodes) ' >&2
+	sudo ls -la /etc/ssh/sshd_config.d /root /root/.ssh >&2
+	sudo journalctl -u ssh --no-pager -n 30 >&2
+	return 1
 }
 ssh_check /var/www/html/storage/app/ssh/keys/id.root@host.docker.internal host.docker.internal
 ssh_check /tmp/test-key "$test_host"
