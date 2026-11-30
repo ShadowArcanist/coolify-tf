@@ -26,4 +26,4 @@ provider "coolify" {
 ### Optional
 
 - `endpoint` (String) Base URL of the Coolify API, including `/api/v1`, e.g. `https://coolify.example.com/api/v1`. Can also be set with the `COOLIFY_ENDPOINT` environment variable.
-- `token` (String, Sensitive) Coolify API token. Create one in the Coolify UI under **Keys & Tokens > API tokens**. Can also be set with the `COOLIFY_TOKEN` environment variable (recommended, so the token is not in your configuration).
+- `token` (String, Sensitive) Coolify API token. Create one in the Coolify UI under **Keys & Tokens > API tokens** with the `read`, `write` and `delete` permissions (`delete` is needed to destroy resources). Can also be set with the `COOLIFY_TOKEN` environment variable (recommended, so the token is not in your configuration).

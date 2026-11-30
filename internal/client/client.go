@@ -1,4 +1,4 @@
-// Package client is a small typed client for the Coolify API (v4.4.6).
+// Package client is a small typed client for the Coolify API (v4.7.10).
 //
 // It is written by hand on purpose: only the endpoints the provider uses are
 // here, and every request type lists exactly the fields the endpoint accepts

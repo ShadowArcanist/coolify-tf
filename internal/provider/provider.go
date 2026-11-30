@@ -57,7 +57,8 @@ func (p *CoolifyProvider) Schema(ctx context.Context, req provider.SchemaRequest
 				Optional: true,
 			},
 			"token": schema.StringAttribute{
-				MarkdownDescription: "Coolify API token. Create one in the Coolify UI under **Keys & Tokens > API tokens**. " +
+				MarkdownDescription: "Coolify API token. Create one in the Coolify UI under **Keys & Tokens > API tokens** " +
+					"with the `read`, `write` and `delete` permissions (`delete` is needed to destroy resources). " +
 					"Can also be set with the `" + EnvToken + "` environment variable (recommended, so the token is not in your configuration).",
 				Optional:  true,
 				Sensitive: true,

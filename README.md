@@ -3,7 +3,7 @@
 The official [Terraform](https://www.terraform.io) provider for [Coolify](https://coolify.io).
 It manages Coolify resources through the [Coolify API](https://coolify.io/docs/api-reference/authorization).
 
-Status: early development. Targets the Coolify API of v4.4.6 (see [`api/`](api/)).
+Status: early development. Targets the Coolify API of v4.7.10 (see [`api/`](api/)).
 
 ## Requirements
 

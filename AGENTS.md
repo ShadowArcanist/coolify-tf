@@ -6,7 +6,7 @@ Terraform provider for [Coolify](https://coolify.io).
 ## Ground rules
 
 - Source of truth is the Coolify API at the tag in [`api/README.md`](api/README.md)
-  (now `v4.4.6`): the spec [`api/openapi.json`](api/openapi.json) and, when the spec is
+  (now `v4.7.10`): the spec [`api/openapi.json`](api/openapi.json) and, when the spec is
   unclear or wrong, the Coolify source at that tag
   (`routes/api.php`, `app/Http/Controllers/Api/*.php`, `app/Models/*.php`,
   `bootstrap/helpers/api.php`, `app/Support/ValidationPatterns.php`).
@@ -134,78 +134,84 @@ Every resource must pass these checks. The devkit shows them per resource.
   TF_ACC=1 go test ./internal/provider -run TestAccProject -count=1 -v   # real Coolify
   ```
 
-## Coolify API quirks (v4.4.6)
+## Coolify API quirks (v4.7.10)
 
 Links point to the Coolify source at the tag. Check them again when the tag changes.
 
 1. **Unknown fields are rejected.** Create and update compare the request keys with
    `$allowedFields` and answer `422 {"message":"Validation failed.","errors":{"<field>":["This field is not allowed."]}}`.
    Send only allowed fields; never send computed or read-only fields back.
-   [ProjectController.php#L238-L270](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ProjectController.php#L238-L270),
+   [ProjectController.php#L242-L274](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ProjectController.php#L242-L274),
    same pattern in every controller (e.g. `$allowedFields` in
-   [ApplicationsController.php#L1251](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L1251)).
+   [ApplicationsController.php#L1617](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L1617)).
 2. **Create returns only the uuid.** `201 {"uuid": "..."}`; read the object with a GET
    after create. Update often answers `201` (not 200) with a partial object; also GET after.
-   [ProjectController.php#L272-L278](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ProjectController.php#L272-L278),
-   [#L395-L399](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ProjectController.php#L395-L399).
+   [ProjectController.php#L276-L282](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ProjectController.php#L276-L282),
+   [#L399-L403](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ProjectController.php#L399-L403).
 3. **Request bodies must be non-empty JSON.** No `Content-Type: application/json`, invalid
    JSON or `{}` answer 400 (`"Empty JSON."`). An update must send at least one field.
-   [bootstrap/helpers/api.php#L418-L441](https://github.com/coollabsio/coolify/blob/v4.4.6/bootstrap/helpers/api.php#L418-L441).
+   [bootstrap/helpers/api.php#L502-L525](https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/api.php#L502-L525).
 4. **Strings are trimmed and `""` becomes `null`** (Laravel `TrimStrings` and
    `ConvertEmptyStringsToNull` run on every request).
-   [app/Http/Kernel.php#L59-L60](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Kernel.php#L59-L60).
-   On top, `name` and `description` of several models go through `strip_tags`, so a `null`
-   description is stored as `""`.
-   [HasSafeStringAttribute.php](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Traits/HasSafeStringAttribute.php).
+   [app/Http/Kernel.php#L67-L68](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Kernel.php#L67-L68).
+   On top, `name` and `description` of several models go through `strip_tags`. Since v4.7 a
+   `null` description stays `null`; older versions stored it as `""`.
+   [HasSafeStringAttribute.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Traits/HasSafeStringAttribute.php).
    So: model "no value" as null in Terraform, map `""` from the API to null, and reject
    `""` in config (`stringvalidator.LengthAtLeast(1)`), otherwise plans never settle.
 5. **Some fields are base64 in the request.** The API rejects plain text with
    422 `"The <field> should be base64 encoded."`:
-   `dockerfile` ([ApplicationsController.php#L2158-L2175](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L2158-L2175)),
-   `custom_labels` ([#L4914-L4932](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L4914-L4932)),
-   `custom_nginx_configuration` ([#L1348-L1356](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L1348-L1356)),
-   service `docker_compose_raw` ([ServicesController.php#L714-L727](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ServicesController.php#L714-L727), update [#L1263-L1276](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ServicesController.php#L1263-L1276)).
+   `dockerfile` ([ApplicationsController.php#L2538-L2555](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L2538-L2555)),
+   `custom_labels` ([#L5496-L5514](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L5496-L5514)),
+   `custom_nginx_configuration` ([#L1723-L1731](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L1723-L1731)),
+   service `docker_compose_raw` ([ServicesController.php#L748-L761](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServicesController.php#L748-L761), update [#L1298-L1311](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServicesController.php#L1298-L1311)).
    Careful: the application endpoints check `docker_compose_raw` as a plain string
-   ([ApplicationsController.php#L1284-L1297](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L1284-L1297)),
-   and `custom_labels` is stored base64 again ([#L4932](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L4932)).
+   ([ApplicationsController.php#L1659-L1672](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L1659-L1672)),
+   and `custom_labels` is stored base64 again ([#L5514](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L5514)).
    Let users write plain text in HCL, encode in the provider, and check per field what GET
    returns before you compare it with state. Not verified against a real instance yet.
    Field errors of these checks are a single string, not a list; `APIError` handles both.
-6. **Sensitive fields are hidden unless the token may read them.** `can_read_sensitive` is
-   true only when the token has `root` or `read:sensitive` **and** the user is admin/owner
-   of the team ([ApiSensitiveData.php](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Middleware/ApiSensitiveData.php)).
+6. **Sensitive fields are hidden unless the token may read them.** The token needs `root` or
+   `read:sensitive`, and the user must be admin/owner of the team (all secrets) or have the
+   `viewSensitive` permission on that resource. Server secrets (Sentinel token, proxy
+   configuration) need a token that covers the whole team ([ApiSensitiveData.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Middleware/ApiSensitiveData.php)).
    Otherwise GET leaves out e.g. `custom_labels`, `dockerfile`, `docker_compose_raw`,
    webhook secrets, `http_basic_auth_password`, env `value`/`real_value`
-   ([ApplicationsController.php#L105-L135](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L105-L135)).
-   Env values with `is_shown_once` are always hidden. In Read, keep the state value when the
+   ([ApplicationsController.php#L130-L172](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L130-L172)).
+   Env values with `is_shown_once` are always hidden, and the lock is permanent: sending
+   `is_shown_once: false` does not unlock it (a new value still replaces the locked one). In Read, keep the state value when the
    API does not return such a field; never set it to null. Mark them `Sensitive`.
 7. **Env vars are addressed by key; only bulk upserts.** `POST /applications/{uuid}/envs` answers 409
    "Environment variable already exists. Use PATCH request to update it."
-   ([#L4265-L4273](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L4265-L4273));
+   ([#L4707-L4715](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L4707-L4715));
    `PATCH /applications/{uuid}/envs` updates the env with the given `key` and answers 404
-   "Environment variable not found." when the key does not exist (no env id in that path) ([#L3776-L3880](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L3776-L3880));
+   "Environment variable not found." when the key does not exist (no env id in that path) ([#L4309-L4393](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L4309-L4393));
    `PATCH /applications/{uuid}/envs/bulk` creates or updates by key
-   ([#L3998-L4146](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ApplicationsController.php#L3998-L4146)).
+   ([#L4471-L4590](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L4471-L4590)).
    Keys are normalised (trimmed, spaces to `_`). Preview and normal envs are separate.
 8. **GitHub/GitLab apps use integer ids, not uuids.** Routes are
    `/github-apps/{github_app_id}` and `/gitlab-apps/{gitlab_app_id}` with the numeric
-   database id ([routes/api.php#L300-L310](https://github.com/coollabsio/coolify/blob/v4.4.6/routes/api.php#L300-L310),
-   `GithubApp::where('id', $github_app_id)` in [GithubController.php#L578](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/GithubController.php#L578),
-   `GitlabApp::where('id', $gitlabAppId)` in [GitlabController.php#L37-L42](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/GitlabController.php#L37-L42));
+   database id ([routes/api.php#L336-L346](https://github.com/coollabsio/coolify/blob/v4.7.10/routes/api.php#L336-L346),
+   `GithubApp::where('id', $github_app_id)` in [GithubController.php#L594](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/GithubController.php#L594),
+   `GitlabApp::where('id', $gitlabAppId)` in [GitlabController.php#L37-L42](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/GitlabController.php#L37-L42));
    `app_id` and `installation_id` are `required|integer`
-   ([GithubController.php#L226](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/GithubController.php#L226)).
+   ([GithubController.php#L226](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/GithubController.php#L226)).
    Use `types.Int64` for them. Applications still reference the app by `github_app_uuid`.
 9. **Deploys are async.** Deploy endpoints queue the work and return `deployment_uuid`
-   right away ([DeployController.php#L500-L560](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/DeployController.php#L500-L560));
+   right away ([DeployController.php#L540-L636](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DeployController.php#L540-L636));
    the status comes from `GET /deployments/{uuid}`
-   ([#L124](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/DeployController.php#L124)).
+   ([#L132](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DeployController.php#L132)).
    A successful apply does not mean the app is running. Do not deploy from Create unless
    the user asks for it (e.g. an explicit attribute), and poll with a timeout if you wait.
 10. **Errors.** Missing token: 401 `"Unauthenticated."`; token of another team: 400
-    `"Invalid token."` ([api.php#L38-L41](https://github.com/coollabsio/coolify/blob/v4.4.6/bootstrap/helpers/api.php#L38-L41));
-    missing ability (`read`, `write`, `deploy`, ...) or API disabled / IP not allowed: 403
-    ([ApiAbility.php](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Middleware/ApiAbility.php),
-    [ApiAllowed.php](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Middleware/ApiAllowed.php)).
+    `"Invalid token."` ([api.php#L41-L44](https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/api.php#L41-L44));
+    missing ability: 403 `"Missing required permissions: <ability>"`. Every `DELETE` needs the
+    `delete` ability (since v4.7; before it was `write`), create and update need `write`,
+    reads need `read`; `root` allows all. A token limited to some projects gets 403 on routes
+    outside them. API disabled or IP not allowed: 403
+    ([ApiAbility.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Middleware/ApiAbility.php),
+    [ApiAllowed.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Middleware/ApiAllowed.php),
+    [ApiIpAllowed.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Middleware/ApiIpAllowed.php)).
     Show the API message to the user verbatim (`APIError.Error()` does).
 11. **The spec is not exact.** It references `#/components/responses/403` without defining
     it, most fields are optional and untyped beyond `string`, and response schemas list
@@ -214,22 +220,24 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
 ### Projects
 
 - Create and update accept only `name` and `description`
-  ([ProjectController.php#L238](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ProjectController.php#L238),
-  [#L352](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ProjectController.php#L352)).
+  ([ProjectController.php#L242](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ProjectController.php#L242),
+  [#L356](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ProjectController.php#L356)).
   Update touches only the keys sent (`$request->only(...)`), `description: null` clears it.
 - `name`: required on create, 3-255 characters, `ValidationPatterns::NAME_PATTERN`;
   `description`: nullable, max 255, `DESCRIPTION_PATTERN`
-  ([ValidationPatterns.php#L13-L18](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Support/ValidationPatterns.php#L13-L18),
-  [#L478-L514](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Support/ValidationPatterns.php#L478-L514)).
+  ([ValidationPatterns.php#L15-L20](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Support/ValidationPatterns.php#L15-L20),
+  [#L510-L546](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Support/ValidationPatterns.php#L510-L546)).
 - Every new project gets a `production` environment
-  ([Project.php#L54-L66](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Models/Project.php#L54-L66));
+  ([Project.php#L64-L76](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/Project.php#L64-L76));
   GET returns it under `environments`
-  ([ProjectController.php#L102](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ProjectController.php#L102)).
+  ([ProjectController.php#L103](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ProjectController.php#L103)).
   The provider does not model environments in `coolify_project`.
-- Delete answers 400 "Project has resources, so it cannot be deleted." while applications,
+- Delete needs the `delete` ability
+  ([routes/api.php#L125](https://github.com/coollabsio/coolify/blob/v4.7.10/routes/api.php#L125)).
+  It answers 400 "Project has resources, so it cannot be deleted." while applications,
   databases or services exist
-  ([ProjectController.php#L470-L472](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Http/Controllers/Api/ProjectController.php#L470-L472),
-  [Project.php#L153](https://github.com/coollabsio/coolify/blob/v4.4.6/app/Models/Project.php#L153)).
+  ([ProjectController.php#L474-L476](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ProjectController.php#L474-L476),
+  [Project.php#L163](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/Project.php#L163)).
 
 ## Before you commit
 

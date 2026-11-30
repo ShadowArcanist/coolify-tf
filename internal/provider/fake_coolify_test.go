@@ -17,11 +17,11 @@ import (
 )
 
 // fakeCoolify is an in-memory Coolify API for the TestProject_* tests. It
-// copies the behavior of Coolify v4.4.6 for the endpoints the provider uses
+// copies the behavior of Coolify v4.7.10 for the endpoints the provider uses
 // (app/Http/Controllers/Api/ProjectController.php, bootstrap/helpers/api.php,
 // app/Support/ValidationPatterns.php): status codes, answer shapes, 422 for
 // unknown fields, Laravel's TrimStrings/ConvertEmptyStringsToNull input
-// handling and "" for a missing description.
+// handling and null for a missing description.
 //
 // newFakeCoolify points COOLIFY_ENDPOINT/COOLIFY_TOKEN at it, so the same
 // test cases run against the fake and against a real instance.
@@ -50,7 +50,7 @@ type fakeProject struct {
 	ID          int
 	UUID        string
 	Name        string
-	Description string
+	Description *string // null when missing (v4.7; v4.4 stored "")
 	CreatedAt   string
 }
 
@@ -252,8 +252,8 @@ func (f *fakeCoolify) createProject(w http.ResponseWriter, r *http.Request, body
 		ID:   f.nextID,
 		UUID: fakeUUID(),
 		Name: stringOrEmpty(input["name"]),
-		// The model mutator runs strip_tags(null), which stores "".
-		Description: stringOrEmpty(input["description"]),
+		// The model mutator keeps null as null (v4.7; strip_tags only runs on a string).
+		Description: stringOrNil(input["description"]),
 		CreatedAt:   time.Now().UTC().Format(time.RFC3339Nano),
 	}
 	f.projects[p.UUID] = p
@@ -303,7 +303,7 @@ func (f *fakeCoolify) updateProject(w http.ResponseWriter, r *http.Request, uuid
 		p.Name = stringOrEmpty(v)
 	}
 	if v, ok := input["description"]; ok {
-		p.Description = stringOrEmpty(v)
+		p.Description = stringOrNil(v)
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": p.UUID, "name": p.Name, "description": p.Description})
 }
@@ -328,6 +328,13 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 func stringOrEmpty(v any) string {
 	s, _ := v.(string)
 	return s
+}
+
+func stringOrNil(v any) *string {
+	if s, ok := v.(string); ok {
+		return &s
+	}
+	return nil
 }
 
 // fakeUUID returns a random lowercase id like the uuids Coolify returns.

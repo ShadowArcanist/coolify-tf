@@ -180,9 +180,9 @@ func (r *projectResource) ImportState(ctx context.Context, req resource.ImportSt
 	resource.ImportStatePassthroughID(ctx, path.Root("uuid"), req, resp)
 }
 
-// projectToModel maps the API answer to the Terraform model. Coolify stores a
-// missing description as "" (and turns "" into null on input), so an empty
-// description is null in Terraform.
+// projectToModel maps the API answer to the Terraform model. Coolify turns ""
+// into null on input and returns a missing description as null (v4.7) or ""
+// (v4.4), so an empty description is null in Terraform.
 func projectToModel(p *client.Project) projectResourceModel {
 	description := types.StringNull()
 	if p.Description != nil && *p.Description != "" {
