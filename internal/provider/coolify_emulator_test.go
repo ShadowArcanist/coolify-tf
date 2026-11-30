@@ -50,6 +50,7 @@ type coolifyEmulator struct {
 	destinations map[string]*emulatedDestination
 	applications map[string]*emulatedApplication
 	databases    map[string]*emulatedDatabase
+	services     map[string]*emulatedService
 	// deployAbility gives the token the deploy permission. Off, like the CI token.
 	deployAbility bool
 	requests      []emulatedRequest
@@ -219,6 +220,14 @@ func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []b
 			return
 		}
 		f.routeItem(w, r, uuid, body, f.getDatabase, f.updateDatabase, f.deleteDatabase)
+		return
+	}
+	if uuid, ok := strings.CutPrefix(path, "/services/"); ok && !strings.Contains(uuid, "/") {
+		f.routeItem(w, r, uuid, body, f.getService, f.updateService, f.deleteService)
+		return
+	}
+	if path == "/services" && r.Method == http.MethodPost {
+		f.createService(w, r, body)
 		return
 	}
 	if uuid, ok := strings.CutPrefix(path, "/destinations/"); ok && !strings.Contains(uuid, "/") {

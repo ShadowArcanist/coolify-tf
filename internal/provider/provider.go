@@ -186,6 +186,7 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		NewMongodbResource,
 		NewClickhouseResource,
 		NewSqliteResource,
+		NewServiceResource,
 	}
 }
 

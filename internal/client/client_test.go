@@ -255,6 +255,8 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"create-public-application", CreatePublicApplicationRequest{}},
 		{"update-application-by-uuid", UpdateApplicationRequest{}},
 		{"update-database-by-uuid", UpdateDatabaseRequest{}},
+		{"create-service", CreateServiceRequest{}},
+		{"update-service-by-uuid", UpdateServiceRequest{}},
 		{"create-dockerfile-application", CreateDockerfileApplicationRequest{}},
 		{"create-private-deploy-key-application", CreateDeployKeyApplicationRequest{}},
 	} {
