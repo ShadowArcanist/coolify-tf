@@ -34,13 +34,7 @@ type Application struct {
 	HealthCheckRetries     int64   `json:"health_check_retries"`
 	HealthCheckStartPeriod int64   `json:"health_check_start_period"`
 
-	LimitsMemory            string  `json:"limits_memory"`
-	LimitsMemorySwap        string  `json:"limits_memory_swap"`
-	LimitsMemorySwappiness  int64   `json:"limits_memory_swappiness"`
-	LimitsMemoryReservation string  `json:"limits_memory_reservation"`
-	LimitsCPUs              string  `json:"limits_cpus"`
-	LimitsCPUSet            *string `json:"limits_cpuset"`
-	LimitsCPUShares         int64   `json:"limits_cpu_shares"`
+	Limits
 }
 
 // ApplicationFields are the fields that every create variant and the update accept. Nil
@@ -63,6 +57,11 @@ type ApplicationFields struct {
 	HealthCheckRetries     *int64  `json:"health_check_retries,omitempty"`
 	HealthCheckStartPeriod *int64  `json:"health_check_start_period,omitempty"`
 
+	LimitsFields
+}
+
+// LimitsFields are the container limits that applications and databases accept.
+type LimitsFields struct {
 	LimitsMemory            *string `json:"limits_memory,omitempty"`
 	LimitsMemorySwap        *string `json:"limits_memory_swap,omitempty"`
 	LimitsMemorySwappiness  *int64  `json:"limits_memory_swappiness,omitempty"`
@@ -72,9 +71,20 @@ type ApplicationFields struct {
 	LimitsCPUShares         *int64  `json:"limits_cpu_shares,omitempty"`
 }
 
-// ApplicationPlacement says where a new application goes. The destination is needed only when
+// Limits are the container limits in a GET answer of an application or a database.
+type Limits struct {
+	LimitsMemory            string  `json:"limits_memory"`
+	LimitsMemorySwap        string  `json:"limits_memory_swap"`
+	LimitsMemorySwappiness  int64   `json:"limits_memory_swappiness"`
+	LimitsMemoryReservation string  `json:"limits_memory_reservation"`
+	LimitsCPUs              string  `json:"limits_cpus"`
+	LimitsCPUSet            *string `json:"limits_cpuset"`
+	LimitsCPUShares         int64   `json:"limits_cpu_shares"`
+}
+
+// Placement says where a new application or database goes. The destination is needed only when
 // the server has more than one (Coolify ignores it otherwise).
-type ApplicationPlacement struct {
+type Placement struct {
 	ProjectUUID     string  `json:"project_uuid"`
 	EnvironmentUUID string  `json:"environment_uuid"`
 	ServerUUID      string  `json:"server_uuid"`
@@ -84,7 +94,7 @@ type ApplicationPlacement struct {
 // CreateDockerImageApplicationRequest is the body of POST /applications/dockerimage (operationId
 // create-dockerimage-application). A missing tag becomes "latest".
 type CreateDockerImageApplicationRequest struct {
-	ApplicationPlacement
+	Placement
 	ApplicationFields
 	DockerRegistryImageName string  `json:"docker_registry_image_name"`
 	DockerRegistryImageTag  *string `json:"docker_registry_image_tag,omitempty"`
@@ -94,7 +104,7 @@ type CreateDockerImageApplicationRequest struct {
 // create-public-application): a public git repository. Coolify stores a github.com URL as
 // "owner/repo".
 type CreatePublicApplicationRequest struct {
-	ApplicationPlacement
+	Placement
 	ApplicationFields
 	GitRepository string `json:"git_repository"`
 	GitBranch     string `json:"git_branch"`
@@ -105,7 +115,7 @@ type CreatePublicApplicationRequest struct {
 // create-dockerfile-application). Dockerfile is base64 encoded. Coolify takes ports_exposes from
 // the Dockerfile's EXPOSE (80 without one), not from the request.
 type CreateDockerfileApplicationRequest struct {
-	ApplicationPlacement
+	Placement
 	ApplicationFields
 	Dockerfile string `json:"dockerfile"`
 }
@@ -114,7 +124,7 @@ type CreateDockerfileApplicationRequest struct {
 // (operationId create-private-deploy-key-application): a private git repository that Coolify
 // clones with a private key. The update cannot change the key.
 type CreateDeployKeyApplicationRequest struct {
-	ApplicationPlacement
+	Placement
 	ApplicationFields
 	GitRepository  string `json:"git_repository"`
 	GitBranch      string `json:"git_branch"`

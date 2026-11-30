@@ -181,7 +181,6 @@ func sourceChanges() planmodifier.Object {
 }
 
 func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
-	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "An application in Coolify. Set exactly one source: a Docker image (`docker_image`), a public git repository (`git_public`), " +
 			"a Dockerfile (`dockerfile`) or a private git repository with a deploy key (`deploy_key`); changing to another source creates a new application. " +
@@ -192,31 +191,6 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 				MarkdownDescription: "UUID of the application, set by Coolify.",
 				Computed:            true,
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
-			},
-			"project_uuid": schema.StringAttribute{
-				MarkdownDescription: "UUID of the project. Changing it creates a new application.",
-				Required:            true, PlanModifiers: replace,
-			},
-			"environment_uuid": schema.StringAttribute{
-				MarkdownDescription: "UUID of the environment in the project. Changing it creates a new application.",
-				Required:            true, PlanModifiers: replace,
-			},
-			"server_uuid": schema.StringAttribute{
-				MarkdownDescription: "UUID of the server that runs the application. Changing it creates a new application.",
-				Required:            true, PlanModifiers: replace,
-			},
-			"destination_uuid": schema.StringAttribute{
-				MarkdownDescription: "UUID of the destination (Docker network) on the server. Needed when the server has more than one; " +
-					"Coolify ignores it when the server has only one. Changing it creates a new application. Coolify does not return it, " +
-					"so after an import the first apply only stores it.",
-				Optional: true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIf(
-					func(ctx context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
-						resp.RequiresReplace = !req.StateValue.IsNull() // null after an import: nothing to compare
-					},
-					"Changing the destination will destroy and recreate the resource (not after an import, where it is unknown).",
-					"Changing the destination will destroy and recreate the resource (not after an import, where it is unknown).",
-				)},
 			},
 			"name": computedString("Name of the application. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. "+
 				"Default: a name that Coolify makes from the image or the repository.", trimmed()),
@@ -341,22 +315,11 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 				},
 				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 			},
-			"limits": schema.SingleNestedAttribute{
-				MarkdownDescription: "Resource limits of the container, as Docker takes them. `0` means no limit. Values that are not set keep Coolify's values.",
-				Optional:            true,
-				Computed:            true,
-				Attributes: map[string]schema.Attribute{
-					"memory":             computedString("Memory limit, e.g. `512m`."),
-					"memory_swap":        computedString("Memory plus swap limit."),
-					"memory_swappiness":  computedInt64("Swappiness, 0 to 100."),
-					"memory_reservation": computedString("Soft memory limit."),
-					"cpus":               computedString("Number of CPUs, e.g. `1.5`."),
-					"cpuset":             computedString("CPUs that the container may use, e.g. `0-1`."),
-					"cpu_shares":         computedInt64("Relative CPU weight, e.g. `1024`."),
-				},
-				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
-			},
+			"limits": limitsAttribute(),
 		},
+	}
+	for name, attribute := range placementAttributes("application") {
+		resp.Schema.Attributes[name] = attribute
 	}
 }
 
@@ -385,33 +348,28 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	placement := client.ApplicationPlacement{
-		ProjectUUID:     plan.ProjectUUID.ValueString(),
-		EnvironmentUUID: plan.EnvironmentUUID.ValueString(),
-		ServerUUID:      plan.ServerUUID.ValueString(),
-		DestinationUUID: plan.DestinationUUID.ValueStringPointer(),
-	}
+	placement := placementFrom(plan.ProjectUUID, plan.EnvironmentUUID, plan.ServerUUID, plan.DestinationUUID)
 
 	var uuid string
 	var err error
 	if image, ok := dockerImageFrom(ctx, plan.DockerImage, &resp.Diagnostics); ok {
 		uuid, err = r.client.CreateDockerImageApplication(ctx, client.CreateDockerImageApplicationRequest{
-			ApplicationPlacement: placement, ApplicationFields: fields,
+			Placement: placement, ApplicationFields: fields,
 			DockerRegistryImageName: image.Image.ValueString(), DockerRegistryImageTag: knownStringPointer(image.Tag),
 		})
 	} else if git, ok := gitPublicFrom(ctx, plan.GitPublic, &resp.Diagnostics); ok {
 		uuid, err = r.client.CreatePublicApplication(ctx, client.CreatePublicApplicationRequest{
-			ApplicationPlacement: placement, ApplicationFields: fields,
+			Placement: placement, ApplicationFields: fields,
 			GitRepository: git.Repository.ValueString(), GitBranch: git.Branch.ValueString(), BuildPack: git.BuildPack.ValueString(),
 		})
 	} else if dockerfile, ok := objectFrom[dockerfileModel](ctx, plan.Dockerfile, &resp.Diagnostics); ok {
 		uuid, err = r.client.CreateDockerfileApplication(ctx, client.CreateDockerfileApplicationRequest{
-			ApplicationPlacement: placement, ApplicationFields: fields,
+			Placement: placement, ApplicationFields: fields,
 			Dockerfile: base64.StdEncoding.EncodeToString([]byte(dockerfile.Content.ValueString())),
 		})
 	} else if key, ok := objectFrom[deployKeyModel](ctx, plan.DeployKey, &resp.Diagnostics); ok {
 		uuid, err = r.client.CreateDeployKeyApplication(ctx, client.CreateDeployKeyApplicationRequest{
-			ApplicationPlacement: placement, ApplicationFields: fields,
+			Placement: placement, ApplicationFields: fields,
 			GitRepository: key.Repository.ValueString(), GitBranch: key.Branch.ValueString(), BuildPack: key.BuildPack.ValueString(),
 			PrivateKeyUUID: key.PrivateKeyUUID.ValueString(),
 		})
@@ -539,24 +497,7 @@ func (r *applicationResource) Delete(ctx context.Context, req resource.DeleteReq
 // ImportState takes "<project_uuid>/<environment_uuid>/<server_uuid>/<application_uuid>": Coolify
 // returns the placement only as numeric ids.
 func (r *applicationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	parts := strings.Split(req.ID, "/")
-	if len(parts) != 4 || slicesContainEmpty(parts) {
-		resp.Diagnostics.AddError("Invalid import ID",
-			fmt.Sprintf("Expected <project_uuid>/<environment_uuid>/<server_uuid>/<application_uuid>, got %q.", req.ID))
-		return
-	}
-	for i, name := range []string{"project_uuid", "environment_uuid", "server_uuid", "uuid"} {
-		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(name), parts[i])...)
-	}
-}
-
-func slicesContainEmpty(parts []string) bool {
-	for _, p := range parts {
-		if p == "" {
-			return true
-		}
-	}
-	return false
+	importPlacement(ctx, req, resp, "application")
 }
 
 // applicationFields returns the fields of the plan that every variant and the update share.
@@ -583,14 +524,7 @@ func applicationFields(ctx context.Context, plan applicationResourceModel, diags
 		fields.HealthCheckTimeout, fields.HealthCheckRetries = knownInt64Pointer(h.Timeout), knownInt64Pointer(h.Retries)
 		fields.HealthCheckStartPeriod = knownInt64Pointer(h.StartPeriod)
 	}
-	if !plan.Limits.IsNull() && !plan.Limits.IsUnknown() {
-		var l limitsModel
-		diags.Append(plan.Limits.As(ctx, &l, basetypes.ObjectAsOptions{UnhandledUnknownAsEmpty: true})...)
-		fields.LimitsMemory, fields.LimitsMemorySwap = knownStringPointer(l.Memory), knownStringPointer(l.MemorySwap)
-		fields.LimitsMemorySwappiness, fields.LimitsCPUShares = knownInt64Pointer(l.MemorySwappiness), knownInt64Pointer(l.CPUShares)
-		fields.LimitsMemoryReservation, fields.LimitsCPUs = knownStringPointer(l.MemoryReservation), knownStringPointer(l.CPUs)
-		fields.LimitsCPUSet = knownStringPointer(l.CPUSet)
-	}
+	fields.LimitsFields = limitsRequest(ctx, plan.Limits, diags)
 	return fields
 }
 
@@ -746,12 +680,7 @@ func applicationToModel(ctx context.Context, a *client.Application, prior applic
 		StartPeriod: types.Int64Value(a.HealthCheckStartPeriod),
 	})
 	diags.Append(d...)
-	m.Limits, d = types.ObjectValueFrom(ctx, limitsAttrTypes, limitsModel{
-		Memory: types.StringValue(a.LimitsMemory), MemorySwap: types.StringValue(a.LimitsMemorySwap),
-		MemorySwappiness: types.Int64Value(a.LimitsMemorySwappiness), MemoryReservation: types.StringValue(a.LimitsMemoryReservation),
-		CPUs: types.StringValue(a.LimitsCPUs), CPUSet: types.StringPointerValue(a.LimitsCPUSet), CPUShares: types.Int64Value(a.LimitsCPUShares),
-	})
-	diags.Append(d...)
+	m.Limits = limitsState(ctx, a.Limits, diags)
 	return m
 }
 
