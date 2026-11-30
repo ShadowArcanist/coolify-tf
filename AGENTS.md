@@ -92,7 +92,8 @@ The client sends `Authorization: Bearer <token>`, `Accept: application/json`,
 5. Fake API: add the endpoints to `fake_coolify_test.go`, copying the controller
    (allowed fields, validation messages, status codes, answer shapes).
 6. Tests (`<name>_resource_test.go`), see below.
-7. Example `examples/resources/coolify_<name>/resource.tf` and `import.sh`, then `go generate ./...`.
+7. Example `examples/resources/coolify_<name>/resource.tf`, `import.sh` and `import-by-string-id.tf`
+   (an `import` block), then `go generate ./...`.
 8. Run the checks in "Before you commit".
 
 ## Resource contract
