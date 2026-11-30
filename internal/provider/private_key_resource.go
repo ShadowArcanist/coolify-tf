@@ -6,13 +6,17 @@ import (
 	"strings"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -21,6 +25,8 @@ var (
 	_ resource.ResourceWithConfigure   = &privateKeyResource{}
 	_ resource.ResourceWithImportState = &privateKeyResource{}
 	_ resource.ResourceWithModifyPlan  = &privateKeyResource{}
+
+	_ resource.ResourceWithConfigValidators = &privateKeyResource{}
 )
 
 // NewPrivateKeyResource returns the coolify_private_key resource.
@@ -37,8 +43,11 @@ type privateKeyResourceModel struct {
 	Name        types.String `tfsdk:"name"`
 	Description types.String `tfsdk:"description"`
 	PrivateKey  types.String `tfsdk:"private_key"`
-	PublicKey   types.String `tfsdk:"public_key"`
-	Fingerprint types.String `tfsdk:"fingerprint"`
+	// PrivateKeyWO is write-only: always null in the plan and the state, set only in the config.
+	PrivateKeyWO        types.String `tfsdk:"private_key_wo"`
+	PrivateKeyWOVersion types.Int64  `tfsdk:"private_key_wo_version"`
+	PublicKey           types.String `tfsdk:"public_key"`
+	Fingerprint         types.String `tfsdk:"fingerprint"`
 }
 
 func (r *privateKeyResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -78,11 +87,31 @@ func (r *privateKeyResource) Schema(ctx context.Context, req resource.SchemaRequ
 			},
 			"private_key": schema.StringAttribute{
 				MarkdownDescription: "The private key in OpenSSH or PEM format (it starts with `-----BEGIN`), unencrypted: Ed25519, ECDSA or RSA with at least 2048 bits. " +
+					"Terraform stores it in the state; use `private_key_wo` to keep it out. Set exactly one of the two. " +
 					"Coolify refuses a key that the team already has. Changing it updates the key in place. " +
 					"The provider never reads the key back from Coolify (Coolify returns it only to tokens with `read:sensitive`, reformatted). " +
 					"When `fingerprint` shows that the key was changed outside Terraform, and after an import, the next apply sends the key again.",
-				Required:  true,
+				Optional:  true,
 				Sensitive: true,
+			},
+			"private_key_wo": schema.StringAttribute{
+				MarkdownDescription: "The private key like `private_key`, but write-only: Terraform never stores it in the plan or the state, " +
+					"so it can come from an ephemeral value. Needs `private_key_wo_version`. Terraform cannot see a change of this value: " +
+					"to send a new key, change `private_key_wo_version`.",
+				Optional:  true,
+				Sensitive: true,
+				WriteOnly: true,
+				Validators: []validator.String{
+					stringvalidator.AlsoRequires(path.MatchRoot("private_key_wo_version")),
+				},
+			},
+			"private_key_wo_version": schema.Int64Attribute{
+				MarkdownDescription: "Any number that you change together with `private_key_wo`: a new version sends the key to Coolify. " +
+					"When `fingerprint` shows that the key was changed outside Terraform, and after an import, the next apply sends the key again.",
+				Optional: true,
+				Validators: []validator.Int64{
+					int64validator.AlsoRequires(path.MatchRoot("private_key_wo")),
+				},
 			},
 			"public_key": schema.StringAttribute{
 				MarkdownDescription: "The OpenSSH public key of the private key, e.g. for `authorized_keys` on a server.",
@@ -99,6 +128,12 @@ func (r *privateKeyResource) Schema(ctx context.Context, req resource.SchemaRequ
 				},
 			},
 		},
+	}
+}
+
+func (r *privateKeyResource) ConfigValidators(ctx context.Context) []resource.ConfigValidator {
+	return []resource.ConfigValidator{
+		resourcevalidator.ExactlyOneOf(path.MatchRoot("private_key"), path.MatchRoot("private_key_wo")),
 	}
 }
 
@@ -123,7 +158,7 @@ func (r *privateKeyResource) ModifyPlan(ctx context.Context, req resource.Modify
 	var plan, state privateKeyResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() || plan.PrivateKey.Equal(state.PrivateKey) {
+	if resp.Diagnostics.HasError() || !keyChanged(plan, state) {
 		return
 	}
 	plan.PublicKey = types.StringUnknown()
@@ -138,6 +173,11 @@ func (r *privateKeyResource) Create(ctx context.Context, req resource.CreateRequ
 		return
 	}
 
+	privateKey, diags := configuredKey(ctx, req.Config, plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	var description *string // Unknown (not in the configuration): Coolify sets its default.
 	if !plan.Description.IsUnknown() {
 		description = plan.Description.ValueStringPointer()
@@ -145,7 +185,7 @@ func (r *privateKeyResource) Create(ctx context.Context, req resource.CreateRequ
 	uuid, err := r.client.CreatePrivateKey(ctx, client.CreatePrivateKeyRequest{
 		Name:        plan.Name.ValueString(),
 		Description: description,
-		PrivateKey:  plan.PrivateKey.ValueString(),
+		PrivateKey:  privateKey,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating private key", err.Error())
@@ -175,7 +215,7 @@ func (r *privateKeyResource) Create(ctx context.Context, req resource.CreateRequ
 		resp.Diagnostics.AddError("Error reading private key after create", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, privateKeyToModel(key, plan.PrivateKey))...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, privateKeyToModel(key, plan))...)
 }
 
 func (r *privateKeyResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -194,11 +234,12 @@ func (r *privateKeyResource) Read(ctx context.Context, req resource.ReadRequest,
 		resp.Diagnostics.AddError("Error reading private key", err.Error())
 		return
 	}
-	newState := privateKeyToModel(key, state.PrivateKey)
+	newState := privateKeyToModel(key, state)
 	// Another fingerprint means the key was changed outside Terraform. Forget the configured
-	// key, so the next plan sends it again.
+	// key (or its version), so the next plan sends it again.
 	if !state.Fingerprint.IsNull() && !newState.Fingerprint.IsNull() && !state.Fingerprint.Equal(newState.Fingerprint) {
 		newState.PrivateKey = types.StringNull()
+		newState.PrivateKeyWOVersion = types.Int64Null()
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
 }
@@ -216,8 +257,13 @@ func (r *privateKeyResource) Update(ctx context.Context, req resource.UpdateRequ
 		Description: plan.Description.ValueStringPointer(),
 	}
 	// Send the key only when it changed (after an import the state has none).
-	if !plan.PrivateKey.Equal(state.PrivateKey) {
-		update.PrivateKey = plan.PrivateKey.ValueStringPointer()
+	if keyChanged(plan, state) {
+		privateKey, diags := configuredKey(ctx, req.Config, plan)
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		update.PrivateKey = &privateKey
 	}
 	uuid := state.UUID.ValueString()
 	if err := r.client.UpdatePrivateKey(ctx, uuid, update); err != nil {
@@ -230,7 +276,7 @@ func (r *privateKeyResource) Update(ctx context.Context, req resource.UpdateRequ
 		resp.Diagnostics.AddError("Error reading private key after update", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, privateKeyToModel(key, plan.PrivateKey))...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, privateKeyToModel(key, plan))...)
 }
 
 func (r *privateKeyResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -250,21 +296,43 @@ func (r *privateKeyResource) ImportState(ctx context.Context, req resource.Impor
 	resource.ImportStatePassthroughID(ctx, path.Root("uuid"), req, resp)
 }
 
+// keyChanged reports whether the plan sends a new key: private_key changed, or the version of
+// private_key_wo changed (after an import or a change outside Terraform the state has neither).
+func keyChanged(plan, state privateKeyResourceModel) bool {
+	return !plan.PrivateKey.Equal(state.PrivateKey) || !plan.PrivateKeyWOVersion.Equal(state.PrivateKeyWOVersion)
+}
+
+// configuredKey returns private_key from the plan or, when it is not set, private_key_wo from
+// the configuration (a write-only value is only there).
+func configuredKey(ctx context.Context, config tfsdk.Config, plan privateKeyResourceModel) (string, diag.Diagnostics) {
+	if !plan.PrivateKey.IsNull() {
+		return plan.PrivateKey.ValueString(), nil
+	}
+	var writeOnly types.String
+	diags := config.GetAttribute(ctx, path.Root("private_key_wo"), &writeOnly)
+	if !diags.HasError() && writeOnly.IsNull() {
+		diags.AddAttributeError(path.Root("private_key"), "Missing private key", "Set private_key or private_key_wo.")
+	}
+	return writeOnly.ValueString(), diags
+}
+
 // privateKeyToModel maps the API answer to the Terraform model. The key is not in the answer
-// (or only reformatted), so it comes from the configuration or the state. An empty
+// (or only reformatted), so it comes from prior, the plan or the state. An empty
 // description is null, as for projects. Coolify writes the public key with an empty comment,
 // which leaves a trailing space.
-func privateKeyToModel(k *client.PrivateKey, privateKey types.String) privateKeyResourceModel {
+func privateKeyToModel(k *client.PrivateKey, prior privateKeyResourceModel) privateKeyResourceModel {
 	description := types.StringNull()
 	if k.Description != nil && *k.Description != "" {
 		description = types.StringValue(*k.Description)
 	}
 	return privateKeyResourceModel{
-		UUID:        types.StringValue(k.UUID),
-		Name:        types.StringValue(k.Name),
-		Description: description,
-		PrivateKey:  privateKey,
-		PublicKey:   types.StringValue(strings.TrimSpace(k.PublicKey)),
-		Fingerprint: types.StringPointerValue(k.Fingerprint),
+		UUID:                types.StringValue(k.UUID),
+		Name:                types.StringValue(k.Name),
+		Description:         description,
+		PrivateKey:          prior.PrivateKey,
+		PrivateKeyWO:        types.StringNull(),
+		PrivateKeyWOVersion: prior.PrivateKeyWOVersion,
+		PublicKey:           types.StringValue(strings.TrimSpace(k.PublicKey)),
+		Fingerprint:         types.StringPointerValue(k.Fingerprint),
 	}
 }

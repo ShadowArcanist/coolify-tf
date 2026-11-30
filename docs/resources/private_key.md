@@ -13,16 +13,20 @@ An SSH private key stored in Coolify. Coolify uses it to connect to servers and 
 ## Example Usage
 
 ```terraform
-# Pass the key in as a sensitive variable (e.g. TF_VAR_deploy_key) instead of writing it into the configuration.
+# Pass the key in as an ephemeral variable (e.g. TF_VAR_deploy_key): with private_key_wo,
+# Terraform never stores it in the plan or the state.
 variable "deploy_key" {
   type      = string
   sensitive = true
+  ephemeral = true
 }
 
 resource "coolify_private_key" "example" {
   name        = "deploy-key"
   description = "Managed by Terraform"
-  private_key = var.deploy_key
+
+  private_key_wo         = var.deploy_key
+  private_key_wo_version = 1 # change it to send a new key
 }
 
 # Add this line to ~/.ssh/authorized_keys on the server that Coolify connects to.
@@ -37,11 +41,15 @@ output "deploy_key_public" {
 ### Required
 
 - `name` (String) Name of the private key. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`.
-- `private_key` (String, Sensitive) The private key in OpenSSH or PEM format (it starts with `-----BEGIN`), unencrypted: Ed25519, ECDSA or RSA with at least 2048 bits. Coolify refuses a key that the team already has. Changing it updates the key in place. The provider never reads the key back from Coolify (Coolify returns it only to tokens with `read:sensitive`, reformatted). When `fingerprint` shows that the key was changed outside Terraform, and after an import, the next apply sends the key again.
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `description` (String) Description of the private key, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' " + = * / @ &`. Without it, Coolify sets "Created by Coolify via API". Removing it from the configuration keeps the current description.
+- `private_key` (String, Sensitive) The private key in OpenSSH or PEM format (it starts with `-----BEGIN`), unencrypted: Ed25519, ECDSA or RSA with at least 2048 bits. Terraform stores it in the state; use `private_key_wo` to keep it out. Set exactly one of the two. Coolify refuses a key that the team already has. Changing it updates the key in place. The provider never reads the key back from Coolify (Coolify returns it only to tokens with `read:sensitive`, reformatted). When `fingerprint` shows that the key was changed outside Terraform, and after an import, the next apply sends the key again.
+- `private_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The private key like `private_key`, but write-only: Terraform never stores it in the plan or the state, so it can come from an ephemeral value. Needs `private_key_wo_version`. Terraform cannot see a change of this value: to send a new key, change `private_key_wo_version`.
+- `private_key_wo_version` (Number) Any number that you change together with `private_key_wo`: a new version sends the key to Coolify. When `fingerprint` shows that the key was changed outside Terraform, and after an import, the next apply sends the key again.
 
 ### Read-Only
 

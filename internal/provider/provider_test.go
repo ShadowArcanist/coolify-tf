@@ -121,6 +121,10 @@ func checkRequiresReplace(t *testing.T, s schema.Schema, want ...string) {
 			for _, m := range a.PlanModifiers {
 				descriptions = append(descriptions, m.Description(t.Context()))
 			}
+		case schema.Int64Attribute:
+			for _, m := range a.PlanModifiers {
+				descriptions = append(descriptions, m.Description(t.Context()))
+			}
 		default:
 			t.Fatalf("attribute %s: %T is not handled; add its type to checkRequiresReplace", name, attr)
 		}

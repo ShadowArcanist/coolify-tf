@@ -273,7 +273,10 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
 - Coolify stores the key trimmed with one final newline (`formatPrivateKey`) and returns it
   only to tokens with `read:sensitive`
   ([SecurityController.php#L15-L28](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/SecurityController.php#L15-L28)),
-  so the provider never reads `private_key` back. GET adds `public_key` (OpenSSH with an empty
+  so the provider never reads `private_key` back. It offers `private_key_wo` (write-only, never
+  in the state) with `private_key_wo_version`; a changed fingerprint clears `private_key` and the
+  version in the state, so the next apply sends the key again. Every new secret attribute gets
+  the same pair (`<name>_wo`, `<name>_wo_version`). GET adds `public_key` (OpenSSH with an empty
   comment, so a trailing space; the provider trims it) and `fingerprint` (sha256, base64
   without padding, the same as `ssh.FingerprintSHA256` without `SHA256:`)
   ([PrivateKey.php#L235-L244](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/PrivateKey.php#L235-L244),

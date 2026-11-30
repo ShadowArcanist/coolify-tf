@@ -31,6 +31,7 @@ func TestAccPrivateKey_update(t *testing.T)     { tfresource.Test(t, testPrivate
 func TestAccPrivateKey_import(t *testing.T)     { tfresource.Test(t, testPrivateKeyImport(t)) }
 func TestAccPrivateKey_disappears(t *testing.T) { tfresource.Test(t, testPrivateKeyDisappears(t)) }
 func TestAccPrivateKey_validation(t *testing.T) { tfresource.Test(t, testPrivateKeyValidation(t)) }
+func TestAccPrivateKey_writeOnly(t *testing.T)  { tfresource.Test(t, testPrivateKeyWriteOnly(t)) }
 func TestAccPrivateKey_changedOutside(t *testing.T) {
 	tfresource.Test(t, testPrivateKeyChangedOutside(t))
 }
@@ -53,6 +54,11 @@ func TestPrivateKey_import(t *testing.T) {
 func TestPrivateKey_disappears(t *testing.T) {
 	newCoolifyEmulator(t)
 	tfresource.UnitTest(t, testPrivateKeyDisappears(t))
+}
+
+func TestPrivateKey_writeOnly(t *testing.T) {
+	newCoolifyEmulator(t)
+	tfresource.UnitTest(t, testPrivateKeyWriteOnly(t))
 }
 
 func TestPrivateKey_changedOutside(t *testing.T) {
@@ -105,8 +111,11 @@ func TestPrivateKey_replace(t *testing.T) {
 
 func TestPrivateKey_schema(t *testing.T) {
 	for name, attr := range resourceSchema(t, NewPrivateKeyResource()).Attributes {
-		if got, want := attr.IsSensitive(), name == "private_key"; got != want {
+		if got, want := attr.IsSensitive(), name == "private_key" || name == "private_key_wo"; got != want {
 			t.Errorf("attribute %s: Sensitive = %t, want %t", name, got, want)
+		}
+		if got, want := attr.IsWriteOnly(), name == "private_key_wo"; got != want {
+			t.Errorf("attribute %s: WriteOnly = %t, want %t", name, got, want)
 		}
 	}
 }
@@ -262,6 +271,84 @@ func testPrivateKeyDisappears(t *testing.T) tfresource.TestCase {
 	}
 }
 
+// testPrivateKeyWriteOnly: private_key_wo never reaches the state. A new key without a new
+// version changes nothing; a new version sends it. A change outside Terraform is put back.
+func testPrivateKeyWriteOnly(t *testing.T) tfresource.TestCase {
+	name := acctest.RandomWithPrefix("tfacc")
+	first, second, other := newTestKey(t), newTestKey(t), newTestKey(t)
+	sameUUID := statecheck.CompareValue(compare.ValuesSame())
+	stateChecks := func(key testKey, version int64) []statecheck.StateCheck {
+		return []statecheck.StateCheck{
+			sameUUID.AddStateValue(privateKeyAddr, tfjsonpath.New("uuid")),
+			statecheck.ExpectKnownValue(privateKeyAddr, tfjsonpath.New("private_key"), knownvalue.Null()),
+			statecheck.ExpectKnownValue(privateKeyAddr, tfjsonpath.New("private_key_wo"), knownvalue.Null()),
+			statecheck.ExpectKnownValue(privateKeyAddr, tfjsonpath.New("private_key_wo_version"), knownvalue.Int64Exact(version)),
+			statecheck.ExpectKnownValue(privateKeyAddr, tfjsonpath.New("public_key"), knownvalue.StringExact(key.public)),
+			statecheck.ExpectKnownValue(privateKeyAddr, tfjsonpath.New("fingerprint"), knownvalue.StringExact(key.fingerprint)),
+		}
+	}
+	return tfresource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testCheckPrivateKeyDestroyed(t),
+		Steps: []tfresource.TestStep{
+			{
+				Config: testPrivateKeyWriteOnlyConfig(name, first.private, 1),
+				ConfigPlanChecks: tfresource.ConfigPlanChecks{
+					PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(privateKeyAddr, plancheck.ResourceActionCreate)},
+					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				ConfigStateChecks: stateChecks(first, 1),
+				Check:             testCheckPrivateKeyMatchesAPI(t),
+			},
+			{
+				// Terraform does not see the new value of a write-only attribute.
+				Config:   testPrivateKeyWriteOnlyConfig(name, second.private, 1),
+				PlanOnly: true,
+			},
+			{
+				Config: testPrivateKeyWriteOnlyConfig(name, second.private, 2),
+				ConfigPlanChecks: tfresource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(privateKeyAddr, plancheck.ResourceActionUpdate),
+						plancheck.ExpectUnknownValue(privateKeyAddr, tfjsonpath.New("fingerprint")),
+					},
+					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectResourceAction(privateKeyAddr, plancheck.ResourceActionUpdate)},
+				},
+				ConfigStateChecks: stateChecks(second, 2),
+				Check: func(s *terraform.State) error {
+					// Change the key outside Terraform; the next step puts it back.
+					uuid, err := privateKeyUUIDFromState(s)
+					if err != nil {
+						return err
+					}
+					return testClient(t).UpdatePrivateKey(t.Context(), uuid, client.UpdatePrivateKeyRequest{Name: name, PrivateKey: &other.private})
+				},
+				ExpectNonEmptyPlan: true,
+			},
+			{
+				Config: testPrivateKeyWriteOnlyConfig(name, second.private, 2),
+				ConfigPlanChecks: tfresource.ConfigPlanChecks{
+					PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(privateKeyAddr, plancheck.ResourceActionUpdate)},
+					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				ConfigStateChecks: stateChecks(second, 2),
+				Check:             testCheckPrivateKeyMatchesAPI(t),
+			},
+		},
+	}
+}
+
+func testPrivateKeyWriteOnlyConfig(name, privateKey string, version int) string {
+	return fmt.Sprintf(`
+resource "coolify_private_key" "test" {
+  name                   = %q
+  private_key_wo         = %q
+  private_key_wo_version = %d
+}
+`, name, privateKey, version)
+}
+
 // testPrivateKeyChangedOutside: when someone changes the key in Coolify, the next plan updates
 // it in place and the apply puts the configured key back.
 func testPrivateKeyChangedOutside(t *testing.T) tfresource.TestCase {
@@ -300,8 +387,8 @@ func testPrivateKeyChangedOutside(t *testing.T) tfresource.TestCase {
 	}
 }
 
-// testPrivateKeyValidation: plan-time validation catches an empty description and whitespace
-// around the name, and the
+// testPrivateKeyValidation: plan-time validation catches an empty description, whitespace
+// around the name and a wrong choice of key attributes, and the
 // refusals of Coolify (an invalid key, the same key twice) reach the user verbatim.
 func testPrivateKeyValidation(t *testing.T) tfresource.TestCase {
 	key := newTestKey(t)
@@ -319,6 +406,33 @@ resource "coolify_private_key" "test" {
 }
 `, key.private),
 				ExpectError: regexp.MustCompile(`string length must be at least 1`),
+			},
+			{
+				Config: fmt.Sprintf(`
+resource "coolify_private_key" "test" {
+  name           = "tfacc-valid"
+  private_key    = %q
+  private_key_wo = %q
+}
+`, key.private, key.private),
+				ExpectError: regexp.MustCompile(`Exactly one of these attributes must be configured:\s+\[private_key,private_key_wo\]`),
+			},
+			{
+				Config: fmt.Sprintf(`
+resource "coolify_private_key" "test" {
+  name           = "tfacc-valid"
+  private_key_wo = %q
+}
+`, key.private),
+				ExpectError: regexp.MustCompile(`private_key_wo_version`),
+			},
+			{
+				Config: `
+resource "coolify_private_key" "test" {
+  name = "tfacc-valid"
+}
+`,
+				ExpectError: regexp.MustCompile(`Exactly one of these attributes must be configured:\s+\[private_key,private_key_wo\]`),
 			},
 			{
 				Config:      testPrivateKeyConfig(" tfacc-valid", "", key.private),
