@@ -219,7 +219,7 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 				Attributes: map[string]schema.Attribute{
 					"repository": schema.StringAttribute{
 						MarkdownDescription: "HTTPS URL of the repository, e.g. `https://github.com/owner/repo`. " +
-							"Coolify stores a github.com URL as `owner/repo`; the provider treats both forms as the same.",
+							"On create, Coolify stores a github.com URL as `owner/repo`; the provider treats both forms as the same.",
 						Required:   true,
 						Validators: []validator.String{trimmed(), stringvalidator.RegexMatches(httpsGitURLPattern, "must be an https URL")},
 					},

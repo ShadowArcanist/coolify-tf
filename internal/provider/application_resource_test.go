@@ -380,8 +380,9 @@ func testCheckApplicationMatchesAPI(t *testing.T) tfresource.TestCheckFunc {
 			want["docker_image.image"], want["docker_image.tag"] = derefString(app.DockerRegistryImageName), derefString(app.DockerRegistryImageTag)
 		} else {
 			want["git_public.branch"], want["git_public.build_pack"] = app.GitBranch, app.BuildPack
-			if got := normalizedGitRepository(attrs["git_public.repository"]); got != app.GitRepository {
-				return fmt.Errorf("state repository %q (as Coolify stores it: %q), API repository %q", attrs["git_public.repository"], got, app.GitRepository)
+			// Create stores a github.com URL as owner/repo; an update stores the URL as sent.
+			if repo := attrs["git_public.repository"]; repo != app.GitRepository && normalizedGitRepository(repo) != app.GitRepository {
+				return fmt.Errorf("state repository %q, API repository %q", repo, app.GitRepository)
 			}
 		}
 		if app.FQDN != nil {

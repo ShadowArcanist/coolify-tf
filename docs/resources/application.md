@@ -105,7 +105,7 @@ Required:
 
 - `branch` (String) Branch to build.
 - `build_pack` (String) How Coolify builds it: `nixpacks`, `railpack`, `static`, `dockerfile` or `dockercompose` (`dockercompose` does not use `domains`).
-- `repository` (String) HTTPS URL of the repository, e.g. `https://github.com/owner/repo`. Coolify stores a github.com URL as `owner/repo`; the provider treats both forms as the same.
+- `repository` (String) HTTPS URL of the repository, e.g. `https://github.com/owner/repo`. On create, Coolify stores a github.com URL as `owner/repo`; the provider treats both forms as the same.
 
 
 <a id="nestedatt--health_check"></a>

@@ -1498,17 +1498,11 @@ func (f *coolifyEmulator) updateApplication(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Application not found."})
 		return
 	}
+	// Unlike create, update stores a github.com URL as sent.
 	for k, v := range input {
 		switch k {
 		case "domains":
 			a.Fields["fqdn"] = normalizeApplicationDomains(stringOrEmpty(v))
-		case "git_repository":
-			repository := stringOrEmpty(v)
-			if u, err := url.Parse(repository); err == nil && u.Host == "github.com" {
-				segments := strings.Split(strings.Trim(u.Path, "/"), "/")
-				repository = segments[0] + "/" + segments[1]
-			}
-			a.Fields[k] = repository
 		case "instant_deploy":
 		default:
 			a.Fields[k] = v
