@@ -256,7 +256,11 @@ jactionlint           # only when .github/ changed (profile in .github/jactionli
 ## CI and releases
 
 `.github/workflows/test.yaml` runs every check above on each pull request and push to main,
-the fake API tests on Terraform 1.14 to 1.17, and the acceptance tests on main only.
+the fake API tests on Terraform 1.14 to 1.17, and the acceptance tests against a throwaway
+Coolify that the job starts on its own runner (`.github/scripts/coolify-up.sh`: the version and
+commit of `api/README.md`, files from that commit, a token with `read`, `write` and `delete`).
+No test job uses a secret, so pull requests from forks get the same checks. Moving to a new
+Coolify version (new `api/openapi.json` and table) also moves the acceptance tests to it.
 `release.yaml` runs on a version tag: the tests, then GoReleaser with GPG signing and build
 provenance attestations. Rules for every workflow change (`jactionlint` enforces most):
 
@@ -267,9 +271,8 @@ provenance attestations. Rules for every workflow change (`jactionlint` enforces
 - Actions are locked in `.github/workflows/actions.lock`. After changing a `uses:`, run
   `gh actions-lock` (extension `github/gh-actions-lock`) and commit the lockfile. Never edit
   it by hand. Tools take exact versions (Terraform, GoReleaser).
-- Secrets live only in environments: `acceptance` (`COOLIFY_ENDPOINT`, `COOLIFY_TOKEN`; the
-  job runs when the repository variable `ACCEPTANCE_TESTS` is `true`) and `release`
-  (`GPG_PRIVATE_KEY`, `PASSPHRASE`; restrict it to version tags and require a reviewer).
+- The only secrets are in the `release` environment (`GPG_PRIVATE_KEY`, `PASSPHRASE`);
+  restrict it to version tags and require a reviewer.
 
 Release: add a `## X.Y.Z (date)` section to `CHANGELOG.md`, then push the tag `vX.Y.Z` on a
 commit of main. The workflow refuses tags that are not on main or have no changelog section.

@@ -1,10 +1,10 @@
 name: Test
 
 # Every pull request and every push to main: build, lint, generated files, known
-# vulnerabilities, the workflows themselves, and the fake API tests on each supported
-# Terraform version. Acceptance tests against a real Coolify run only on main and by hand,
-# never for pull requests (they use the "acceptance" environment's secrets).
-# The release workflow calls this workflow before it publishes.
+# vulnerabilities, the workflows themselves, the fake API tests on each supported Terraform
+# version, and the acceptance tests against a throwaway Coolify that the job starts on its own
+# runner (the version of api/README.md). No job uses a secret, so pull requests from forks run
+# everything. The release workflow calls this workflow before it publishes.
 on:
   pull_request:
   push:
@@ -157,19 +157,12 @@ jobs:
         run: go test -v -cover -timeout=10m ./...
 
   acceptance:
-    name: Acceptance tests
+    name: Acceptance tests (Coolify of api/README.md)
     needs: unit
-    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.ACCEPTANCE_TESTS == 'true' }}
     permissions:
       contents: read
-    environment:
-      name: acceptance
     runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
     timeout-minutes: 30
-    # One run at a time against the one test instance.
-    concurrency:
-      group: acceptance
-      cancel-in-progress: false
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7.0.1
@@ -188,9 +181,21 @@ jobs:
           terraform_version: 1.17.2
           terraform_wrapper: false
 
+      # The version and commit the provider targets, from the table in api/README.md.
+      - name: Start Coolify
+        run: |
+          tag="$(awk -F'`' '/^\| Tag \|/ { print $2 }' api/README.md)"
+          commit="$(awk -F'`' '/^\| Commit \|/ { print $2 }' api/README.md)"
+          output="$(.github/scripts/coolify-up.sh "$tag" "$commit")"
+          token="$(sed -n 's/^COOLIFY_TOKEN=//p' <<< "$output")"
+          echo "::add-mask::$token"
+          echo "$output" >> "$GITHUB_ENV"
+
       - name: Run the acceptance tests
         env:
           TF_ACC: "1"
-          COOLIFY_ENDPOINT: ${{ secrets.COOLIFY_ENDPOINT }}
-          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
-        run: go test -v -cover -timeout=30m -run '^TestAcc' ./internal/provider/
+        run: go test -v -cover -timeout=20m -run '^TestAcc' ./internal/provider/
+
+      - name: Show the Coolify logs
+        if: ${{ failure() }}
+        run: sudo docker logs --tail 300 coolify
