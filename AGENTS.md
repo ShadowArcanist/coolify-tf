@@ -40,12 +40,12 @@ api/openapi.json             Coolify OpenAPI spec, unchanged copy (see api/READM
 internal/client/             hand-written typed API client
   client.go                  Config, New, do(): auth, JSON, User-Agent, X-Devkit-Run
   errors.go                  APIError (status + message + field errors), IsNotFound
-  projects.go                one file per API area: types + methods
+  projects.go                one file per API area: types + methods (private_keys.go, ...)
 internal/provider/
   provider.go                provider schema and Configure (endpoint, token)
   <name>_resource.go         one file per resource
   <name>_resource_test.go    test cases, run against real Coolify and the emulator
-  coolify_emulator_test.go       Coolify emulator: in-memory Coolify API for tests (httptest)
+  coolify_emulator_test.go   Coolify emulator: in-memory Coolify API for tests (httptest)
 examples/                    examples used by the docs
 docs/                        generated, do not edit by hand
 tools/                       pinned tools (tfplugindocs, golangci-lint)
@@ -240,6 +240,38 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
   databases or services exist
   ([ProjectController.php#L474-L476](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ProjectController.php#L474-L476),
   [Project.php#L163](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/Project.php#L163)).
+
+### Private keys
+
+- Routes: `POST /security/keys` (`write`), `GET`/`PATCH /security/keys/{uuid}` (`read`/`write`),
+  `DELETE` (`delete`)
+  ([routes/api.php#L127-L132](https://github.com/coollabsio/coolify/blob/v4.7.10/routes/api.php#L127-L132)).
+- Create: `name` 3-255 characters (a sent `null` fails, a missing name gets a random one),
+  `description` like projects (missing: "Created by Coolify via API"), `private_key` required
+  ([SecurityController.php#L191-L210](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/SecurityController.php#L191-L210)).
+  Create has no allowed-fields check. A key that does not start with `-----BEGIN` is
+  base64-decoded ([#L212-L217](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/SecurityController.php#L212-L217)).
+- Invalid keys answer 422 with only a `message`: not loadable, not OpenSSH/PEM (PuTTY), DSA,
+  RSA under 2048 bits ([PrivateKey.php#L155-L186](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/PrivateKey.php#L155-L186)).
+  A key that the team already has: 422 "Private key already exists." on create
+  ([SecurityController.php#L224-L230](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/SecurityController.php#L224-L230)),
+  "This private key already exists." (with `errors.private_key`) on update
+  ([PrivateKey.php#L68-L88](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/PrivateKey.php#L68-L88)).
+- Update accepts only `name`, `description`, `private_key` and touches only the keys sent; a
+  new key keeps the uuid, so servers that use it keep it
+  ([SecurityController.php#L314-L352](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/SecurityController.php#L314-L352)).
+- Coolify stores the key trimmed with one final newline (`formatPrivateKey`) and returns it
+  only to tokens with `read:sensitive`
+  ([SecurityController.php#L15-L28](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/SecurityController.php#L15-L28)),
+  so the provider never reads `private_key` back. GET adds `public_key` (OpenSSH with an empty
+  comment, so a trailing space; the provider trims it) and `fingerprint` (sha256, base64
+  without padding, the same as `ssh.FingerprintSHA256` without `SHA256:`)
+  ([PrivateKey.php#L235-L244](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/PrivateKey.php#L235-L244),
+  [#L415-L425](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/PrivateKey.php#L415-L425)).
+- Delete answers 422 "Private Key is in use and cannot be deleted." while a server, an
+  application, a git app or an S3 storage uses the key
+  ([SecurityController.php#L443-L448](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/SecurityController.php#L443-L448),
+  [PrivateKey.php#L394-L402](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/PrivateKey.php#L394-L402)).
 
 ## Before you commit
 

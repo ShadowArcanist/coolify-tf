@@ -2,23 +2,30 @@ package provider
 
 import (
 	"bytes"
+	"crypto/dsa" //nolint:staticcheck // Coolify refuses DSA keys; the emulator must detect them.
 	"crypto/rand"
+	"crypto/rsa"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"golang.org/x/crypto/ssh"
 )
 
-// coolifyEmulator is the Coolify emulator: an in-memory Coolify API for the TestProject_*
-// tests. It behaves like Coolify v4.7.10 for the endpoints the provider uses
-// (app/Http/Controllers/Api/ProjectController.php, bootstrap/helpers/api.php,
+// coolifyEmulator is the Coolify emulator: an in-memory Coolify API for the emulator tests
+// (TestProject_*, TestPrivateKey_*). It behaves like Coolify v4.7.10 for the endpoints the
+// provider uses (app/Http/Controllers/Api/ProjectController.php and SecurityController.php,
+// bootstrap/helpers/api.php,
 // app/Support/ValidationPatterns.php): status codes, answer shapes, 422 for
 // unknown fields, Laravel's TrimStrings/ConvertEmptyStringsToNull input
 // handling and null for a missing description.
@@ -35,15 +42,16 @@ type coolifyEmulator struct {
 
 	// expectRejections lets a test that provokes an API error skip the accepted check.
 	expectRejections bool
-	// failReadAfterCreate answers 500 to the first GET of a project that was just created
-	// (a read-back that fails after the create worked).
+	// failReadAfterCreate answers 500 to the first GET of a project or private key that
+	// was just created (a read-back that fails after the create worked).
 	failReadAfterCreate bool
 	justCreated         string
 
-	mu       sync.Mutex
-	nextID   int
-	projects map[string]*emulatedProject
-	requests []emulatedRequest
+	mu          sync.Mutex
+	nextID      int
+	projects    map[string]*emulatedProject
+	privateKeys map[string]*emulatedPrivateKey
+	requests    []emulatedRequest
 }
 
 type emulatedProject struct {
@@ -51,6 +59,17 @@ type emulatedProject struct {
 	UUID        string
 	Name        string
 	Description *string // null when missing (v4.7; v4.4 stored "")
+	CreatedAt   string
+}
+
+type emulatedPrivateKey struct {
+	ID          int
+	UUID        string
+	Name        string
+	Description *string
+	PrivateKey  string // as stored: formatPrivateKey() (trimmed, one final newline)
+	PublicKey   string
+	Fingerprint string
 	CreatedAt   string
 }
 
@@ -64,7 +83,7 @@ const emulatorDevkitRun = "emulator-run"
 
 func newCoolifyEmulator(t *testing.T) *coolifyEmulator {
 	t.Helper()
-	f := &coolifyEmulator{t: t, token: "emulator-token", projects: map[string]*emulatedProject{}}
+	f := &coolifyEmulator{t: t, token: "emulator-token", projects: map[string]*emulatedProject{}, privateKeys: map[string]*emulatedPrivateKey{}}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Setenv(EnvEndpoint, srv.URL+"/api/v1")
 	t.Setenv(EnvToken, f.token)
@@ -129,26 +148,53 @@ func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []b
 	}
 
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1")
+	if uuid, ok := strings.CutPrefix(path, "/projects/"); ok && !strings.Contains(uuid, "/") {
+		f.routeItem(w, r, uuid, body, f.getProject, f.updateProject, f.deleteProject)
+		return
+	}
+	if uuid, ok := strings.CutPrefix(path, "/security/keys/"); ok && !strings.Contains(uuid, "/") {
+		f.routeItem(w, r, uuid, body, f.getPrivateKey, f.updatePrivateKey, f.deletePrivateKey)
+		return
+	}
 	switch {
 	case path == "/projects" && r.Method == http.MethodPost:
 		f.createProject(w, r, body)
-	case strings.HasPrefix(path, "/projects/") && !strings.Contains(path[len("/projects/"):], "/"):
-		uuid := path[len("/projects/"):]
-		switch r.Method {
-		case http.MethodGet:
-			f.getProject(w, uuid)
-		case http.MethodPatch:
-			f.updateProject(w, r, uuid, body)
-		case http.MethodDelete:
-			f.deleteProject(w, uuid)
-		default:
-			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"message": "Method not allowed."})
-		}
+	case path == "/security/keys" && r.Method == http.MethodPost:
+		f.createPrivateKey(w, r, body)
 	default:
-		// The emulator only knows the project endpoints; anything else is a test bug.
+		// The emulator only knows the endpoints the provider uses; anything else is a test bug.
 		f.t.Errorf("Coolify emulator: unexpected request %s %s", r.Method, r.URL.Path)
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Not found."})
 	}
+}
+
+// routeItem sends a request for /<things>/{uuid} to the handler of its method.
+func (f *coolifyEmulator) routeItem(w http.ResponseWriter, r *http.Request, uuid string, body []byte,
+	get func(http.ResponseWriter, string),
+	update func(http.ResponseWriter, *http.Request, string, []byte),
+	del func(http.ResponseWriter, string),
+) {
+	switch r.Method {
+	case http.MethodGet:
+		get(w, uuid)
+	case http.MethodPatch:
+		update(w, r, uuid, body)
+	case http.MethodDelete:
+		del(w, uuid)
+	default:
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"message": "Method not allowed."})
+	}
+}
+
+// failingReadBack answers 500 to the first GET of the thing that was just created, when
+// the test asks for it.
+func (f *coolifyEmulator) failingReadBack(w http.ResponseWriter, uuid string) bool {
+	if !f.failReadAfterCreate || uuid != f.justCreated {
+		return false
+	}
+	f.failReadAfterCreate = false
+	writeJSON(w, http.StatusInternalServerError, map[string]any{"message": "Server Error"})
+	return true
 }
 
 var (
@@ -186,60 +232,80 @@ func readInput(w http.ResponseWriter, r *http.Request, body []byte) (map[string]
 	return input, true
 }
 
-// validateProject copies the validator and the allowed-fields check of
-// create_project and update_project. It writes the 422 answer and returns
-// false when the input is invalid.
-func validateProject(w http.ResponseWriter, input map[string]any, nameRequired bool) bool {
-	errs := map[string][]string{}
-	addErr := func(field, msg string) { errs[field] = append(errs[field], msg) }
+// validationErrors collects Laravel validation messages per field.
+type validationErrors map[string][]string
 
-	switch name := input["name"].(type) {
+func (e validationErrors) add(field, msg string) { e[field] = append(e[field], msg) }
+
+// checkNameDescription copies ValidationPatterns::nameRules() and descriptionRules().
+// nameNullable is false for nameRules(required: false, nullable: false): a sent null fails.
+func (e validationErrors) checkNameDescription(input map[string]any, nameRequired, nameNullable bool) {
+	name, sent := input["name"]
+	switch name := name.(type) {
 	case nil:
 		if nameRequired {
-			addErr("name", "The name field is required.")
+			e.add("name", "The name field is required.")
+		} else if sent && !nameNullable {
+			e.add("name", "The name field must be a string.")
 		}
 	case string:
 		if n := utf8.RuneCountInString(name); n < 3 {
-			addErr("name", "The name must be at least 3 characters.")
+			e.add("name", "The name must be at least 3 characters.")
 		} else if n > 255 {
-			addErr("name", "The name may not be greater than 255 characters.")
+			e.add("name", "The name may not be greater than 255 characters.")
 		}
 		if !emulatorNamePattern.MatchString(name) {
-			addErr("name", "The name may only contain letters (including Unicode), numbers, spaces, and these characters: - _ . / @ & ( ) # , : +")
+			e.add("name", "The name may only contain letters (including Unicode), numbers, spaces, and these characters: - _ . / @ & ( ) # , : +")
 		}
 	default:
-		addErr("name", "The name field must be a string.")
+		e.add("name", "The name field must be a string.")
 	}
 
 	switch desc := input["description"].(type) {
 	case nil:
 	case string:
 		if utf8.RuneCountInString(desc) > 255 {
-			addErr("description", "The description may not be greater than 255 characters.")
+			e.add("description", "The description may not be greater than 255 characters.")
 		}
 		if !emulatorDescriptionPattern.MatchString(desc) {
-			addErr("description", "The description may only contain letters (including Unicode), numbers, spaces, and common punctuation: - _ . , ! ? ( ) ' \" + = * / @ &")
+			e.add("description", "The description may only contain letters (including Unicode), numbers, spaces, and common punctuation: - _ . , ! ? ( ) ' \" + = * / @ &")
 		}
 	default:
-		addErr("description", "The description field must be a string.")
+		e.add("description", "The description field must be a string.")
 	}
+}
 
+// checkAllowed copies the allowed-fields check: every other field is "not allowed".
+func (e validationErrors) checkAllowed(input map[string]any, allowed ...string) {
 	var extra []string
 	for k := range input {
-		if k != "name" && k != "description" {
+		if !slices.Contains(allowed, k) {
 			extra = append(extra, k)
 		}
 	}
 	sort.Strings(extra)
 	for _, k := range extra {
-		addErr(k, "This field is not allowed.")
+		e.add(k, "This field is not allowed.")
 	}
+}
 
-	if len(errs) > 0 {
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.", "errors": errs})
+// reject writes the 422 answer and returns true when there are errors.
+func (e validationErrors) reject(w http.ResponseWriter) bool {
+	if len(e) == 0 {
 		return false
 	}
+	writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.", "errors": map[string][]string(e)})
 	return true
+}
+
+// validateProject copies the validator and the allowed-fields check of
+// create_project and update_project. It writes the 422 answer and returns
+// false when the input is invalid.
+func validateProject(w http.ResponseWriter, input map[string]any, nameRequired bool) bool {
+	errs := validationErrors{}
+	errs.checkNameDescription(input, nameRequired, true)
+	errs.checkAllowed(input, "name", "description")
+	return !errs.reject(w)
 }
 
 func (f *coolifyEmulator) createProject(w http.ResponseWriter, r *http.Request, body []byte) {
@@ -262,9 +328,7 @@ func (f *coolifyEmulator) createProject(w http.ResponseWriter, r *http.Request, 
 }
 
 func (f *coolifyEmulator) getProject(w http.ResponseWriter, uuid string) {
-	if f.failReadAfterCreate && uuid == f.justCreated {
-		f.failReadAfterCreate = false
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"message": "Server Error"})
+	if f.failingReadBack(w, uuid) {
 		return
 	}
 	p, ok := f.projects[uuid]
@@ -315,6 +379,190 @@ func (f *coolifyEmulator) deleteProject(w http.ResponseWriter, uuid string) {
 	}
 	delete(f.projects, uuid)
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Project deleted."})
+}
+
+// Private keys copy app/Http/Controllers/Api/SecurityController.php and the saving hook and
+// validationError() of app/Models/PrivateKey.php. Go's ssh package parses fewer formats than
+// phpseclib (no PuTTY), so the emulator refuses those as invalid keys.
+
+// emulatedKeyCheck copies PrivateKey::validationError() for the key formats Go can parse,
+// and returns the public key (OpenSSH, empty comment) and the fingerprint (sha256, base64
+// without padding) as phpseclib computes them.
+func emulatedKeyCheck(privateKey string) (publicKey, fingerprint, problem string) {
+	raw, err := ssh.ParseRawPrivateKey([]byte(privateKey))
+	if err != nil {
+		return "", "", "The private key is invalid. Paste an unencrypted private key, not a public key or a certificate."
+	}
+	switch k := raw.(type) {
+	case *dsa.PrivateKey:
+		return "", "", "DSA keys are not supported. Use an Ed25519 or RSA key."
+	case *rsa.PrivateKey:
+		if k.N.BitLen() < 2048 {
+			return "", "", "RSA keys must have at least 2048 bits."
+		}
+	}
+	signer, err := ssh.NewSignerFromKey(raw)
+	if err != nil {
+		return "", "", "This key type is not supported. Use an Ed25519, ECDSA (nistp256, nistp384, or nistp521), or RSA key."
+	}
+	pub := signer.PublicKey()
+	// phpseclib writes "<type> <base64> <comment>", so an empty comment leaves a trailing space.
+	publicKey = strings.TrimSuffix(string(ssh.MarshalAuthorizedKey(pub)), "\n") + " "
+	return publicKey, strings.TrimPrefix(ssh.FingerprintSHA256(pub), "SHA256:"), ""
+}
+
+// formatPrivateKey copies the helper of the same name in bootstrap/helpers/shared.php.
+func formatPrivateKey(key string) string {
+	return strings.TrimSpace(key) + "\n"
+}
+
+func (f *coolifyEmulator) fingerprintExists(fingerprint, exceptUUID string) bool {
+	for _, k := range f.privateKeys {
+		if k.Fingerprint == fingerprint && k.UUID != exceptUUID {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *coolifyEmulator) createPrivateKey(w http.ResponseWriter, r *http.Request, body []byte) {
+	input, ok := readInput(w, r, body)
+	if !ok {
+		return
+	}
+	errs := validationErrors{}
+	errs.checkNameDescription(input, false, false)
+	switch input["private_key"].(type) {
+	case nil:
+		errs.add("private_key", "The private key field is required.")
+	case string:
+	default:
+		errs.add("private_key", "The private key field must be a string.")
+	}
+	if errs.reject(w) { // create_key has no allowed-fields check.
+		return
+	}
+
+	name := stringOrEmpty(input["name"])
+	if name == "" {
+		name = "emulated-" + emulatorUUID()[:8] // generate_random_name()
+	}
+	description := stringOrNil(input["description"])
+	if description == nil {
+		d := "Created by Coolify via API"
+		description = &d
+	}
+	privateKey := stringOrEmpty(input["private_key"])
+	if !strings.HasPrefix(privateKey, "-----BEGIN") {
+		if decoded, err := base64.StdEncoding.DecodeString(privateKey); err == nil {
+			privateKey = string(decoded)
+		}
+	}
+	privateKey = formatPrivateKey(privateKey)
+	publicKey, fingerprint, problem := emulatedKeyCheck(privateKey)
+	if problem != "" {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": problem})
+		return
+	}
+	if f.fingerprintExists(fingerprint, "") {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Private key already exists."})
+		return
+	}
+
+	f.nextID++
+	k := &emulatedPrivateKey{
+		ID: f.nextID, UUID: emulatorUUID(), Name: name, Description: description,
+		PrivateKey: privateKey, PublicKey: publicKey, Fingerprint: fingerprint,
+		CreatedAt: time.Now().UTC().Format(time.RFC3339Nano),
+	}
+	f.privateKeys[k.UUID] = k
+	f.justCreated = k.UUID
+	writeJSON(w, http.StatusCreated, map[string]any{"uuid": k.UUID})
+}
+
+func (f *coolifyEmulator) getPrivateKey(w http.ResponseWriter, uuid string) {
+	if f.failingReadBack(w, uuid) {
+		return
+	}
+	k, ok := f.privateKeys[uuid]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Private Key not found."})
+		return
+	}
+	// private_key is hidden: the emulator token has no read:sensitive ability.
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id":             k.ID,
+		"uuid":           k.UUID,
+		"name":           k.Name,
+		"description":    k.Description,
+		"public_key":     k.PublicKey,
+		"fingerprint":    k.Fingerprint,
+		"is_git_related": false,
+		"team_id":        0,
+		"created_at":     k.CreatedAt,
+		"updated_at":     k.CreatedAt,
+	})
+}
+
+func (f *coolifyEmulator) updatePrivateKey(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+	input, ok := readInput(w, r, body)
+	if !ok {
+		return
+	}
+	errs := validationErrors{}
+	errs.checkNameDescription(input, false, false)
+	if v, sent := input["private_key"]; sent {
+		if _, isString := v.(string); !isString {
+			errs.add("private_key", "The private key field must be a string.")
+		}
+	}
+	errs.checkAllowed(input, "name", "description", "private_key")
+	if errs.reject(w) {
+		return
+	}
+	k, ok := f.privateKeys[uuid]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Private Key not found."})
+		return
+	}
+
+	// $foundKey->update($request->only(...)) only touches sent keys. The saving hook checks
+	// a changed key and throws a ValidationException, which the controller answers with 422.
+	privateKey, publicKey, fingerprint := k.PrivateKey, k.PublicKey, k.Fingerprint
+	if v, sent := input["private_key"]; sent {
+		privateKey = formatPrivateKey(stringOrEmpty(v))
+		if privateKey != k.PrivateKey {
+			var problem string
+			publicKey, fingerprint, problem = emulatedKeyCheck(privateKey)
+			if problem != "" {
+				writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": problem, "errors": map[string][]string{"private_key": {problem}}})
+				return
+			}
+			if f.fingerprintExists(fingerprint, k.UUID) {
+				msg := "This private key already exists."
+				writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": msg, "errors": map[string][]string{"private_key": {msg}}})
+				return
+			}
+		}
+	}
+	k.PrivateKey, k.PublicKey, k.Fingerprint = privateKey, publicKey, fingerprint
+	if v, sent := input["name"]; sent {
+		k.Name = stringOrEmpty(v)
+	}
+	if v, sent := input["description"]; sent {
+		k.Description = stringOrNil(v)
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"uuid": k.UUID})
+}
+
+func (f *coolifyEmulator) deletePrivateKey(w http.ResponseWriter, uuid string) {
+	// No server, application or git integration uses a key in the emulator, so isInUse() is false.
+	if _, ok := f.privateKeys[uuid]; !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Private Key not found."})
+		return
+	}
+	delete(f.privateKeys, uuid)
+	writeJSON(w, http.StatusOK, map[string]any{"message": "Private Key deleted."})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -166,6 +166,8 @@ func TestRequestsMatchSpec(t *testing.T) {
 	for opID, req := range map[string]any{
 		"create-project":         CreateProjectRequest{},
 		"update-project-by-uuid": UpdateProjectRequest{},
+		"create-private-key":     CreatePrivateKeyRequest{},
+		"update-private-key":     UpdatePrivateKeyRequest{},
 	} {
 		allowed := specRequestFields(t, opID)
 		for _, field := range jsonFields(reflect.TypeOf(req)) {
