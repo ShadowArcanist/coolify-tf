@@ -79,7 +79,10 @@ The client sends `Authorization: Bearer <token>`, `Accept: application/json`,
    - `uuid`: Computed + `UseStateForUnknown()`.
    - Fields the API cannot change after create: `RequiresReplace()`.
    - Secrets: `Sensitive: true`.
-   - Create: POST, then GET by uuid and set state from the GET (create returns only `{uuid}`).
+   - Create: POST, then save the plan with the new uuid in the state **before** the GET, then
+     GET by uuid and set state from the GET (create returns only `{uuid}`). If the GET fails,
+     Terraform keeps the resource (tainted) instead of leaving it in Coolify unknown.
+     Test it like `TestProject_readBackFails`.
    - Read: GET; `client.IsNotFound(err)` means `resp.State.RemoveResource(ctx)`.
    - Update: PATCH with only update-allowed fields, then GET.
    - Delete: DELETE; treat 404 as success.

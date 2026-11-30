@@ -96,6 +96,18 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		resp.Diagnostics.AddError("Error creating project", err.Error())
 		return
 	}
+	if uuid == "" {
+		resp.Diagnostics.AddError("Error creating project", "Coolify answered without the uuid of the new project.")
+		return
+	}
+
+	// The project exists now. Save it before the read-back: if that fails, Terraform
+	// keeps the project (tainted, replaced on the next apply) instead of losing track of it.
+	plan.UUID = types.StringValue(uuid)
+	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
 	// Create only returns the uuid; read the project back for the state.
 	project, err := r.client.GetProject(ctx, uuid)

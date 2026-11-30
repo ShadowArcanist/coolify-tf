@@ -94,6 +94,37 @@ resource "coolify_project" "test" {
 	})
 }
 
+// TestProject_readBackFails checks that a project whose read-back fails after create
+// stays in the state (tainted) and is replaced on the next apply, so no project is
+// left in Coolify that Terraform does not know.
+func TestProject_readBackFails(t *testing.T) {
+	fake := newFakeCoolify(t)
+	fake.expectRejections = true
+	fake.failReadAfterCreate = true
+	config := testProjectConfig(acctest.RandomWithPrefix("tfacc"), "")
+	tfresource.UnitTest(t, tfresource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []tfresource.TestStep{
+			{
+				Config:      config,
+				ExpectError: regexp.MustCompile(`Error reading project after create`),
+			},
+			{
+				Config: config,
+				Check: func(*terraform.State) error {
+					fake.mu.Lock()
+					defer fake.mu.Unlock()
+					if n := len(fake.projects); n != 1 {
+						return fmt.Errorf("Coolify has %d projects, want 1 (the tainted one replaced)", n)
+					}
+					return nil
+				},
+			},
+		},
+	})
+}
+
 func TestProject_schema(t *testing.T) {
 	resp := &resource.SchemaResponse{}
 	NewProjectResource().Schema(t.Context(), resource.SchemaRequest{}, resp)

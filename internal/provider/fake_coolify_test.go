@@ -35,6 +35,10 @@ type fakeCoolify struct {
 
 	// expectRejections lets a test that provokes an API error skip the accepted check.
 	expectRejections bool
+	// failReadAfterCreate answers 500 to the first GET of a project that was just created
+	// (a read-back that fails after the create worked).
+	failReadAfterCreate bool
+	justCreated         string
 
 	mu       sync.Mutex
 	nextID   int
@@ -253,10 +257,16 @@ func (f *fakeCoolify) createProject(w http.ResponseWriter, r *http.Request, body
 		CreatedAt:   time.Now().UTC().Format(time.RFC3339Nano),
 	}
 	f.projects[p.UUID] = p
+	f.justCreated = p.UUID
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": p.UUID})
 }
 
 func (f *fakeCoolify) getProject(w http.ResponseWriter, uuid string) {
+	if f.failReadAfterCreate && uuid == f.justCreated {
+		f.failReadAfterCreate = false
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"message": "Server Error"})
+		return
+	}
 	p, ok := f.projects[uuid]
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Project not found."})
