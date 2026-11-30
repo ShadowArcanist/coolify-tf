@@ -8,7 +8,7 @@ Status: early development. Targets the Coolify API of v4.4.6 (see [`api/`](api/)
 ## Requirements
 
 - [Terraform](https://developer.hashicorp.com/terraform/downloads) >= 1.0
-- [Go](https://go.dev/doc/install) >= 1.25 (only to build the provider)
+- [Go](https://go.dev/doc/install) >= 1.26 (only to build the provider)
 - A Coolify instance with the API enabled and an API token
 
 ## Using the provider

@@ -23,7 +23,7 @@ Terraform provider for [Coolify](https://coolify.io).
 
 | What | Version | Where |
 |---|---|---|
-| Go | 1.25 (`go.mod`) | |
+| Go | 1.26 (`go.mod`) | |
 | terraform-plugin-framework | v1.19 | provider, resources |
 | terraform-plugin-framework-validators | v0.19 | plan-time validation |
 | terraform-plugin-testing | v1.16 | acceptance and fake API tests |
