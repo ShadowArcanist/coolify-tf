@@ -428,6 +428,31 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
   the state, compares `git_public.repository` in Coolify's stored form
   (`normalizedGitRepository`), and refuses domains that Coolify would rewrite.
 
+### Databases
+
+- Placement as for applications (destination used only with more than one; 422 for a build-only
+  server). Missing environment: 422 "You need to provide a valid environment_name or environment_uuid."
+- Shared fields: `name`, `description`, `image`, `is_public`, `public_port` (1024-65535, 400 when
+  used by another database), `public_port_timeout`, `limits_*`, `instant_deploy` (needs `deploy`), `tags`.
+- PostgreSQL ([#L2297](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L2297)):
+  `postgres_user`, `postgres_db` (identifier, 1-63), `postgres_password` (1-128; default a random
+  64-character password), `postgres_initdb_args`, `postgres_host_auth_method`, `postgres_conf`
+  (base64). Defaults: image `postgres:18-alpine`, name `postgresql-database-<uuid>`
+  ([databases.php#L31](https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/databases.php#L31)).
+- Redis ([#L2495](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L2495)):
+  `redis_password`, `redis_conf` (base64). The password is not a column: Coolify keeps it in the
+  env var `REDIS_PASSWORD` (and `REDIS_USERNAME=default`)
+  ([databases.php#L52](https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/databases.php#L52)).
+- Hidden without `read:sensitive`: the passwords, `internal_db_url`, `external_db_url`,
+  `init_scripts` and `CONFIGURATION_ATTRIBUTES` (`postgres_conf`/`redis_conf`,
+  `custom_docker_run_options`). Keep them from the state; offer `<name>_wo` pairs.
+- Update ([#L650](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L650)):
+  per-type allowed fields plus `health_check_*` (update only). Changing `is_public` needs the
+  `deploy` permission (403): it starts or stops a proxy. Create sets it without `deploy`.
+- Create answers `{uuid}` (plus the URLs with `read:sensitive`).
+- The resources keep the placement, the passwords and the configuration files from the state;
+  `is_public` is sent only when it changes.
+
 ## Before you commit
 
 ```shell

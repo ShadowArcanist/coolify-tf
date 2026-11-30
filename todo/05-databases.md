@@ -41,13 +41,29 @@ endpoint adds `health_check_*`, `redact_all_env_values_in_logs`,
 - The type is create-only: RequiresReplace. So are `project_uuid` and `server_uuid`; use
   `/move` for the environment if it keeps the uuid **(verify)**.
 
-## Decide first (ask the user)
+## Decided (2026-11-30)
 
-One `coolify_database` with a `type` attribute and type-specific nested blocks
-(`postgresql {}`, `redis {}`, ...), or one resource per type (`coolify_postgresql`, ...).
-Proposal: one resource per type. The fields differ per type, docs stay clear, and the
-`TestRequestsMatchSpec` request types map 1:1 to the create operations. Shared code goes in
-one helper.
+One resource per type (`coolify_postgresql`, `coolify_redis`, ...), shared code in one helper
+file. First version: PostgreSQL and Redis; the other 7 follow the same pattern.
+
+## Done: PostgreSQL and Redis (2026-11-30)
+
+`coolify_postgresql` and `coolify_redis` with placement, name, description, image, is_public,
+public_port, limits, the type fields, the password (with a write-only pair) and the
+configuration file; 63 acceptance tests green. Facts in AGENTS.md "Databases". Shared code:
+`database_common.go`, `shared_attributes.go`; tests: `database_resource_test.go` (one set of
+cases for every type).
+
+## Next steps
+
+1. The other 7 types, each a resource with its fields from `update_by_uuid`
+   ([#L650](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L650)):
+   MySQL, MariaDB, MongoDB (two passwords each: write-only pairs), KeyDB, Dragonfly, ClickHouse,
+   SQLite (no public port). Add a `databaseType` to the shared test cases.
+2. `health_check_*` (update only: set with a PATCH after the create).
+3. `internal_db_url` / `external_db_url` as Sensitive outputs, only for tokens with
+   `read:sensitive` (null otherwise; document it).
+4. `public_port_timeout`, `custom_docker_run_options` (hidden, keep from state).
 
 ## Backups: `coolify_database_backup`
 
