@@ -2,13 +2,15 @@ package client
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 )
 
-// Database is the answer of GET /databases/{uuid} for the database types the provider supports.
-// Coolify returns more fields; only what the provider uses is decoded. Passwords, the
-// configuration files and the connection URLs are hidden from tokens without read:sensitive.
+// Database is the answer of GET /databases/{uuid}. The shared fields are decoded; the fields of
+// the type (e.g. postgres_user) are in Extra. Passwords, the configuration files and the connection
+// URLs are hidden from tokens without read:sensitive.
 type Database struct {
 	UUID        string  `json:"uuid"`
 	Name        string  `json:"name"`
@@ -18,15 +20,26 @@ type Database struct {
 	PublicPort  *int64  `json:"public_port"`
 	Limits
 
-	// PostgreSQL
-	PostgresUser           *string `json:"postgres_user"`
-	PostgresDB             *string `json:"postgres_db"`
-	PostgresInitdbArgs     *string `json:"postgres_initdb_args"`
-	PostgresHostAuthMethod *string `json:"postgres_host_auth_method"`
+	Extra map[string]any `json:"-"`
 }
 
-// DatabaseFields are the fields that every database type accepts on create and update. Nil
-// pointers are not sent: Coolify keeps its value (on create, its default).
+// DatabaseTypeFields are the fields of each database type that create and update accept, besides
+// the shared ones (DatabaseTypeFields["postgresql"] for POST /databases/postgresql). The
+// configuration files (*_conf) are base64 encoded.
+var DatabaseTypeFields = map[string][]string{
+	"postgresql": {"postgres_user", "postgres_password", "postgres_db", "postgres_initdb_args", "postgres_host_auth_method", "postgres_conf"},
+	"redis":      {"redis_password", "redis_conf"},
+	"mysql":      {"mysql_root_password", "mysql_password", "mysql_user", "mysql_database", "mysql_conf"},
+	"mariadb":    {"mariadb_root_password", "mariadb_password", "mariadb_user", "mariadb_database", "mariadb_conf"},
+	"mongodb":    {"mongo_initdb_root_username", "mongo_initdb_root_password", "mongo_initdb_database", "mongo_conf"},
+	"keydb":      {"keydb_password", "keydb_conf"},
+	"dragonfly":  {"dragonfly_password"},
+	"clickhouse": {"clickhouse_admin_user", "clickhouse_admin_password"},
+	"sqlite":     {"sqlite_databases"},
+}
+
+// DatabaseFields are the fields that every database type accepts on create and update (SQLite
+// has no public port). Nil pointers are not sent: Coolify keeps its value (on create, its default).
 type DatabaseFields struct {
 	Name        *string `json:"name,omitempty"`
 	Description *string `json:"description,omitempty"`
@@ -37,67 +50,54 @@ type DatabaseFields struct {
 	LimitsFields
 }
 
-// PostgresqlFields are the PostgreSQL fields of create and update. PostgresConf is base64 encoded.
-type PostgresqlFields struct {
-	PostgresUser           *string `json:"postgres_user,omitempty"`
-	PostgresPassword       *string `json:"postgres_password,omitempty"`
-	PostgresDB             *string `json:"postgres_db,omitempty"`
-	PostgresInitdbArgs     *string `json:"postgres_initdb_args,omitempty"`
-	PostgresHostAuthMethod *string `json:"postgres_host_auth_method,omitempty"`
-	PostgresConf           *string `json:"postgres_conf,omitempty"`
-}
-
-// RedisFields are the Redis fields of create and update. RedisConf is base64 encoded. Coolify keeps
-// the password in the env var REDIS_PASSWORD of the database.
-type RedisFields struct {
-	RedisPassword *string `json:"redis_password,omitempty"`
-	RedisConf     *string `json:"redis_conf,omitempty"`
-}
-
-// CreatePostgresqlRequest is the body of POST /databases/postgresql (operationId
-// create-database-postgresql). Without a password Coolify sets a random one.
-type CreatePostgresqlRequest struct {
+// CreateDatabaseRequest is the body of POST /databases/{type} (operationId create-database-{type}).
+// TypeFields are fields of DatabaseTypeFields[type].
+type CreateDatabaseRequest struct {
 	Placement
 	DatabaseFields
-	PostgresqlFields
+	TypeFields map[string]any `json:"-"`
 }
 
-// CreateRedisRequest is the body of POST /databases/redis (operationId create-database-redis).
-// Without a password Coolify sets a random one.
-type CreateRedisRequest struct {
-	Placement
+// UpdateDatabaseRequest is the body of PATCH /databases/{uuid} (operationId update-database-by-uuid).
+type UpdateDatabaseRequest struct {
 	DatabaseFields
-	RedisFields
+	TypeFields map[string]any `json:"-"`
 }
 
-// UpdatePostgresqlRequest is the body of PATCH /databases/{uuid} (operationId
-// update-database-by-uuid) for a PostgreSQL database.
-type UpdatePostgresqlRequest struct {
-	DatabaseFields
-	PostgresqlFields
+// MarshalJSON sends the type fields next to the shared ones.
+func (r CreateDatabaseRequest) MarshalJSON() ([]byte, error) {
+	type shared CreateDatabaseRequest
+	return withFields(shared(r), r.TypeFields)
 }
 
-// UpdateRedisRequest is the body of PATCH /databases/{uuid} for a Redis database.
-type UpdateRedisRequest struct {
-	DatabaseFields
-	RedisFields
+// MarshalJSON sends the type fields next to the shared ones.
+func (r UpdateDatabaseRequest) MarshalJSON() ([]byte, error) {
+	type shared UpdateDatabaseRequest
+	return withFields(shared(r), r.TypeFields)
 }
 
-// CreatePostgresql creates a PostgreSQL database, without starting it, and returns its uuid.
-func (c *Client) CreatePostgresql(ctx context.Context, req CreatePostgresqlRequest) (string, error) {
-	return c.createDatabase(ctx, "/databases/postgresql", req)
+func withFields(v any, extra map[string]any) ([]byte, error) {
+	b, err := json.Marshal(v)
+	if err != nil || len(extra) == 0 {
+		return b, err
+	}
+	var all map[string]any
+	if err := json.Unmarshal(b, &all); err != nil {
+		return nil, err
+	}
+	for k, value := range extra {
+		all[k] = value
+	}
+	return json.Marshal(all)
 }
 
-// CreateRedis creates a Redis database, without starting it, and returns its uuid.
-func (c *Client) CreateRedis(ctx context.Context, req CreateRedisRequest) (string, error) {
-	return c.createDatabase(ctx, "/databases/redis", req)
-}
-
-func (c *Client) createDatabase(ctx context.Context, path string, req any) (string, error) {
+// CreateDatabase creates a database of the type (e.g. "postgresql"), without starting it, and
+// returns its uuid.
+func (c *Client) CreateDatabase(ctx context.Context, dbType string, req CreateDatabaseRequest) (string, error) {
 	var out struct {
 		UUID string `json:"uuid"`
 	}
-	if err := c.do(ctx, http.MethodPost, path, req, &out); err != nil {
+	if err := c.do(ctx, http.MethodPost, "/databases/"+url.PathEscape(dbType), req, &out); err != nil {
 		return "", err
 	}
 	return out.UUID, nil
@@ -105,15 +105,22 @@ func (c *Client) createDatabase(ctx context.Context, path string, req any) (stri
 
 // GetDatabase returns the database. A missing database is an *APIError with status 404.
 func (c *Client) GetDatabase(ctx context.Context, uuid string) (*Database, error) {
-	var out Database
-	if err := c.do(ctx, http.MethodGet, "/databases/"+url.PathEscape(uuid), nil, &out); err != nil {
+	var raw json.RawMessage
+	if err := c.do(ctx, http.MethodGet, "/databases/"+url.PathEscape(uuid), nil, &raw); err != nil {
 		return nil, err
+	}
+	var out Database
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("GET /databases/%s: decoding response: %w", uuid, err)
+	}
+	if err := json.Unmarshal(raw, &out.Extra); err != nil {
+		return nil, fmt.Errorf("GET /databases/%s: decoding response: %w", uuid, err)
 	}
 	return &out, nil
 }
 
-// UpdateDatabase changes the database; req is an Update*Request of its type. It does not restart it.
-func (c *Client) UpdateDatabase(ctx context.Context, uuid string, req any) error {
+// UpdateDatabase changes the database. It does not restart it.
+func (c *Client) UpdateDatabase(ctx context.Context, uuid string, req UpdateDatabaseRequest) error {
 	return c.do(ctx, http.MethodPatch, "/databases/"+url.PathEscape(uuid), req, nil)
 }
 

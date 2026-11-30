@@ -122,22 +122,6 @@ func databaseState(ctx context.Context, d *client.Database, prior databaseModel,
 	return m
 }
 
-// nullUnknownDatabase sets the values that only the read-back knows to null, for the state that
-// Create saves before the read-back.
-func nullUnknownDatabase(m *databaseModel) {
-	for _, v := range []*types.String{&m.Name, &m.Image} {
-		if v.IsUnknown() {
-			*v = types.StringNull()
-		}
-	}
-	if m.IsPublic.IsUnknown() {
-		m.IsPublic = types.BoolNull()
-	}
-	if !fullyKnown(m.Limits) {
-		m.Limits = types.ObjectNull(limitsAttrTypes)
-	}
-}
-
 // secretAttributes are a secret that Coolify never returns: <name> (in the state), <name>_wo
 // (write-only, never in the state) and <name>_wo_version. Without either, Coolify makes one.
 func secretAttributes(name, description string) map[string]schema.Attribute {

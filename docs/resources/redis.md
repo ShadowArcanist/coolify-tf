@@ -48,7 +48,7 @@ resource "coolify_redis" "cache" {
 - `name` (String) Name. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. Default: a name that Coolify makes from the type and the uuid.
 - `public_port` (Number) Port on the server for public access, 1024 to 65535, not used by another database. Needed with `is_public = true`.
 - `redis_conf` (String) Content of `redis.conf` that Coolify mounts. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan.
-- `redis_password` (String, Sensitive) Password of the `default` user, 1 to 128 characters. Coolify keeps it in the env var `REDIS_PASSWORD`. Terraform stores it in the state; use `redis_password_wo` to keep it out. Without either, Coolify sets a random one, which only a token with `read:sensitive` can read. Coolify does not return it, so a change made outside Terraform does not show in the plan.
+- `redis_password` (String, Sensitive) Password of the `default` user (Coolify keeps it in the env var `REDIS_PASSWORD`), 1 to 128 characters. Terraform stores it in the state; use `redis_password_wo` to keep it out. Without either, Coolify sets a random one, which only a token with `read:sensitive` can read. Coolify does not return it, so a change made outside Terraform does not show in the plan.
 - `redis_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `redis_password`, but write-only: Terraform never stores it. Needs `redis_password_wo_version`; change the version to send a new value.
 - `redis_password_wo_version` (Number) Any number that you change together with `redis_password_wo`: a new version sends the value.
 

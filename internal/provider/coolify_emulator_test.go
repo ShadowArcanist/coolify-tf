@@ -214,7 +214,7 @@ func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []b
 		return
 	}
 	if uuid, ok := strings.CutPrefix(path, "/databases/"); ok && !strings.Contains(uuid, "/") {
-		if r.Method == http.MethodPost && (uuid == "postgresql" || uuid == "redis") {
+		if _, ok := emulatorDatabaseDefaults[uuid]; ok && r.Method == http.MethodPost {
 			f.createDatabase(w, r, uuid, body)
 			return
 		}

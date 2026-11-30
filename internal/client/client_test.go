@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -253,12 +254,9 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"create-dockerimage-application", CreateDockerImageApplicationRequest{}},
 		{"create-public-application", CreatePublicApplicationRequest{}},
 		{"update-application-by-uuid", UpdateApplicationRequest{}},
+		{"update-database-by-uuid", UpdateDatabaseRequest{}},
 		{"create-dockerfile-application", CreateDockerfileApplicationRequest{}},
 		{"create-private-deploy-key-application", CreateDeployKeyApplicationRequest{}},
-		{"create-database-postgresql", CreatePostgresqlRequest{}},
-		{"create-database-redis", CreateRedisRequest{}},
-		{"update-database-by-uuid", UpdatePostgresqlRequest{}},
-		{"update-database-by-uuid", UpdateRedisRequest{}},
 	} {
 		allowed := specRequestFields(t, c.opID)
 		for _, field := range jsonFields(reflect.TypeOf(c.req)) {
@@ -267,6 +265,14 @@ func TestRequestsMatchSpec(t *testing.T) {
 			}
 		}
 	}
+}
+
+// specMissingFields are fields that the controller accepts but the spec does not list (the spec
+// is not exact, AGENTS.md quirk 12). Each entry names the controller line that allows it.
+var specMissingFields = map[string][]string{
+	// $allowedFields of the MongoDB branch of create_database():
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L2698
+	"create-database-mongodb": {"mongo_initdb_root_password", "mongo_initdb_database"},
 }
 
 func specRequestFields(t *testing.T, operationID string) map[string]bool {
@@ -297,6 +303,9 @@ func specRequestFields(t *testing.T, operationID string) map[string]bool {
 				for name := range op.RequestBody.Content["application/json"].Schema.Properties {
 					fields[name] = true
 				}
+				for _, name := range specMissingFields[operationID] {
+					fields[name] = true
+				}
 				return fields
 			}
 		}
@@ -318,4 +327,42 @@ func jsonFields(typ reflect.Type) []string {
 		}
 	}
 	return fields
+}
+
+// TestDatabaseTypeFieldsMatchSpec: every type field and the shared fields are accepted by the
+// create operation of the type and by the update.
+func TestDatabaseTypeFieldsMatchSpec(t *testing.T) {
+	update := specRequestFields(t, "update-database-by-uuid")
+	for dbType, fields := range DatabaseTypeFields {
+		create := specRequestFields(t, "create-database-"+dbType)
+		shared := jsonFields(reflect.TypeOf(CreateDatabaseRequest{}))
+		if dbType == "sqlite" {
+			shared = slices.DeleteFunc(shared, func(f string) bool { return f == "is_public" || f == "public_port" })
+		}
+		for _, field := range append(shared, fields...) {
+			if !create[field] {
+				t.Errorf("create-database-%s does not accept %q", dbType, field)
+			}
+		}
+		for _, field := range fields {
+			if !update[field] {
+				t.Errorf("update-database-by-uuid does not accept %q", field)
+			}
+		}
+	}
+}
+
+func TestDatabaseRequestJSON(t *testing.T) {
+	name := "db"
+	b, err := json.Marshal(CreateDatabaseRequest{
+		Placement:      Placement{ProjectUUID: "p", EnvironmentUUID: "e", ServerUUID: "s"},
+		DatabaseFields: DatabaseFields{Name: &name},
+		TypeFields:     map[string]any{"postgres_user": "app"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"environment_uuid":"e","name":"db","postgres_user":"app","project_uuid":"p","server_uuid":"s"}`; string(b) != want {
+		t.Errorf("body = %s, want %s", b, want)
+	}
 }

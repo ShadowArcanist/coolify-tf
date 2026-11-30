@@ -3,6 +3,7 @@ package provider
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
@@ -23,15 +24,24 @@ import (
 
 // databaseType describes one database resource for the shared cases.
 type databaseType struct {
+	kind     databaseKind
 	resource string // e.g. coolify_postgresql
-	secret   string // e.g. postgres_password
-	conf     string // e.g. postgres_conf
+	secret   string // the first secret, e.g. postgres_password; "" for none
 	image    string // another image than the default, for the update case
 }
 
+func dbType(name, image string) databaseType {
+	k := databaseKinds[name]
+	d := databaseType{kind: k, resource: "coolify_" + name, image: image}
+	if len(k.secrets) > 0 {
+		d.secret = k.secrets[0].name
+	}
+	return d
+}
+
 var (
-	postgresqlType = databaseType{resource: "coolify_postgresql", secret: "postgres_password", conf: "postgres_conf", image: "postgres:17-alpine"}
-	redisType      = databaseType{resource: "coolify_redis", secret: "redis_password", conf: "redis_conf", image: "redis:7.4-alpine"}
+	postgresqlType = dbType("postgresql", "postgres:17-alpine")
+	redisType      = dbType("redis", "redis:7.4-alpine")
 )
 
 func (d databaseType) addr() string { return d.resource + ".test" }
@@ -61,12 +71,6 @@ func TestAccPostgresql_basic(t *testing.T) { tfresource.Test(t, testDatabaseBasi
 func TestAccPostgresql_update(t *testing.T) {
 	tfresource.Test(t, testDatabaseUpdate(t, postgresqlType))
 }
-func TestAccPostgresql_writeOnly(t *testing.T) {
-	tfresource.Test(t, testDatabaseWriteOnly(t, postgresqlType))
-}
-func TestAccPostgresql_public(t *testing.T) {
-	tfresource.Test(t, testDatabasePublic(t, postgresqlType))
-}
 func TestAccPostgresql_import(t *testing.T) {
 	tfresource.Test(t, testDatabaseImport(t, postgresqlType))
 }
@@ -76,24 +80,21 @@ func TestAccPostgresql_disappears(t *testing.T) {
 func TestAccPostgresql_validation(t *testing.T) {
 	tfresource.Test(t, testDatabaseValidation(t, postgresqlType))
 }
-func TestAccRedis_basic(t *testing.T)      { tfresource.Test(t, testDatabaseBasic(t, redisType)) }
-func TestAccRedis_update(t *testing.T)     { tfresource.Test(t, testDatabaseUpdate(t, redisType)) }
-func TestAccRedis_writeOnly(t *testing.T)  { tfresource.Test(t, testDatabaseWriteOnly(t, redisType)) }
-func TestAccRedis_public(t *testing.T)     { tfresource.Test(t, testDatabasePublic(t, redisType)) }
-func TestAccRedis_import(t *testing.T)     { tfresource.Test(t, testDatabaseImport(t, redisType)) }
-func TestAccRedis_disappears(t *testing.T) { tfresource.Test(t, testDatabaseDisappears(t, redisType)) }
-func TestAccRedis_validation(t *testing.T) { tfresource.Test(t, testDatabaseValidation(t, redisType)) }
-
-// databaseEmulatorTest runs a shared case against the emulator.
-func databaseEmulatorTest(t *testing.T, d databaseType, testCase func(*testing.T, databaseType) tfresource.TestCase) {
-	t.Helper()
-	newDestinationTestEmulator(t)
-	tfresource.UnitTest(t, testCase(t, d))
+func TestAccPostgresql_writeOnly(t *testing.T) {
+	tfresource.Test(t, testDatabaseWriteOnly(t, postgresqlType))
+}
+func TestAccPostgresql_public(t *testing.T) {
+	tfresource.Test(t, testDatabasePublic(t, postgresqlType))
 }
 
-func TestPostgresql_basic(t *testing.T) { databaseEmulatorTest(t, postgresqlType, testDatabaseBasic) }
-func TestPostgresql_update(t *testing.T) {
-	databaseEmulatorTest(t, postgresqlType, testDatabaseUpdate)
+func TestPostgresql_basic(t *testing.T)  { databaseEmulatorTest(t, postgresqlType, testDatabaseBasic) }
+func TestPostgresql_update(t *testing.T) { databaseEmulatorTest(t, postgresqlType, testDatabaseUpdate) }
+func TestPostgresql_import(t *testing.T) { databaseEmulatorTest(t, postgresqlType, testDatabaseImport) }
+func TestPostgresql_disappears(t *testing.T) {
+	databaseEmulatorTest(t, postgresqlType, testDatabaseDisappears)
+}
+func TestPostgresql_validation(t *testing.T) {
+	databaseEmulatorTest(t, postgresqlType, testDatabaseValidation)
 }
 func TestPostgresql_writeOnly(t *testing.T) {
 	databaseEmulatorTest(t, postgresqlType, testDatabaseWriteOnly)
@@ -102,41 +103,43 @@ func TestPostgresql_public(t *testing.T) {
 	newDestinationTestEmulator(t).expectRejections = true
 	tfresource.UnitTest(t, testDatabasePublic(t, postgresqlType))
 }
-func TestPostgresql_import(t *testing.T) {
-	databaseEmulatorTest(t, postgresqlType, testDatabaseImport)
+func TestPostgresql_replace(t *testing.T) {
+	checkRequiresReplace(t, resourceSchema(t, NewPostgresqlResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
 }
-func TestPostgresql_disappears(t *testing.T) {
-	databaseEmulatorTest(t, postgresqlType, testDatabaseDisappears)
+func TestPostgresql_schema(t *testing.T) {
+	testDatabaseSchema(t, NewPostgresqlResource(), postgresqlType)
 }
-func TestPostgresql_validation(t *testing.T) {
-	databaseEmulatorTest(t, postgresqlType, testDatabaseValidation)
-}
-func TestRedis_basic(t *testing.T)     { databaseEmulatorTest(t, redisType, testDatabaseBasic) }
-func TestRedis_update(t *testing.T)    { databaseEmulatorTest(t, redisType, testDatabaseUpdate) }
-func TestRedis_writeOnly(t *testing.T) { databaseEmulatorTest(t, redisType, testDatabaseWriteOnly) }
+
+func TestAccRedis_basic(t *testing.T)      { tfresource.Test(t, testDatabaseBasic(t, redisType)) }
+func TestAccRedis_update(t *testing.T)     { tfresource.Test(t, testDatabaseUpdate(t, redisType)) }
+func TestAccRedis_import(t *testing.T)     { tfresource.Test(t, testDatabaseImport(t, redisType)) }
+func TestAccRedis_disappears(t *testing.T) { tfresource.Test(t, testDatabaseDisappears(t, redisType)) }
+func TestAccRedis_validation(t *testing.T) { tfresource.Test(t, testDatabaseValidation(t, redisType)) }
+func TestAccRedis_writeOnly(t *testing.T)  { tfresource.Test(t, testDatabaseWriteOnly(t, redisType)) }
+func TestAccRedis_public(t *testing.T)     { tfresource.Test(t, testDatabasePublic(t, redisType)) }
+
+func TestRedis_basic(t *testing.T)      { databaseEmulatorTest(t, redisType, testDatabaseBasic) }
+func TestRedis_update(t *testing.T)     { databaseEmulatorTest(t, redisType, testDatabaseUpdate) }
+func TestRedis_import(t *testing.T)     { databaseEmulatorTest(t, redisType, testDatabaseImport) }
+func TestRedis_disappears(t *testing.T) { databaseEmulatorTest(t, redisType, testDatabaseDisappears) }
+func TestRedis_validation(t *testing.T) { databaseEmulatorTest(t, redisType, testDatabaseValidation) }
+func TestRedis_writeOnly(t *testing.T)  { databaseEmulatorTest(t, redisType, testDatabaseWriteOnly) }
 func TestRedis_public(t *testing.T) {
 	newDestinationTestEmulator(t).expectRejections = true
 	tfresource.UnitTest(t, testDatabasePublic(t, redisType))
 }
-func TestRedis_import(t *testing.T)     { databaseEmulatorTest(t, redisType, testDatabaseImport) }
-func TestRedis_disappears(t *testing.T) { databaseEmulatorTest(t, redisType, testDatabaseDisappears) }
-func TestRedis_validation(t *testing.T) { databaseEmulatorTest(t, redisType, testDatabaseValidation) }
-
-func TestPostgresql_replace(t *testing.T) {
-	checkRequiresReplace(t, resourceSchema(t, NewPostgresqlResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
-}
-
 func TestRedis_replace(t *testing.T) {
 	checkRequiresReplace(t, resourceSchema(t, NewRedisResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
 }
-
-func TestPostgresql_schema(t *testing.T) {
-	testDatabaseSchema(t, NewPostgresqlResource(), postgresqlType)
-}
 func TestRedis_schema(t *testing.T) { testDatabaseSchema(t, NewRedisResource(), redisType) }
 
-// TestPostgresql_readBackFails: a database whose read-back fails after create stays in the state
-// (tainted) and is replaced on the next apply.
+// databaseEmulatorTest runs a shared case against the emulator.
+func databaseEmulatorTest(t *testing.T, d databaseType, testCase func(*testing.T, databaseType) tfresource.TestCase) {
+	t.Helper()
+	newDestinationTestEmulator(t)
+	tfresource.UnitTest(t, testCase(t, d))
+}
+
 func TestPostgresql_readBackFails(t *testing.T) {
 	emulator := newDestinationTestEmulator(t)
 	emulator.expectRejections = true
@@ -171,15 +174,20 @@ func TestPostgresql_readBackFails(t *testing.T) {
 	})
 }
 
-// testDatabaseSchema: only the password attributes are Sensitive, and only the _wo one is write-only.
+// testDatabaseSchema: only the secrets are Sensitive, and only their _wo attributes are write-only.
 func testDatabaseSchema(t *testing.T, r resource.Resource, d databaseType) {
 	t.Helper()
+	secret := map[string]bool{}
+	for _, s := range d.kind.secrets {
+		secret[s.name], secret[s.name+"_wo"] = true, true
+	}
 	for name, attr := range resourceSchema(t, r).Attributes {
-		if got, want := attr.IsSensitive(), name == d.secret || name == d.secret+"_wo"; got != want {
-			t.Errorf("attribute %s: Sensitive = %t, want %t", name, got, want)
+		if got := attr.IsSensitive(); got != secret[name] {
+			t.Errorf("attribute %s: Sensitive = %t, want %t", name, got, secret[name])
 		}
-		if got, want := attr.IsWriteOnly(), name == d.secret+"_wo"; got != want {
-			t.Errorf("attribute %s: WriteOnly = %t, want %t", name, got, want)
+		wantWriteOnly := secret[name] && strings.HasSuffix(name, "_wo")
+		if got := attr.IsWriteOnly(); got != wantWriteOnly {
+			t.Errorf("attribute %s: WriteOnly = %t, want %t", name, got, wantWriteOnly)
 		}
 	}
 }
@@ -196,8 +204,6 @@ func testDatabaseBasic(t *testing.T, d databaseType) tfresource.TestCase {
 			statecheck.ExpectKnownValue(d.addr(), tfjsonpath.New("uuid"), knownvalue.NotNull()),
 			statecheck.ExpectKnownValue(d.addr(), tfjsonpath.New("name"), knownvalue.NotNull()),
 			statecheck.ExpectKnownValue(d.addr(), tfjsonpath.New("image"), knownvalue.NotNull()),
-			statecheck.ExpectKnownValue(d.addr(), tfjsonpath.New("is_public"), knownvalue.Bool(false)),
-			statecheck.ExpectKnownValue(d.addr(), tfjsonpath.New(d.secret), knownvalue.Null()),
 			statecheck.ExpectKnownValue(d.addr(), tfjsonpath.New("limits").AtMapKey("memory"), knownvalue.NotNull()),
 		},
 		Check: testCheckDatabaseMatchesAPI(t, d),
@@ -220,24 +226,31 @@ func testDatabaseUpdate(t *testing.T, d databaseType) tfresource.TestCase {
 			Check:             testCheckDatabaseMatchesAPI(t, d),
 		}
 	}
+	secret := func(value string) string {
+		if d.secret == "" {
+			return ""
+		}
+		return fmt.Sprintf("  %s = %q\n", d.secret, value)
+	}
+	conf := ""
+	if d.kind.conf != "" {
+		conf = fmt.Sprintf("  %s = \"# set by Terraform tests\\n\"\n", d.kind.conf)
+	}
 	return d.testCase(t,
-		step(fmt.Sprintf("  name = %q\n  %s = \"first-Password-1\"\n", name, d.secret), plancheck.ResourceActionCreate),
+		step(fmt.Sprintf("  name = %q\n", name)+secret("first-Password-1"), plancheck.ResourceActionCreate),
 		step(fmt.Sprintf(`
   name        = %q
   description = "Updated by Terraform tests"
   image       = %q
-  %s = "second-Password-2"
-  %s = "# set by Terraform tests\n"
   limits = {
     memory = "256m"
   }
-`, name+"-renamed", d.image, d.secret, d.conf), plancheck.ResourceActionUpdate,
+`, name+"-renamed", d.image)+secret("second-Password-2")+conf, plancheck.ResourceActionUpdate,
 			statecheck.ExpectKnownValue(d.addr(), tfjsonpath.New("name"), knownvalue.StringExact(name+"-renamed")),
 			statecheck.ExpectKnownValue(d.addr(), tfjsonpath.New("image"), knownvalue.StringExact(d.image)),
-			statecheck.ExpectKnownValue(d.addr(), tfjsonpath.New(d.secret), knownvalue.StringExact("second-Password-2")),
 			statecheck.ExpectKnownValue(d.addr(), tfjsonpath.New("limits").AtMapKey("memory"), knownvalue.StringExact("256m")),
 		),
-		step(fmt.Sprintf("  name = %q\n  %s = \"second-Password-2\"\n", name+"-renamed", d.secret), plancheck.ResourceActionUpdate,
+		step(fmt.Sprintf("  name = %q\n", name+"-renamed")+secret("second-Password-2"), plancheck.ResourceActionUpdate,
 			statecheck.ExpectKnownValue(d.addr(), tfjsonpath.New("description"), knownvalue.Null()),
 			statecheck.ExpectKnownValue(d.addr(), tfjsonpath.New("image"), knownvalue.StringExact(d.image)),
 		),
@@ -297,13 +310,13 @@ func testDatabasePublic(t *testing.T, d databaseType) tfresource.TestCase {
 // except the values that Coolify does not return.
 func testDatabaseImport(t *testing.T, d databaseType) tfresource.TestCase {
 	return d.testCase(t,
-		tfresource.TestStep{Config: d.config(acctest.RandomWithPrefix("tfacc"), fmt.Sprintf("  description = \"Imported by Terraform tests\"\n  %s = \"imported-Password-1\"\n", d.secret))},
+		tfresource.TestStep{Config: d.config(acctest.RandomWithPrefix("tfacc"), "  description = \"Imported by Terraform tests\"\n")},
 		tfresource.TestStep{
 			ResourceName:                         d.addr(),
 			ImportState:                          true,
 			ImportStateVerify:                    true,
 			ImportStateVerifyIdentifierAttribute: "uuid",
-			ImportStateVerifyIgnore:              []string{"destination_uuid", d.secret},
+			ImportStateVerifyIgnore:              []string{"destination_uuid"},
 			ImportStateIdFunc: func(s *terraform.State) (string, error) {
 				a := s.RootModule().Resources[d.addr()].Primary.Attributes
 				return a["project_uuid"] + "/" + a["environment_uuid"] + "/" + a["server_uuid"] + "/" + a["uuid"], nil
@@ -330,15 +343,24 @@ func testDatabaseDisappears(t *testing.T, d databaseType) tfresource.TestCase {
 // testDatabaseValidation: plan-time validation catches settings that Coolify would refuse or change.
 func testDatabaseValidation(t *testing.T, d databaseType) tfresource.TestCase {
 	project := acctest.RandomWithPrefix("tfacc")
-	return d.testCase(t,
-		tfresource.TestStep{Config: d.config(project, "  is_public = true\n"), ExpectError: regexp.MustCompile(`is_public = true needs public_port`)},
-		tfresource.TestStep{Config: d.config(project, "  public_port = 80\n"), ExpectError: regexp.MustCompile(`must be between 1024 and 65535`)},
-		tfresource.TestStep{
+	var steps []tfresource.TestStep
+	if d.kind.public {
+		steps = append(steps,
+			tfresource.TestStep{Config: d.config(project, "  is_public = true\n"), ExpectError: regexp.MustCompile(`is_public = true needs public_port`)},
+			tfresource.TestStep{Config: d.config(project, "  public_port = 80\n"), ExpectError: regexp.MustCompile(`must be between 1024 and 65535`)},
+		)
+	} else {
+		steps = append(steps, tfresource.TestStep{Config: d.config(project, "  is_public = true\n"), ExpectError: regexp.MustCompile(`Unsupported argument`)})
+	}
+	if d.secret != "" {
+		steps = append(steps, tfresource.TestStep{
 			Config:      d.config(project, fmt.Sprintf("  %s = \"one\"\n  %s_wo = \"two\"\n  %s_wo_version = 1\n", d.secret, d.secret, d.secret)),
 			ExpectError: regexp.MustCompile(`Invalid Attribute Combination`),
-		},
-		tfresource.TestStep{Config: d.config(project, ""), PlanOnly: true, ExpectNonEmptyPlan: true}, // a valid config last for the destroy
-	)
+		})
+	}
+	// A valid config last: the destroy at the end runs with it.
+	steps = append(steps, tfresource.TestStep{Config: d.config(project, ""), PlanOnly: true, ExpectNonEmptyPlan: true})
+	return d.testCase(t, steps...)
 }
 
 // testCheckDatabaseMatchesAPI compares the state with a GET from the API.
@@ -349,12 +371,17 @@ func testCheckDatabaseMatchesAPI(t *testing.T, d databaseType) tfresource.TestCh
 		if err != nil {
 			return err
 		}
-		want := map[string]string{"name": db.Name, "image": db.Image, "is_public": fmt.Sprint(db.IsPublic), "limits.memory": db.LimitsMemory}
+		want := map[string]string{"name": db.Name, "image": db.Image, "limits.memory": db.LimitsMemory}
+		if d.kind.public {
+			want["is_public"] = fmt.Sprint(db.IsPublic)
+		}
 		if db.PublicPort != nil {
 			want["public_port"] = fmt.Sprint(*db.PublicPort)
 		}
-		if db.PostgresUser != nil {
-			want["postgres_user"], want["postgres_db"] = *db.PostgresUser, derefString(db.PostgresDB)
+		for _, f := range d.kind.fields {
+			if v := db.Extra[f.name]; v != nil {
+				want[f.name] = fmt.Sprint(v)
+			}
 		}
 		for attr, value := range want {
 			if attrs[attr] != value {

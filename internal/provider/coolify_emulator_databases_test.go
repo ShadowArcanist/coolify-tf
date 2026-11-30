@@ -3,6 +3,7 @@ package provider
 import (
 	"encoding/base64"
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/client"
 	"net/http"
 	"slices"
 	"strings"
@@ -15,12 +16,24 @@ import (
 var (
 	emulatorDatabaseSharedFields = []string{"name", "description", "image", "public_port", "public_port_timeout", "is_public", "instant_deploy",
 		"limits_memory", "limits_memory_swap", "limits_memory_swappiness", "limits_memory_reservation", "limits_cpus", "limits_cpuset", "limits_cpu_shares"}
-	emulatorDatabaseTypeFields = map[string][]string{
-		"postgresql": {"postgres_user", "postgres_password", "postgres_db", "postgres_initdb_args", "postgres_host_auth_method", "postgres_conf"},
-		"redis":      {"redis_password", "redis_conf"},
+	emulatorDatabaseTypeFields = client.DatabaseTypeFields
+	// The defaults of the create helpers (bootstrap/helpers/databases.php) and the columns; every
+	// type also gets a random password.
+	emulatorDatabaseDefaults = map[string]map[string]any{
+		"postgresql": {"image": "postgres:18-alpine", "postgres_user": "postgres", "postgres_db": "postgres", "postgres_initdb_args": nil, "postgres_host_auth_method": nil},
+		"redis":      {"image": "redis:7.2"},
+		"keydb":      {"image": "eqalpha/keydb:latest"},
+		"dragonfly":  {"image": "docker.dragonflydb.io/dragonflydb/dragonfly"},
+		"mysql":      {"image": "mysql:8", "mysql_user": "mysql", "mysql_database": "default"},
+		"mariadb":    {"image": "mariadb:11", "mariadb_user": "mariadb", "mariadb_database": "default"},
+		"mongodb":    {"image": "mongo:7", "mongo_initdb_root_username": "root", "mongo_initdb_database": "default"},
+		"clickhouse": {"image": "clickhouse/clickhouse-server:25.11", "clickhouse_admin_user": "default"},
+		"sqlite":     {"image": "peakimages/sqlite:3.54.1-v0.2.0", "sqlite_databases": nil},
 	}
 	// Hidden from tokens without read:sensitive; the conf files are base64 in requests.
-	emulatorDatabaseHidden = []string{"postgres_password", "postgres_conf", "redis_password", "redis_conf"}
+	emulatorDatabaseHidden = []string{"postgres_password", "postgres_conf", "redis_password", "redis_conf", "keydb_password", "keydb_conf",
+		"dragonfly_password", "mysql_root_password", "mysql_password", "mysql_conf", "mariadb_root_password", "mariadb_password", "mariadb_conf",
+		"mongo_initdb_root_password", "mongo_conf", "clickhouse_admin_password"}
 )
 
 func (f *coolifyEmulator) publicPortUsed(serverUUID string, port any, exceptUUID string) bool {
@@ -112,8 +125,12 @@ func (f *coolifyEmulator) createDatabase(w http.ResponseWriter, r *http.Request,
 	}
 	errs := validationErrors{}
 	errs.checkNameDescription(input, false, false)
+	shared := emulatorDatabaseSharedFields
+	if dbType == "sqlite" { // no public port
+		shared = slices.DeleteFunc(slices.Clone(shared), func(f string) bool { return strings.HasPrefix(f, "public_port") || f == "is_public" })
+	}
 	errs.checkAllowed(input, append(append([]string{"project_uuid", "environment_name", "environment_uuid", "server_uuid", "destination_uuid", "tags"},
-		emulatorDatabaseSharedFields...), emulatorDatabaseTypeFields[dbType]...)...)
+		shared...), emulatorDatabaseTypeFields[dbType]...)...)
 	if errs.reject(w) {
 		return
 	}
@@ -124,14 +141,18 @@ func (f *coolifyEmulator) createDatabase(w http.ResponseWriter, r *http.Request,
 		"limits_memory": "0", "limits_memory_swap": "0", "limits_memory_swappiness": 60, "limits_memory_reservation": "0",
 		"limits_cpus": "0", "limits_cpuset": nil, "limits_cpu_shares": 1024,
 	}}
-	if dbType == "postgresql" {
-		d.Fields["name"], d.Fields["image"] = "postgresql-database-"+uuid, "postgres:18-alpine"
-		d.Fields["postgres_user"], d.Fields["postgres_db"] = "postgres", "postgres"
-		d.Fields["postgres_initdb_args"], d.Fields["postgres_host_auth_method"] = nil, nil
-		d.Hidden["postgres_password"] = "random"
-	} else {
-		d.Fields["name"], d.Fields["image"] = "redis-database-"+uuid, "redis:7.2"
-		d.Hidden["redis_password"] = "random"
+	d.Fields["name"] = dbType + "-database-" + uuid
+	for k, v := range emulatorDatabaseDefaults[dbType] {
+		d.Fields[k] = v
+	}
+	if dbType == "sqlite" {
+		delete(d.Fields, "is_public")
+		delete(d.Fields, "public_port")
+	}
+	for _, field := range emulatorDatabaseTypeFields[dbType] {
+		if slices.Contains(emulatorDatabaseHidden, field) && !strings.HasSuffix(field, "_conf") {
+			d.Hidden[field] = "random"
+		}
 	}
 	if !storeDatabaseInput(w, d, input) {
 		return
