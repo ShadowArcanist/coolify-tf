@@ -54,6 +54,11 @@ const (
 	maxRetryWait = 60 * time.Second
 )
 
+// retryBackoff is the shortest wait before the first retry; it doubles for every retry. At the
+// end of a rate limit window Coolify answers Retry-After: 0, and a retry in the same second gets
+// 429 again. Tests make it shorter.
+var retryBackoff = time.Second
+
 // New validates cfg and returns a Client.
 func New(cfg Config) (*Client, error) {
 	u, err := url.Parse(cfg.Endpoint)
@@ -104,7 +109,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		}
 
 		if resp.StatusCode == http.StatusTooManyRequests && attempt < maxAttempts {
-			if wait, ok := retryAfter(resp.Header.Get("Retry-After")); ok {
+			if wait, ok := retryWait(resp.Header.Get("Retry-After"), attempt); ok {
 				timer := time.NewTimer(wait)
 				select {
 				case <-ctx.Done():
@@ -169,14 +174,18 @@ func (c *Client) send(ctx context.Context, method, path string, payload []byte) 
 	return resp, respBody, nil
 }
 
-// retryAfter reads the Retry-After header (seconds, as Laravel sends it). It reports false
-// when the header is missing or the wait is longer than maxRetryWait: Coolify blocks a token
-// for minutes after too many failed requests, and waiting that long helps nobody.
-func retryAfter(header string) (time.Duration, bool) {
-	seconds, err := strconv.Atoi(strings.TrimSpace(header))
-	if err != nil || seconds < 0 {
-		return 0, false
+// retryWait returns how long to wait before the next attempt: the Retry-After header (seconds,
+// as Laravel sends it), but at least the backoff of this attempt. It reports false when
+// Retry-After is longer than maxRetryWait: Coolify blocks a token for minutes after too many
+// failed requests, and waiting that long helps nobody.
+func retryWait(header string, attempt int) (time.Duration, bool) {
+	wait := retryBackoff << (attempt - 1)
+	if seconds, err := strconv.Atoi(strings.TrimSpace(header)); err == nil && seconds >= 0 {
+		if after := time.Duration(seconds) * time.Second; after > maxRetryWait {
+			return 0, false
+		} else if after > wait {
+			wait = after
+		}
 	}
-	wait := time.Duration(seconds) * time.Second
-	return wait, wait <= maxRetryWait
+	return wait, true
 }

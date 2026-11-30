@@ -225,8 +225,10 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
     `Retry-After` ([Kernel.php#L96](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Kernel.php#L96)).
     Too many 401/403 answers block the token for 1, 5, then 15 minutes
     ([ThrottleFailedApiRequests.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Middleware/ThrottleFailedApiRequests.php)).
-    The client sends a request again after a `Retry-After` of up to 60 seconds and returns longer
-    blocks as errors. A 404 of the web routes is JSON too, so the client refuses an endpoint
+    The client sends a request again (5 tries) after `Retry-After`, but at least 1, 2, 4, 8
+    seconds: at the end of a window Coolify sends `Retry-After: 0` and an at-once retry gets 429
+    again. A `Retry-After` over 60 seconds is returned as an error. The acceptance suite passes
+    200 requests per minute, so CI depends on this. A 404 of the web routes is JSON too, so the client refuses an endpoint
     without `/api/v1` and never follows redirects.
 12. **The spec is not exact.** It references `#/components/responses/403` without defining
     it, most fields are optional and untyped beyond `string`, and response schemas list

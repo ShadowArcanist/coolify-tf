@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newTestClient(t *testing.T, handler http.HandlerFunc, devkitRun string) *Client {
@@ -188,14 +189,17 @@ func TestClient_noRedirects(t *testing.T) {
 	}
 }
 
-// TestClient_retriesTooManyRequests: a 429 with a short Retry-After is sent again with the
-// same body; a long one is returned at once.
+// TestClient_retriesTooManyRequests: a 429 with a short or zero Retry-After is sent again with
+// the same body after the backoff; a long one is returned at once.
 func TestClient_retriesTooManyRequests(t *testing.T) {
+	retryBackoff = 10 * time.Millisecond
+	t.Cleanup(func() { retryBackoff = time.Second })
 	var bodies []string
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		bodies = append(bodies, string(b))
 		if len(bodies) < 3 {
+			// Coolify sends 0 at the end of the rate limit window.
 			w.Header().Set("Retry-After", "0")
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
@@ -203,7 +207,11 @@ func TestClient_retriesTooManyRequests(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write([]byte(`{"uuid":"abc"}`))
 	}, "")
+	start := time.Now()
 	uuid, err := c.CreateProject(t.Context(), CreateProjectRequest{Name: "retry"})
+	if waited := time.Since(start); waited < 30*time.Millisecond {
+		t.Errorf("retried after %v, want at least the backoff of 10ms + 20ms", waited)
+	}
 	if err != nil || uuid != "abc" {
 		t.Fatalf("CreateProject = %q, %v; want abc", uuid, err)
 	}
