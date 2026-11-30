@@ -149,13 +149,78 @@ func TestClient_nonJSONError(t *testing.T) {
 }
 
 func TestNew_validation(t *testing.T) {
-	for _, endpoint := range []string{"", "coolify.example.com", "ftp://coolify.example.com", "https://"} {
+	for _, endpoint := range []string{
+		"", "coolify.example.com", "ftp://coolify.example.com", "https://",
+		"https://coolify.example.com", "https://coolify.example.com/api", "https://coolify.example.com/api/v1?x=1",
+	} {
 		if _, err := New(Config{Endpoint: endpoint, Token: "t"}); err == nil {
 			t.Errorf("New(endpoint %q) succeeded, want error", endpoint)
 		}
 	}
+	for _, endpoint := range []string{"https://coolify.example.com/api/v1", "http://10.0.0.5:8000/api/v1/", "https://example.com/coolify/api/v1"} {
+		if _, err := New(Config{Endpoint: endpoint, Token: "t"}); err != nil {
+			t.Errorf("New(endpoint %q) = %v, want no error", endpoint, err)
+		}
+	}
 	if _, err := New(Config{Endpoint: "https://coolify.example.com/api/v1"}); err == nil {
 		t.Error("New without token succeeded, want error")
+	}
+}
+
+// TestClient_noRedirects: a redirect is an error. Following it would turn the DELETE into a
+// GET of the login page that answers 200.
+func TestClient_noRedirects(t *testing.T) {
+	var deletes int
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			deletes++
+			http.Redirect(w, r, "/login", http.StatusFound)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}, "")
+	err := c.DeleteProject(t.Context(), "x")
+	if err == nil || !strings.Contains(err.Error(), `HTTP 302 redirect to "/login"`) {
+		t.Errorf("error = %v, want the redirect", err)
+	}
+	if deletes != 1 {
+		t.Errorf("DELETE sent %d times, want 1", deletes)
+	}
+}
+
+// TestClient_retriesTooManyRequests: a 429 with a short Retry-After is sent again with the
+// same body; a long one is returned at once.
+func TestClient_retriesTooManyRequests(t *testing.T) {
+	var bodies []string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(b))
+		if len(bodies) < 3 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"uuid":"abc"}`))
+	}, "")
+	uuid, err := c.CreateProject(t.Context(), CreateProjectRequest{Name: "retry"})
+	if err != nil || uuid != "abc" {
+		t.Fatalf("CreateProject = %q, %v; want abc", uuid, err)
+	}
+	if len(bodies) != 3 || bodies[0] != bodies[2] || !strings.Contains(bodies[2], `"name":"retry"`) {
+		t.Errorf("requests = %q, want 3 with the same body", bodies)
+	}
+
+	var calls int
+	c = newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Retry-After", "300")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"message":"Too many failed API requests. Retry after 300 seconds."}`))
+	}, "")
+	_, err = c.GetProject(t.Context(), "x")
+	if err == nil || !strings.Contains(err.Error(), "HTTP 429: Too many failed API requests.") || calls != 1 {
+		t.Errorf("error = %v after %d calls, want the 429 after 1 call", err, calls)
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -46,18 +47,35 @@ type Client struct {
 	httpClient *http.Client
 }
 
+// Coolify answers 429 when a token sends more requests than API_RATE_LIMIT (200 per minute by
+// default). The throttle runs before the controller, so every method can be sent again.
+const (
+	maxAttempts  = 5
+	maxRetryWait = 60 * time.Second
+)
+
 // New validates cfg and returns a Client.
 func New(cfg Config) (*Client, error) {
 	u, err := url.Parse(cfg.Endpoint)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
 		return nil, fmt.Errorf("endpoint %q is not a valid http(s) URL, expected something like https://coolify.example.com/api/v1", cfg.Endpoint)
+	}
+	// Without /api/v1 the requests reach the web routes of Coolify, which also answer 404 with a
+	// JSON message: the provider would take every resource as deleted outside Terraform.
+	if !strings.HasSuffix(strings.TrimRight(u.Path, "/"), "/api/v1") {
+		return nil, fmt.Errorf("endpoint %q must end with /api/v1, e.g. https://coolify.example.com/api/v1", cfg.Endpoint)
 	}
 	if cfg.Token == "" {
 		return nil, errors.New("token is empty")
 	}
 	httpClient := cfg.HTTPClient
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 60 * time.Second}
+		httpClient = &http.Client{
+			Timeout: 60 * time.Second,
+			// The API does not redirect. A redirect means a wrong endpoint (e.g. http to https),
+			// and following it turns a POST, PATCH or DELETE into a GET that "succeeds".
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 	}
 	return &Client{
 		endpoint:   strings.TrimRight(cfg.Endpoint, "/"),
@@ -69,24 +87,66 @@ func New(cfg Config) (*Client, error) {
 }
 
 // do sends a JSON request and decodes a JSON response into out (if not nil).
-// Any non-2xx answer is returned as *APIError.
+// Any non-2xx answer is returned as *APIError. A 429 is sent again after the Retry-After wait.
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
-	var body io.Reader
+	var payload []byte
 	if in != nil {
-		b, err := json.Marshal(in)
-		if err != nil {
+		var err error
+		if payload, err = json.Marshal(in); err != nil {
 			return fmt.Errorf("encoding request body: %w", err)
 		}
-		body = bytes.NewReader(b)
 	}
 
+	for attempt := 1; ; attempt++ {
+		resp, respBody, err := c.send(ctx, method, path, payload)
+		if err != nil {
+			return err
+		}
+
+		if resp.StatusCode == http.StatusTooManyRequests && attempt < maxAttempts {
+			if wait, ok := retryAfter(resp.Header.Get("Retry-After")); ok {
+				timer := time.NewTimer(wait)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return fmt.Errorf("%s %s: %w", method, path, ctx.Err())
+				case <-timer.C:
+				}
+				continue
+			}
+		}
+
+		if resp.StatusCode >= 300 && resp.StatusCode <= 399 {
+			return fmt.Errorf("%s %s: HTTP %d redirect to %q: set the endpoint to the API URL itself (https, ending with /api/v1)",
+				method, path, resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if resp.StatusCode < 200 || resp.StatusCode > 299 {
+			return newAPIError(method, path, resp.StatusCode, respBody)
+		}
+
+		if out == nil || len(respBody) == 0 {
+			return nil
+		}
+		if err := json.Unmarshal(respBody, out); err != nil {
+			return fmt.Errorf("%s %s: decoding response: %w", method, path, err)
+		}
+		return nil
+	}
+}
+
+// send sends one request and reads the whole answer.
+func (c *Client) send(ctx context.Context, method, path string, payload []byte) (*http.Response, []byte, error) {
+	var body io.Reader
+	if payload != nil {
+		body = bytes.NewReader(payload)
+	}
 	req, err := http.NewRequestWithContext(ctx, method, c.endpoint+path, body)
 	if err != nil {
-		return fmt.Errorf("creating request: %w", err)
+		return nil, nil, fmt.Errorf("creating request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
-	if in != nil {
+	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if c.userAgent != "" {
@@ -98,24 +158,25 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", method, path, err)
+		return nil, nil, fmt.Errorf("%s %s: %w", method, path, err)
 	}
 	defer resp.Body.Close()
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return fmt.Errorf("%s %s: reading response: %w", method, path, err)
+		return nil, nil, fmt.Errorf("%s %s: reading response: %w", method, path, err)
 	}
+	return resp, respBody, nil
+}
 
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return newAPIError(method, path, resp.StatusCode, respBody)
+// retryAfter reads the Retry-After header (seconds, as Laravel sends it). It reports false
+// when the header is missing or the wait is longer than maxRetryWait: Coolify blocks a token
+// for minutes after too many failed requests, and waiting that long helps nobody.
+func retryAfter(header string) (time.Duration, bool) {
+	seconds, err := strconv.Atoi(strings.TrimSpace(header))
+	if err != nil || seconds < 0 {
+		return 0, false
 	}
-
-	if out == nil || len(respBody) == 0 {
-		return nil
-	}
-	if err := json.Unmarshal(respBody, out); err != nil {
-		return fmt.Errorf("%s %s: decoding response: %w", method, path, err)
-	}
-	return nil
+	wait := time.Duration(seconds) * time.Second
+	return wait, wait <= maxRetryWait
 }
