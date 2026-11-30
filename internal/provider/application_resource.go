@@ -60,6 +60,7 @@ type applicationResourceModel struct {
 	DeployKey       types.Object `tfsdk:"deploy_key"`
 	HealthCheck     types.Object `tfsdk:"health_check"`
 	Limits          types.Object `tfsdk:"limits"`
+	Tags            types.Set    `tfsdk:"tags"`
 }
 
 type dockerImageModel struct {
@@ -318,6 +319,7 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 			"limits": limitsAttribute(),
 		},
 	}
+	resp.Schema.Attributes["tags"] = tagsAttribute("application")
 	for name, attribute := range placementAttributes("application") {
 		resp.Schema.Attributes[name] = attribute
 	}
@@ -348,7 +350,7 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	placement := placementFrom(plan.ProjectUUID, plan.EnvironmentUUID, plan.ServerUUID, plan.DestinationUUID)
+	placement := placementFrom(ctx, plan.ProjectUUID, plan.EnvironmentUUID, plan.ServerUUID, plan.DestinationUUID, plan.Tags, &resp.Diagnostics)
 
 	var uuid string
 	var err error
@@ -429,6 +431,7 @@ func (r *applicationResource) Read(ctx context.Context, req resource.ReadRequest
 		resp.Diagnostics.AddError("Error reading application", err.Error())
 		return
 	}
+	state.Tags = readTags(ctx, r.client, resourcePath("application", app.UUID), &resp.Diagnostics)
 	model := applicationToModel(ctx, app, state, &resp.Diagnostics)
 	if !resp.Diagnostics.HasError() {
 		resp.Diagnostics.Append(resp.State.Set(ctx, model)...)
@@ -473,6 +476,11 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 	if err := r.client.UpdateApplication(ctx, uuid, update); err != nil {
 		resp.Diagnostics.AddError("Error updating application", err.Error())
 		return
+	}
+	if !plan.Tags.Equal(state.Tags) {
+		if syncTags(ctx, r.client, resourcePath("application", uuid), plan.Tags, &resp.Diagnostics); resp.Diagnostics.HasError() {
+			return
+		}
 	}
 	app, err := r.client.GetApplication(ctx, uuid)
 	if err != nil {
@@ -623,6 +631,7 @@ func applicationToModel(ctx context.Context, a *client.Application, prior applic
 		EnvironmentUUID: prior.EnvironmentUUID,
 		ServerUUID:      prior.ServerUUID,
 		DestinationUUID: prior.DestinationUUID,
+		Tags:            prior.Tags,
 		Name:            types.StringValue(a.Name),
 		Description:     types.StringNull(),
 		PortsExposes:    types.StringValue(a.PortsExposes),

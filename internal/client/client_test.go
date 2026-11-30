@@ -275,6 +275,9 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"create-private-deploy-key-application", CreateDeployKeyApplicationRequest{}},
 		{"create-tag", TagRequest{}},
 		{"update-tag-by-uuid", TagRequest{}},
+		{"create-tag-by-application-uuid", AddTagsRequest{}},
+		{"create-tag-by-database-uuid", AddTagsRequest{}},
+		{"create-tag-by-service-uuid", AddTagsRequest{}},
 	} {
 		allowed := specRequestFields(t, c.opID)
 		for _, field := range jsonFields(reflect.TypeOf(c.req)) {

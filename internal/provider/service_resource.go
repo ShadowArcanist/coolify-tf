@@ -52,6 +52,7 @@ type serviceModel struct {
 	URLs                   types.Map    `tfsdk:"urls"`
 	Applications           types.List   `tfsdk:"applications"`
 	Databases              types.List   `tfsdk:"databases"`
+	Tags                   types.Set    `tfsdk:"tags"`
 }
 
 var (
@@ -140,6 +141,7 @@ func (r *serviceResource) Schema(ctx context.Context, req resource.SchemaRequest
 				"uuid": schema.StringAttribute{Computed: true, MarkdownDescription: "UUID of the container in Coolify."},
 			}},
 		},
+		"tags": tagsAttribute("service"),
 	}
 	for name, attribute := range placementAttributes("service") {
 		attrs[name] = attribute
@@ -199,7 +201,7 @@ func (r *serviceResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 	uuid, err := r.client.CreateService(ctx, client.CreateServiceRequest{
-		Placement:              placementFrom(plan.ProjectUUID, plan.EnvironmentUUID, plan.ServerUUID, plan.DestinationUUID),
+		Placement:              placementFrom(ctx, plan.ProjectUUID, plan.EnvironmentUUID, plan.ServerUUID, plan.DestinationUUID, plan.Tags, &resp.Diagnostics),
 		Type:                   knownStringPointer(plan.Type),
 		DockerComposeRaw:       base64Pointer(plan.DockerCompose),
 		Name:                   knownStringPointer(plan.Name),
@@ -256,6 +258,7 @@ func (r *serviceResource) Read(ctx context.Context, req resource.ReadRequest, re
 		resp.Diagnostics.AddError("Error reading service", err.Error())
 		return
 	}
+	state.Tags = readTags(ctx, r.client, resourcePath("service", service.UUID), &resp.Diagnostics)
 	model := serviceState(ctx, service, state, &resp.Diagnostics)
 	if !resp.Diagnostics.HasError() {
 		resp.Diagnostics.Append(resp.State.Set(ctx, model)...)
@@ -292,6 +295,11 @@ func (r *serviceResource) Update(ctx context.Context, req resource.UpdateRequest
 		resp.Diagnostics.AddError("Error updating service", err.Error())
 		return
 	}
+	if !plan.Tags.Equal(state.Tags) {
+		if syncTags(ctx, r.client, resourcePath("service", uuid), plan.Tags, &resp.Diagnostics); resp.Diagnostics.HasError() {
+			return
+		}
+	}
 	service, err := r.client.GetService(ctx, uuid)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading service after update", err.Error())
@@ -322,7 +330,7 @@ func (r *serviceResource) ImportState(ctx context.Context, req resource.ImportSt
 func serviceState(ctx context.Context, s *client.Service, prior serviceModel, diags *diag.Diagnostics) serviceModel {
 	m := serviceModel{
 		UUID: types.StringValue(s.UUID), ProjectUUID: prior.ProjectUUID, EnvironmentUUID: prior.EnvironmentUUID,
-		ServerUUID: prior.ServerUUID, DestinationUUID: prior.DestinationUUID,
+		ServerUUID: prior.ServerUUID, DestinationUUID: prior.DestinationUUID, Tags: prior.Tags,
 		Name: types.StringValue(s.Name), Description: types.StringNull(),
 		Type: prior.Type, DockerCompose: prior.DockerCompose,
 		ConnectToDockerNetwork: types.BoolValue(s.ConnectToDockerNetwork),

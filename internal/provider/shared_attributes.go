@@ -53,13 +53,14 @@ func placementAttributes(kind string) map[string]schema.Attribute {
 	}
 }
 
-// placementFrom returns the placement of the plan for a create request.
-func placementFrom(projectUUID, environmentUUID, serverUUID, destinationUUID types.String) client.Placement {
+// placementFrom returns the placement and the tags of the plan for a create request.
+func placementFrom(ctx context.Context, projectUUID, environmentUUID, serverUUID, destinationUUID types.String, tags types.Set, diags *diag.Diagnostics) client.Placement {
 	return client.Placement{
 		ProjectUUID:     projectUUID.ValueString(),
 		EnvironmentUUID: environmentUUID.ValueString(),
 		ServerUUID:      serverUUID.ValueString(),
 		DestinationUUID: destinationUUID.ValueStringPointer(),
+		Tags:            tagNames(ctx, tags, diags),
 	}
 }
 

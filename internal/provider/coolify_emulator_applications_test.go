@@ -57,7 +57,7 @@ func (f *coolifyEmulator) createApplication(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusForbidden, map[string]any{"message": "Missing required permissions: deploy"})
 		return
 	}
-	allowed := append([]string{"project_uuid", "environment_name", "environment_uuid", "server_uuid", "destination_uuid"}, emulatorApplicationSharedFields...)
+	allowed := append([]string{"project_uuid", "environment_name", "environment_uuid", "server_uuid", "destination_uuid", "tags"}, emulatorApplicationSharedFields...)
 	switch variant {
 	case "dockerimage":
 		allowed = append(allowed, "docker_registry_image_name", "docker_registry_image_tag")
@@ -77,6 +77,10 @@ func (f *coolifyEmulator) createApplication(w http.ResponseWriter, r *http.Reque
 	}
 	errs.checkAllowed(input, allowed...)
 	if errs.reject(w) {
+		return
+	}
+	tags, ok := createTags(w, input)
+	if !ok {
 		return
 	}
 	envUUID := stringOrEmpty(input["environment_uuid"])
@@ -228,6 +232,7 @@ func (f *coolifyEmulator) createApplication(w http.ResponseWriter, r *http.Reque
 		app["fqdn"] = "http://" + uuid + ".127.0.0.1.sslip.io" // autogenerate_domain
 	}
 	f.applications[uuid] = &emulatedApplication{Fields: app, UUID: uuid, EnvironmentUUID: env.UUID, DestinationUUID: destination.UUID}
+	f.attachTags(uuid, tags)
 	f.justCreated = uuid
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": uuid, "domains": app["fqdn"]})
 }

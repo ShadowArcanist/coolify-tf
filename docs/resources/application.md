@@ -31,6 +31,7 @@ resource "coolify_application" "web" {
   name          = "web"
   domains       = ["https://web.example.com"]
   ports_exposes = "80"
+  tags          = ["production", "web"]
 
   docker_image = {
     image = "nginx"
@@ -124,6 +125,7 @@ resource "coolify_application" "proxy" {
 - `limits` (Attributes) Resource limits of the container, as Docker takes them. `0` means no limit. Values that are not set keep Coolify's values. (see [below for nested schema](#nestedatt--limits))
 - `name` (String) Name of the application. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. Default: a name that Coolify makes from the image or the repository.
 - `ports_exposes` (String) Container ports that the application listens on, comma separated, e.g. `3000` or `80,443`.
+- `tags` (Set of String) Names of the tags of the application (lower case, 2 to 255 characters, without `<`). Coolify creates a missing tag and keeps it when it is removed from the application; use `coolify_tag` to own a tag. Tags added outside Terraform are removed on the next apply. Omit it for no tags (an empty set is not allowed).
 
 ### Read-Only
 

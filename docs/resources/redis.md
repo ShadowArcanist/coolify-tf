@@ -51,6 +51,7 @@ resource "coolify_redis" "cache" {
 - `redis_password` (String, Sensitive) Password of the `default` user (Coolify keeps it in the env var `REDIS_PASSWORD`), 1 to 128 characters. Terraform stores it in the state; use `redis_password_wo` to keep it out. Without either, Coolify sets a random one, which only a token with `read:sensitive` can read. Coolify does not return it, so a change made outside Terraform does not show in the plan.
 - `redis_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `redis_password`, but write-only: Terraform never stores it. Needs `redis_password_wo_version`; change the version to send a new value.
 - `redis_password_wo_version` (Number) Any number that you change together with `redis_password_wo`: a new version sends the value.
+- `tags` (Set of String) Names of the tags of the database (lower case, 2 to 255 characters, without `<`). Coolify creates a missing tag and keeps it when it is removed from the database; use `coolify_tag` to own a tag. Tags added outside Terraform are removed on the next apply. Omit it for no tags (an empty set is not allowed).
 
 ### Read-Only
 

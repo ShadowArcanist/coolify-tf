@@ -53,6 +53,7 @@ type coolifyEmulator struct {
 	services     map[string]*emulatedService
 	envs         map[string][]*emulatedEnv // by list (e.g. applications/<uuid>, /team)
 	tags         map[string]*emulatedTag   // by uuid
+	taggings     map[string][]string       // tag uuids by application, database or service uuid
 	// deployAbility gives the token the deploy permission. Off, like the CI token.
 	deployAbility bool
 	requests      []emulatedRequest

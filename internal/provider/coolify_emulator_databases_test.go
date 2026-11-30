@@ -134,6 +134,10 @@ func (f *coolifyEmulator) createDatabase(w http.ResponseWriter, r *http.Request,
 	if errs.reject(w) {
 		return
 	}
+	tags, ok := createTags(w, input)
+	if !ok {
+		return
+	}
 
 	uuid := emulatorUUID()
 	d := &emulatedDatabase{UUID: uuid, Type: dbType, ServerUUID: srv.UUID, Hidden: map[string]any{}, Fields: map[string]any{
@@ -158,6 +162,7 @@ func (f *coolifyEmulator) createDatabase(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	f.databases[uuid] = d
+	f.attachTags(uuid, tags)
 	f.justCreated = uuid
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": uuid})
 }

@@ -59,6 +59,7 @@ resource "coolify_service" "whoami" {
 - `destination_uuid` (String) UUID of the destination (Docker network) on the server. Needed when the server has more than one; Coolify ignores it when the server has only one. Changing it creates a new service. Coolify does not return it, so after an import the first apply only stores it.
 - `docker_compose` (String) Your own Docker Compose file. Set this or `type`. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan.
 - `name` (String) Name of the service. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. Default: a name that Coolify makes from the template.
+- `tags` (Set of String) Names of the tags of the service (lower case, 2 to 255 characters, without `<`). Coolify creates a missing tag and keeps it when it is removed from the service; use `coolify_tag` to own a tag. Tags added outside Terraform are removed on the next apply. Omit it for no tags (an empty set is not allowed).
 - `type` (String) One-click template of Coolify, e.g. `plausible` or `it-tools`. Set this or `docker_compose`. Changing it creates a new service.
 - `urls` (Map of String) URL of a container, by its name in the Compose file, e.g. `{ web = "https://app.example.com" }`, in the form Coolify stores it (lower case, without a port). Containers that are not in the map keep their URLs.
 

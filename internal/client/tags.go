@@ -18,6 +18,12 @@ type TagRequest struct {
 	Name string `json:"name"`
 }
 
+// AddTagsRequest is the body of POST /<kind>/{uuid}/tags (operationIds create-tag-by-application-uuid,
+// ...). Coolify also accepts tag_name for one tag, but not both fields.
+type AddTagsRequest struct {
+	TagNames []string `json:"tag_names"`
+}
+
 // CreateTag creates a tag and returns it. 409 when the team has a tag with this name.
 func (c *Client) CreateTag(ctx context.Context, req TagRequest) (*Tag, error) {
 	var out Tag
@@ -48,4 +54,25 @@ func (c *Client) UpdateTag(ctx context.Context, uuid string, req TagRequest) (*T
 // DeleteTag deletes the tag. Coolify removes it from all resources.
 func (c *Client) DeleteTag(ctx context.Context, uuid string) error {
 	return c.do(ctx, http.MethodDelete, "/tags/"+url.PathEscape(uuid), nil, nil)
+}
+
+// ListResourceTags returns the tags of the application, database or service at path (e.g.
+// /applications/{uuid}).
+func (c *Client) ListResourceTags(ctx context.Context, path string) ([]Tag, error) {
+	var out []Tag
+	if err := c.do(ctx, http.MethodGet, path+"/tags", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// AddResourceTags adds tags to the resource at path. Coolify creates missing tags and ignores
+// tags the resource has already.
+func (c *Client) AddResourceTags(ctx context.Context, path string, names []string) error {
+	return c.do(ctx, http.MethodPost, path+"/tags", AddTagsRequest{TagNames: names}, nil)
+}
+
+// RemoveResourceTag removes the tag from the resource at path. The tag itself stays.
+func (c *Client) RemoveResourceTag(ctx context.Context, path, tagUUID string) error {
+	return c.do(ctx, http.MethodDelete, path+"/tags/"+url.PathEscape(tagUUID), nil, nil)
 }

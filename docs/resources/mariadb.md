@@ -62,6 +62,7 @@ resource "coolify_mariadb" "main" {
 - `mariadb_user` (String) Name of the normal user that MariaDB creates at the first start.
 - `name` (String) Name. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. Default: a name that Coolify makes from the type and the uuid.
 - `public_port` (Number) Port on the server for public access, 1024 to 65535, not used by another database. Needed with `is_public = true`.
+- `tags` (Set of String) Names of the tags of the database (lower case, 2 to 255 characters, without `<`). Coolify creates a missing tag and keeps it when it is removed from the database; use `coolify_tag` to own a tag. Tags added outside Terraform are removed on the next apply. Omit it for no tags (an empty set is not allowed).
 
 ### Read-Only
 

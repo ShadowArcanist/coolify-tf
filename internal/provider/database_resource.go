@@ -228,11 +228,14 @@ func (v dbValues) common() databaseModel {
 		UUID: v.str("uuid"), ProjectUUID: v.str("project_uuid"), EnvironmentUUID: v.str("environment_uuid"),
 		ServerUUID: v.str("server_uuid"), DestinationUUID: v.str("destination_uuid"), Name: v.str("name"),
 		Description: v.str("description"), Image: v.str("image"), PublicPort: v.i64("public_port"),
-		Limits: types.ObjectNull(limitsAttrTypes),
+		Limits: types.ObjectNull(limitsAttrTypes), Tags: types.SetNull(types.StringType),
 	}
 	m.IsPublic = v.boolean("is_public")
 	if x, ok := v["limits"].(types.Object); ok {
 		m.Limits = x
+	}
+	if x, ok := v["tags"].(types.Set); ok {
+		m.Tags = x
 	}
 	return m
 }
@@ -281,6 +284,7 @@ func (r *databaseResource) stateFrom(ctx context.Context, db *client.Database, p
 	m := map[string]attr.Value{
 		"uuid": c.UUID, "project_uuid": c.ProjectUUID, "environment_uuid": c.EnvironmentUUID, "server_uuid": c.ServerUUID,
 		"destination_uuid": c.DestinationUUID, "name": c.Name, "description": c.Description, "image": c.Image, "limits": c.Limits,
+		"tags": c.Tags,
 	}
 	if r.kind.public {
 		m["is_public"], m["public_port"] = c.IsPublic, c.PublicPort
@@ -315,7 +319,7 @@ func (r *databaseResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 	uuid, err := r.client.CreateDatabase(ctx, r.kind.name, client.CreateDatabaseRequest{
-		Placement:      placementFrom(common.ProjectUUID, common.EnvironmentUUID, common.ServerUUID, common.DestinationUUID),
+		Placement:      placementFrom(ctx, common.ProjectUUID, common.EnvironmentUUID, common.ServerUUID, common.DestinationUUID, common.Tags, &resp.Diagnostics),
 		DatabaseFields: fields,
 		TypeFields:     typeFields,
 	})
@@ -369,6 +373,7 @@ func (r *databaseResource) Read(ctx context.Context, req resource.ReadRequest, r
 		resp.Diagnostics.AddError("Error reading "+r.kind.title+" database", err.Error())
 		return
 	}
+	state["tags"] = readTags(ctx, r.client, resourcePath("database", db.UUID), &resp.Diagnostics)
 	obj := r.stateFrom(ctx, db, state, &resp.Diagnostics)
 	if !resp.Diagnostics.HasError() {
 		resp.Diagnostics.Append(resp.State.Set(ctx, obj)...)
@@ -392,6 +397,11 @@ func (r *databaseResource) Update(ctx context.Context, req resource.UpdateReques
 	if err := r.client.UpdateDatabase(ctx, uuid, client.UpdateDatabaseRequest{DatabaseFields: fields, TypeFields: typeFields}); err != nil {
 		resp.Diagnostics.AddError("Error updating "+title, err.Error())
 		return
+	}
+	if !plan.common().Tags.Equal(stateCommon.Tags) {
+		if syncTags(ctx, r.client, resourcePath("database", uuid), plan.common().Tags, &resp.Diagnostics); resp.Diagnostics.HasError() {
+			return
+		}
 	}
 	db, err := r.client.GetDatabase(ctx, uuid)
 	if err != nil {

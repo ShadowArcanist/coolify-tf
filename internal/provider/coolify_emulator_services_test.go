@@ -103,6 +103,10 @@ func (f *coolifyEmulator) createService(w http.ResponseWriter, r *http.Request, 
 	if errs.reject(w) {
 		return
 	}
+	tags, ok := createTags(w, input)
+	if !ok {
+		return
+	}
 	if input["type"] != nil && input["docker_compose_raw"] != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "You cannot provide both service type and docker_compose_raw. Use one or the other."})
 		return
@@ -164,6 +168,7 @@ func (f *coolifyEmulator) createService(w http.ResponseWriter, r *http.Request, 
 		f.services = map[string]*emulatedService{}
 	}
 	f.services[s.UUID] = s
+	f.attachTags(s.UUID, tags)
 	f.justCreated = s.UUID
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": s.UUID})
 }

@@ -40,6 +40,7 @@ resource "coolify_sqlite" "main" {
 - `limits` (Attributes) Resource limits of the container, as Docker takes them. `0` means no limit. Values that are not set keep Coolify's values. (see [below for nested schema](#nestedatt--limits))
 - `name` (String) Name. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. Default: a name that Coolify makes from the type and the uuid.
 - `sqlite_databases` (String) Database files, comma separated, e.g. `app.db,cache.db`: letters, numbers and `. _ -`, up to 255 characters.
+- `tags` (Set of String) Names of the tags of the database (lower case, 2 to 255 characters, without `<`). Coolify creates a missing tag and keeps it when it is removed from the database; use `coolify_tag` to own a tag. Tags added outside Terraform are removed on the next apply. Omit it for no tags (an empty set is not allowed).
 
 ### Read-Only
 

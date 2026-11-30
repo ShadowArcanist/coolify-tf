@@ -16,6 +16,7 @@ resource "coolify_application" "web" {
   name          = "web"
   domains       = ["https://web.example.com"]
   ports_exposes = "80"
+  tags          = ["production", "web"]
 
   docker_image = {
     image = "nginx"

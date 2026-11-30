@@ -82,13 +82,14 @@ type Limits struct {
 	LimitsCPUShares         int64   `json:"limits_cpu_shares"`
 }
 
-// Placement says where a new application or database goes. The destination is needed only when
-// the server has more than one (Coolify ignores it otherwise).
+// Placement says where a new application, database or service goes, and its first tags. The
+// destination is needed only when the server has more than one (Coolify ignores it otherwise).
 type Placement struct {
-	ProjectUUID     string  `json:"project_uuid"`
-	EnvironmentUUID string  `json:"environment_uuid"`
-	ServerUUID      string  `json:"server_uuid"`
-	DestinationUUID *string `json:"destination_uuid,omitempty"`
+	ProjectUUID     string   `json:"project_uuid"`
+	EnvironmentUUID string   `json:"environment_uuid"`
+	ServerUUID      string   `json:"server_uuid"`
+	DestinationUUID *string  `json:"destination_uuid,omitempty"`
+	Tags            []string `json:"tags,omitempty"`
 }
 
 // CreateDockerImageApplicationRequest is the body of POST /applications/dockerimage (operationId

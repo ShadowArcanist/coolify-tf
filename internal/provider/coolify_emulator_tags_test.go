@@ -3,12 +3,13 @@ package provider
 import (
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
 )
 
-// Tags copy app/Http/Controllers/Api/TagsController.php (v4.7.10).
+// Tags copy app/Http/Controllers/Api/TagsController.php and Concerns/HandlesTagsApi.php (v4.7.10).
 
 type emulatedTag struct {
 	ID         int
@@ -23,10 +24,15 @@ func normalizeTagName(name string) string {
 	return strings.ToLower(strings.TrimSpace(emulatorHTMLTag.ReplaceAllString(name, "")))
 }
 
-// routeTags handles /tags and /tags/{uuid}. It reports false for other paths.
+// routeTags handles /tags, /tags/{uuid} and the tags of applications, databases and services. It
+// reports false for other paths.
 func (f *coolifyEmulator) routeTags(w http.ResponseWriter, r *http.Request, path string, body []byte) bool {
 	if f.tags == nil {
-		f.tags = map[string]*emulatedTag{}
+		f.tags, f.taggings = map[string]*emulatedTag{}, map[string][]string{}
+	}
+	if parts := strings.Split(strings.TrimPrefix(path, "/"), "/"); len(parts) >= 3 && parts[2] == "tags" &&
+		slices.Contains([]string{"applications", "databases", "services"}, parts[0]) {
+		return f.routeResourceTags(w, r, parts, body)
 	}
 	switch uuid, item := strings.CutPrefix(path, "/tags/"); {
 	case path == "/tags" && r.Method == http.MethodGet:
@@ -136,4 +142,158 @@ func serializeTags(list []*emulatedTag) []map[string]any {
 		out = append(out, t.serialize())
 	}
 	return out
+}
+
+// routeResourceTags handles GET and POST /<kind>/{uuid}/tags and DELETE /<kind>/{uuid}/tags/{tag_uuid}
+// (HandlesTagsApi).
+func (f *coolifyEmulator) routeResourceTags(w http.ResponseWriter, r *http.Request, parts []string, body []byte) bool {
+	kind, uuid := parts[0], parts[1]
+	exists := false
+	switch kind {
+	case "applications":
+		_, exists = f.applications[uuid]
+	case "databases":
+		_, exists = f.databases[uuid]
+	case "services":
+		_, exists = f.services[uuid]
+	}
+	notFound := map[string]any{"message": map[string]string{
+		"applications": "Application not found.", "databases": "Database not found.", "services": "Service not found.",
+	}[kind]}
+	switch {
+	case len(parts) == 3 && r.Method == http.MethodGet:
+		if !exists {
+			writeJSON(w, http.StatusNotFound, notFound)
+			return true
+		}
+		writeJSON(w, http.StatusOK, f.resourceTags(uuid))
+	case len(parts) == 3 && r.Method == http.MethodPost:
+		input, ok := readInput(w, r, body)
+		if !ok {
+			return true
+		}
+		if !exists {
+			writeJSON(w, http.StatusNotFound, notFound)
+			return true
+		}
+		f.addResourceTags(w, uuid, input)
+	case len(parts) == 4 && r.Method == http.MethodDelete:
+		if !exists {
+			writeJSON(w, http.StatusNotFound, notFound)
+			return true
+		}
+		tag, ok := f.tags[parts[3]]
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Tag not found."})
+			return true
+		}
+		if !slices.Contains(f.taggings[uuid], tag.UUID) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Tag not found on resource."})
+			return true
+		}
+		f.taggings[uuid] = slices.DeleteFunc(f.taggings[uuid], func(t string) bool { return t == tag.UUID })
+		writeJSON(w, http.StatusOK, map[string]any{"message": "Tag removed."}) // the tag stays
+	default:
+		return false
+	}
+	return true
+}
+
+// addResourceTags copies createTag(): tag_name or tag_names (not both), normalized, at least 2
+// characters each; it answers 201 with all tags of the resource.
+func (f *coolifyEmulator) addResourceTags(w http.ResponseWriter, uuid string, input map[string]any) {
+	if _, one := input["tag_name"]; one {
+		if _, many := input["tag_names"]; many {
+			validationErrors{"tag_name": {"Provide either tag_name or tag_names, not both."}}.reject(w)
+			return
+		}
+	}
+	errs := validationErrors{}
+	var names []any
+	switch v := input["tag_names"].(type) {
+	case nil:
+		if name, ok := input["tag_name"].(string); ok {
+			names = []any{name}
+		} else {
+			errs.add("tag_name", "The tag name field is required when tag names is not present.")
+		}
+	case []any:
+		if len(v) == 0 {
+			errs.add("tag_names", "The tag names field must have at least 1 items.")
+		}
+		names = v
+	default:
+		errs.add("tag_names", "The tag names field must be an array.")
+	}
+	errs.checkAllowed(input, "tag_name", "tag_names")
+	if errs.reject(w) {
+		return
+	}
+	normalized, ok := normalizeTagNames(names)
+	if !ok {
+		validationErrors{"tag_name": {"Each tag name must be at least 2 characters after sanitization."}}.reject(w)
+		return
+	}
+	f.attachTags(uuid, normalized)
+	writeJSON(w, http.StatusCreated, f.resourceTags(uuid))
+}
+
+// createTags copies validateTagsParameter() for the tags field of a create request. It answers 422
+// and reports false for an invalid list.
+func createTags(w http.ResponseWriter, input map[string]any) ([]string, bool) {
+	list, _ := input["tags"].([]any)
+	if input["tags"] != nil && list == nil {
+		validationErrors{"tags": {"The tags field must be an array."}}.reject(w)
+		return nil, false
+	}
+	names, ok := normalizeTagNames(list)
+	if !ok {
+		validationErrors{"tags": {"Each tag name must be at least 2 characters after sanitization."}}.reject(w)
+	}
+	return names, ok
+}
+
+// normalizeTagNames copies normalizeTagNames() and the 2-character check.
+func normalizeTagNames(list []any) ([]string, bool) {
+	var names []string
+	for _, v := range list {
+		s, _ := v.(string)
+		name := normalizeTagName(s)
+		if utf8.RuneCountInString(name) < 2 {
+			return nil, false
+		}
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names, true
+}
+
+// attachTags copies attachTagsToResource(): it creates missing tags and adds them to the resource.
+func (f *coolifyEmulator) attachTags(uuid string, names []string) {
+	if f.tags == nil {
+		f.tags, f.taggings = map[string]*emulatedTag{}, map[string][]string{}
+	}
+	for _, name := range names {
+		tag := f.tagByName(name)
+		if tag == nil {
+			f.nextID++
+			tag = &emulatedTag{ID: f.nextID, UUID: emulatorUUID(), Name: name}
+			f.tags[tag.UUID] = tag
+		}
+		if !slices.Contains(f.taggings[uuid], tag.UUID) {
+			f.taggings[uuid] = append(f.taggings[uuid], tag.UUID)
+		}
+	}
+}
+
+// resourceTags returns the tags of the resource, as listTags() serializes them.
+func (f *coolifyEmulator) resourceTags(uuid string) []map[string]any {
+	var list []*emulatedTag
+	for _, tagUUID := range f.taggings[uuid] {
+		if t, ok := f.tags[tagUUID]; ok { // a deleted tag cascades
+			list = append(list, t)
+		}
+	}
+	return serializeTags(list)
 }

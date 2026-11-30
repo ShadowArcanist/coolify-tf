@@ -33,6 +33,7 @@ type databaseModel struct {
 	IsPublic        types.Bool   `tfsdk:"is_public"`
 	PublicPort      types.Int64  `tfsdk:"public_port"`
 	Limits          types.Object `tfsdk:"limits"`
+	Tags            types.Set    `tfsdk:"tags"`
 }
 
 // databaseAttributes are the shared attributes; kind is e.g. "PostgreSQL database".
@@ -64,6 +65,7 @@ func databaseAttributes(kind string) map[string]schema.Attribute {
 			Validators:          []validator.Int64{int64validator.Between(1024, 65535)},
 		},
 		"limits": limitsAttribute(),
+		"tags":   tagsAttribute("database"),
 	}
 	for name, attribute := range placementAttributes("database") {
 		attrs[name] = attribute
@@ -109,6 +111,7 @@ func databaseState(ctx context.Context, d *client.Database, prior databaseModel,
 		EnvironmentUUID: prior.EnvironmentUUID,
 		ServerUUID:      prior.ServerUUID,
 		DestinationUUID: prior.DestinationUUID,
+		Tags:            prior.Tags,
 		Name:            types.StringValue(d.Name),
 		Description:     types.StringNull(),
 		Image:           types.StringValue(d.Image),
