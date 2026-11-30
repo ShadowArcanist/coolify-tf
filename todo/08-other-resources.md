@@ -8,8 +8,8 @@ spec (v4.7.10) and need **(verify)** against the controller.
 
 | # | Resource | Routes | Notes |
 |---|---|---|---|
-| 1 | `coolify_tag` | `POST /tags`, `PATCH/DELETE /tags/{uuid}`, list `GET /tags` | Only `name`. No single GET: read from the list. |
-| 2 | `coolify_application_tag`, `coolify_database_tag`, `coolify_service_tag` | `POST /<kind>/{uuid}/tags` (`tag_name` or `tag_names`), `DELETE /<kind>/{uuid}/tags/{tag_uuid}`, list | An attachment, no update: all fields RequiresReplace. Or a `tags` set on the parent resource (create takes `tags`): decide with the user, not both. |
+| 1 | `coolify_tag` | `POST /tags`, `PATCH/DELETE /tags/{uuid}`, list `GET /tags` | **Done (2026-11-30)**, facts in AGENTS.md "Tags". |
+| 2 | Tags of applications, databases, services | `POST /<kind>/{uuid}/tags`, `DELETE /<kind>/{uuid}/tags/{tag_uuid}`, list | **Done (2026-11-30)**: a `tags` set on the resources (decided with the user; no attachment resources). |
 | 3 | `coolify_s3_storage` | `GET/POST /s3-storages`, `GET/PATCH/DELETE /s3-storages/{uuid}`, `POST .../validate` | Required `name, endpoint, key`; `secret` is a secret (Sensitive + `secret_wo`). Needed for database backups. `validate` is an action. |
 | 4 | `coolify_github_app` | `GET/POST /github-apps`, `PATCH/DELETE /github-apps/{github_app_id}` | The id is an **integer** `github_app_id` (AGENTS.md quirk 8). Required `name, html_url, app_id, installation_id, client_id, client_secret, private_key_uuid`; secrets `client_secret`, `webhook_secret`. No single GET: read from the list. |
 | 5 | `coolify_gitlab_app` | `GET/POST /gitlab-apps`, `PATCH/DELETE /gitlab-apps/{gitlab_app_id}` | Integer id. Secrets `client_secret`, `webhook_token`. |
