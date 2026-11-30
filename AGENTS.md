@@ -19,8 +19,12 @@ What to build next, in which order, and what each part must handle:
   The provider reads secrets only from its configuration or the environment.
 - Keep it simple: hand-written resources, plain Go, no code generators, no helper
   layers "for later". Copy the shape of `coolify_project` for a new resource.
-- Commits: one-line conventional subject (`feat: add coolify_server resource`),
-  no body, no trailers. Every commit must pass `go build ./...`.
+- Commits: one-line conventional subject with a scope, `type(scope): summary`
+  (`feat(server): add the coolify_server resource`), no body, no trailers. Scope: the resource
+  without `coolify_` in kebab case (`project`, `private-key`, `project-environment`, `server`,
+  `server-destination`) or the area (`client`, `provider`, `emulator`, `api`, `acceptance`,
+  `workflows`, `agents`, `todo`, `readme`, `changelog`, `deps`, `tools`, `repo`). Every commit
+  must pass `go build ./...`.
 
 ## Stack
 
