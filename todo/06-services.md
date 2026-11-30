@@ -1,5 +1,14 @@
 # 06 `coolify_service`
 
+**Done (2026-11-30):** templates (`type`) and Compose files (`docker_compose`), name,
+description, `connect_to_docker_network`, `urls`, the containers as `applications` and
+`databases`. Facts in AGENTS.md "Services". Open: `force_domain_override` (409 conflicts),
+`is_container_label_escape_enabled`, `redact_all_env_values_in_logs`,
+`include_coolify_default_variables`, the settings of the sub-applications and sub-databases
+(`/services/{uuid}/applications/{app_uuid}`), and moving with `/move`.
+
+The rest of this file is the plan as written before; keep it for the open points.
+
 A service is a one-click template (`type`, e.g. `plausible`) or a custom Docker Compose file
 (`docker_compose_raw`). Same prerequisites as applications.
 
