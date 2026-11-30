@@ -269,7 +269,7 @@ func testServiceValidation(t *testing.T) tfresource.TestCase {
 		},
 		tfresource.TestStep{
 			Config:      testServiceConfig(project, `  type = "tfacc-no-such-template"`),
-			ExpectError: errorText("HTTP 404: Service not found."),
+			ExpectError: errorText("HTTP 404: Invalid service type."),
 		},
 		tfresource.TestStep{Config: testApplicationPlacement(project)}, // the destroy at the end runs with this config
 	)

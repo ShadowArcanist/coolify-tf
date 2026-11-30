@@ -138,7 +138,8 @@ func (f *coolifyEmulator) createService(w http.ResponseWriter, r *http.Request, 
 			for k := range emulatorServiceTemplates {
 				names = append(names, k)
 			}
-			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Service not found.", "valid_service_types": names})
+			// An unknown type falls through to the last branch of create_service.
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Invalid service type.", "valid_service_types": names})
 			return
 		}
 		s.ServiceType, s.Name = t, t+"-"+s.UUID
