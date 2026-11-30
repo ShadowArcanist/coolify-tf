@@ -283,36 +283,45 @@ func specRequestFields(t *testing.T, operationID string) map[string]bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var spec struct {
-		Paths map[string]map[string]struct {
-			OperationID string `json:"operationId"`
-			RequestBody struct {
-				Content map[string]struct {
-					Schema struct {
-						Properties map[string]json.RawMessage `json:"properties"`
-					} `json:"schema"`
-				} `json:"content"`
-			} `json:"requestBody"`
-		} `json:"paths"`
-	}
+	var spec map[string]any
 	if err := json.Unmarshal(raw, &spec); err != nil {
 		t.Fatal(err)
 	}
-	for _, ops := range spec.Paths {
-		for _, op := range ops {
-			if op.OperationID == operationID {
-				fields := map[string]bool{}
-				for name := range op.RequestBody.Content["application/json"].Schema.Properties {
-					fields[name] = true
-				}
-				for _, name := range specMissingFields[operationID] {
-					fields[name] = true
-				}
-				return fields
+	// resolve follows a {"$ref": "#/components/..."} to its target.
+	resolve := func(v any) map[string]any {
+		m, _ := v.(map[string]any)
+		for ref, ok := m["$ref"].(string); ok; ref, ok = m["$ref"].(string) {
+			var target any = spec
+			for _, part := range strings.Split(strings.TrimPrefix(ref, "#/"), "/") {
+				parent, _ := target.(map[string]any)
+				target = parent[part]
 			}
+			m, _ = target.(map[string]any)
+		}
+		return m
+	}
+	paths, _ := spec["paths"].(map[string]any)
+	for _, ops := range paths {
+		methods, _ := ops.(map[string]any)
+		for _, op := range methods {
+			o, ok := op.(map[string]any)
+			if !ok || o["operationId"] != operationID {
+				continue
+			}
+			fields := map[string]bool{}
+			content, _ := resolve(o["requestBody"])["content"].(map[string]any)
+			schema := resolve(resolve(content["application/json"])["schema"])
+			props, _ := schema["properties"].(map[string]any)
+			for name := range props {
+				fields[name] = true
+			}
+			for _, name := range specMissingFields[operationID] {
+				fields[name] = true
+			}
+			return fields
 		}
 	}
-	t.Fatalf("operation %s not found in spec", operationID)
+	t.Fatalf("operation %s not in api/openapi.json", operationID)
 	return nil
 }
 
