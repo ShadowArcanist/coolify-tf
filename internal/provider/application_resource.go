@@ -207,8 +207,16 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 			},
 			"destination_uuid": schema.StringAttribute{
 				MarkdownDescription: "UUID of the destination (Docker network) on the server. Needed when the server has more than one; " +
-					"Coolify ignores it when the server has only one. Changing it creates a new application.",
-				Optional: true, PlanModifiers: replace,
+					"Coolify ignores it when the server has only one. Changing it creates a new application. Coolify does not return it, " +
+					"so after an import the first apply only stores it.",
+				Optional: true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIf(
+					func(ctx context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+						resp.RequiresReplace = !req.StateValue.IsNull() // null after an import: nothing to compare
+					},
+					"Changing the destination will destroy and recreate the resource (not after an import, where it is unknown).",
+					"Changing the destination will destroy and recreate the resource (not after an import, where it is unknown).",
+				)},
 			},
 			"name": computedString("Name of the application. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. "+
 				"Default: a name that Coolify makes from the image or the repository.", trimmed()),

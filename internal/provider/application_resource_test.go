@@ -30,6 +30,7 @@ func TestAccApplication_replace(t *testing.T)    { tfresource.Test(t, testApplic
 func TestAccApplication_dockerfile(t *testing.T) { tfresource.Test(t, testApplicationDockerfile(t)) }
 func TestAccApplication_deployKey(t *testing.T)  { tfresource.Test(t, testApplicationDeployKey(t)) }
 func TestAccApplication_import(t *testing.T)     { tfresource.Test(t, testApplicationImport(t)) }
+func TestAccApplication_importGit(t *testing.T)  { tfresource.Test(t, testApplicationImportGit(t)) }
 func TestAccApplication_disappears(t *testing.T) { tfresource.Test(t, testApplicationDisappears(t)) }
 func TestAccApplication_validation(t *testing.T) { tfresource.Test(t, testApplicationValidation(t)) }
 
@@ -68,6 +69,11 @@ func TestApplication_replace(t *testing.T) {
 func TestApplication_import(t *testing.T) {
 	newDestinationTestEmulator(t)
 	tfresource.UnitTest(t, testApplicationImport(t))
+}
+
+func TestApplication_importGit(t *testing.T) {
+	newDestinationTestEmulator(t)
+	tfresource.UnitTest(t, testApplicationImportGit(t))
 }
 
 func TestApplication_disappears(t *testing.T) {
@@ -407,6 +413,30 @@ func testApplicationImport(t *testing.T) tfresource.TestCase {
 			ImportState:   true,
 			ImportStateId: "only/three/parts",
 			ExpectError:   regexp.MustCompile(`Expected <project_uuid>/<environment_uuid>/<server_uuid>/<application_uuid>`),
+		},
+	)
+}
+
+// testApplicationImportGit: Coolify's answer does not show which git source an application has,
+// so an import leaves the source block empty and the first plan updates the application from the
+// configured block, instead of replacing it.
+func testApplicationImportGit(t *testing.T) tfresource.TestCase {
+	config := testApplicationConfig(acctest.RandomWithPrefix("tfacc"), examplesRepoBlock("main"))
+	return applicationCase(t,
+		tfresource.TestStep{Config: config},
+		tfresource.TestStep{
+			Config:          config,
+			ResourceName:    applicationAddr,
+			ImportState:     true,
+			ImportStateKind: tfresource.ImportBlockWithID,
+			ImportStateIdFunc: func(s *terraform.State) (string, error) {
+				a := s.RootModule().Resources[applicationAddr].Primary.Attributes
+				return a["project_uuid"] + "/" + a["environment_uuid"] + "/" + a["server_uuid"] + "/" + a["uuid"], nil
+			},
+			ImportPlanChecks: tfresource.ImportPlanChecks{
+				PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(applicationAddr, plancheck.ResourceActionUpdate)},
+			},
+			ExpectNonEmptyPlan: true,
 		},
 	)
 }

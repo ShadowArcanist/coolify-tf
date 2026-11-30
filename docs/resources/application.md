@@ -115,7 +115,7 @@ resource "coolify_application" "proxy" {
 
 - `deploy_key` (Attributes) Build a private git repository that Coolify clones with a deploy key (a `coolify_private_key` whose public key the git host accepts). (see [below for nested schema](#nestedatt--deploy_key))
 - `description` (String) Description of the application. Omit it for no description (`""` is not allowed).
-- `destination_uuid` (String) UUID of the destination (Docker network) on the server. Needed when the server has more than one; Coolify ignores it when the server has only one. Changing it creates a new application.
+- `destination_uuid` (String) UUID of the destination (Docker network) on the server. Needed when the server has more than one; Coolify ignores it when the server has only one. Changing it creates a new application. Coolify does not return it, so after an import the first apply only stores it.
 - `docker_image` (Attributes) Run a Docker image. (see [below for nested schema](#nestedatt--docker_image))
 - `dockerfile` (Attributes) Build a Dockerfile that is not in a repository. Coolify reads the health check from its `HEALTHCHECK` and, on create, the port from its `EXPOSE`; a configured `ports_exposes` is set after the create. (see [below for nested schema](#nestedatt--dockerfile))
 - `domains` (List of String) URLs that the proxy routes to the application, e.g. `https://app.example.com`, in the form Coolify stores them: lower case, without a port (set the container port in `ports_exposes`). Default: a generated URL on the server's wildcard or sslip.io domain.

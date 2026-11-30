@@ -423,6 +423,7 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
 - GET cannot tell the git sources apart (public, deploy key, Dockerfile apps all have a
   `build_pack` and a `git_repository`), so the source comes from the state. After an import only
   `docker_image` is filled; the configured block is not a source change (`sourceChanges`).
+  `destination_uuid` is not returned either: it replaces only when the state has one.
 - `coolify_application` keeps the placement (project, environment, server, destination) from
   the state, compares `git_public.repository` in Coolify's stored form
   (`normalizedGitRepository`), and refuses domains that Coolify would rewrite.
