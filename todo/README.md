@@ -22,15 +22,15 @@ it. The spec is not exact (AGENTS.md, quirk 12): the controller is the truth.
 | `coolify_application` | Docker image, public git, Dockerfile, deploy key done; GitHub/Gitea apps and more fields open | [04-applications.md](04-applications.md) |
 | Databases (9 types) | done; backups, health checks, URLs open | [05-databases.md](05-databases.md) |
 | `coolify_service` | done (templates, Compose files, URLs) | [06-services.md](06-services.md) |
-| Environment variables (resource and shared) | **next** | [07-environment-variables.md](07-environment-variables.md) |
-| Other resources (tags, S3, git apps, tokens, storages, tasks, settings) | todo | [08-other-resources.md](08-other-resources.md) |
+| Environment variables (resource and shared) | done | [07-environment-variables.md](07-environment-variables.md) |
+| Other resources (tags, S3, git apps, tokens, storages, tasks, settings) | **next** | [08-other-resources.md](08-other-resources.md) |
 | Operations that are not resources (deploy, start, logs) | decide per item | [09-actions-and-out-of-scope.md](09-actions-and-out-of-scope.md) |
 | CI test infrastructure for servers and deploys | todo, blocks 02/04/05/06 acceptance | [10-ci-test-infrastructure.md](10-ci-test-infrastructure.md) |
 | First release (GPG, environment, rulesets, Registry) | todo | [11-release.md](11-release.md) |
 | Provider and tooling gaps (devkit, emulator, upgrades) | todo | [12-provider-and-tooling.md](12-provider-and-tooling.md) |
 
 The API has 35 objects that can be resources, 16 settings and 52 read-only lookups
-(`aube run devkit missing` in the devkit). The provider has 16 resources and 5 data sources.
+(`aube run devkit missing` in the devkit). The provider has 23 resources and 5 data sources.
 
 ## Order and why
 

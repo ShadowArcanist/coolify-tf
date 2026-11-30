@@ -1,5 +1,9 @@
 # 07 Environment variables
 
+**Done (2026-11-30):** all 7 resources (resource and shared variables). Facts in AGENTS.md
+"Environment variables". Open: the bulk endpoint (`PATCH .../envs/bulk`) as a map resource if
+users ask for it, and a sweeper for leftover `TFACC_*` team variables after failed local runs.
+
 Two families:
 
 - **Resource variables** on an application, a database or a service:
@@ -47,13 +51,30 @@ Services: [ServicesController.php#L1457-L1962](https://github.com/coollabsio/coo
 - Preview variables (`is_preview = true`) are separate rows with the same key.
 - Changing a variable does not restart or redeploy the resource (see [09](09-actions-and-out-of-scope.md)).
 
-### Design choice (ask the user)
+### Decided (2026-11-30)
 
-- One resource per variable (above). Clear diffs and imports; many API calls for many
-  variables (watch the rate limit of 200/min: the client retries 429).
-- Or one `coolify_application_envs` resource with a map, written with the bulk PATCH. Fewer
-  calls, but one variable change rewrites all and import is harder.
-- Proposal: per variable first; add the map resource later if users ask for it.
+One resource per variable, for resource variables (`coolify_application_env`,
+`coolify_database_env`, `coolify_service_env`) and shared variables (`coolify_team_env`,
+`coolify_project_env`, `coolify_project_environment_env`, `coolify_server_env`), on one shared
+implementation like the databases.
+
+### Verified at v4.7.10
+
+- Key: trimmed, `^[A-Za-z_][A-Za-z0-9_.]*$`, max 255 (`ValidationPatterns::environmentVariableKeyRules`).
+- Application: `key, value, is_preview, is_literal, is_multiline, is_shown_once, is_runtime,
+  is_buildtime, comment` ([#L4661](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L4661));
+  defaults: runtime and buildtime true, the others false. Create answers `{uuid}`; 409 when the
+  key exists (per preview/non-preview). Update finds the variable by `key` + `is_preview`
+  ([#L4311](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L4311)),
+  sets `value` only when sent; 404 "Environment variable not found.".
+- Database and service: `key, value, is_literal, is_multiline, is_shown_once, comment` (no
+  preview, runtime or buildtime); no allowed-fields check. The spec lacks `comment` there and
+  `is_runtime`, `is_buildtime`, `comment` for applications (`specMissingFields`).
+- List (`GET .../envs`) returns uuid, key, the flags and comment; `value` and `real_value` only
+  with `read:sensitive`, never when `is_shown_once`.
+- Shared ([SharedEnvironmentVariablesController.php#L167-L300](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/SharedEnvironmentVariablesController.php#L167)):
+  integer `id` (create answers `{id}`), the key can change on update (409 when it exists), no GET
+  of one variable: read from the list.
 
 ## Shared variables
 
