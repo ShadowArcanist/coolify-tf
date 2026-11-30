@@ -28,9 +28,9 @@ with a related resource.
 
 ## Coolify emulator (`internal/provider/coolify_emulator_test.go`)
 
-- It grows with every resource. When it passes ~1500 lines, split it per area
-  (`coolify_emulator_projects_test.go`, `..._private_keys_test.go`) with the shared parts
-  (`readInput`, `validationErrors`, routing) in the main file.
+- Split per area since 2026-11-30 (`coolify_emulator_<area>_test.go`); the shared parts
+  (`readInput`, `validationErrors`, routing) are in `coolify_emulator_test.go`. Add a new area
+  in its own file.
 - It copies Coolify's behavior; cite the controller lines in a comment for every rule.
 - It runs requests one at a time, so it cannot show races of the real API (example: two
   parallel creates of the same private key get another message). Acceptance tests catch them.

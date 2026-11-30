@@ -54,7 +54,8 @@ internal/provider/
   <name>_resource_test.go    test cases, run against real Coolify and the emulator
   <name>_data_source.go      one file per data source (lookups by uuid or name)
   data_sources_test.go       data source test cases
-  coolify_emulator_test.go   Coolify emulator: in-memory Coolify API for tests (httptest)
+  coolify_emulator_test.go   Coolify emulator: in-memory Coolify API for tests (httptest), routing and shared checks
+  coolify_emulator_<area>_test.go   one file per API area (projects, private_keys, servers, applications, databases)
 examples/                    examples used by the docs
 docs/                        generated, do not edit by hand
 tools/                       pinned tools (tfplugindocs, golangci-lint)
