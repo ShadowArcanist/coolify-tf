@@ -39,7 +39,7 @@ See [`docs/`](docs/) for every resource.
 
 ```shell
 make build     # go build ./...
-make test      # unit tests and tests against a fake Coolify API (no instance needed)
+make test      # unit tests and tests against the Coolify emulator (no instance needed)
 make testacc   # acceptance tests against a real Coolify instance (see below)
 make generate  # format examples and regenerate docs/
 make lint      # golangci-lint, pinned in tools/golangci-lint

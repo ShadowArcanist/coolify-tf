@@ -1,7 +1,7 @@
 name: Test
 
 # Every pull request and every push to main: build, lint, generated files, known
-# vulnerabilities, the workflows themselves, the fake API tests on each supported Terraform
+# vulnerabilities, the workflows themselves, the emulator tests on each supported Terraform
 # version, and the acceptance tests against a throwaway Coolify that the job starts on its own
 # runner (the version of api/README.md). No job uses a secret, so pull requests from forks run
 # everything. The release workflow calls this workflow before it publishes.
@@ -120,7 +120,7 @@ jobs:
         uses: jdx/jactionlint@v2.6.0
 
   unit:
-    name: Fake API tests (Terraform ${{ matrix.terraform }})
+    name: Emulator tests (Terraform ${{ matrix.terraform }})
     needs: check
     permissions:
       contents: read
@@ -152,7 +152,7 @@ jobs:
           terraform_version: ${{ matrix.terraform }}
           terraform_wrapper: false
 
-      # Without TF_ACC the TestAcc* tests skip; the Test* tests run against the fake API.
+      # Without TF_ACC the TestAcc* tests skip; the Test* tests run against the Coolify emulator.
       - name: Run the tests
         run: go test -v -cover -timeout=10m ./...
 

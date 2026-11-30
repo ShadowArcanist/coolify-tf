@@ -16,20 +16,20 @@ import (
 	"unicode/utf8"
 )
 
-// fakeCoolify is an in-memory Coolify API for the TestProject_* tests. It
-// copies the behavior of Coolify v4.7.10 for the endpoints the provider uses
+// coolifyEmulator is the Coolify emulator: an in-memory Coolify API for the TestProject_*
+// tests. It behaves like Coolify v4.7.10 for the endpoints the provider uses
 // (app/Http/Controllers/Api/ProjectController.php, bootstrap/helpers/api.php,
 // app/Support/ValidationPatterns.php): status codes, answer shapes, 422 for
 // unknown fields, Laravel's TrimStrings/ConvertEmptyStringsToNull input
 // handling and null for a missing description.
 //
-// newFakeCoolify points COOLIFY_ENDPOINT/COOLIFY_TOKEN at it, so the same
-// test cases run against the fake and against a real instance.
+// newCoolifyEmulator points COOLIFY_ENDPOINT/COOLIFY_TOKEN at it, so the same
+// test cases run against the emulator and against a real instance.
 //
 // At the end of the test it fails if any request was rejected (4xx/5xx other
 // than 404 on GET/DELETE) or did not carry the expected headers: the "API accepts every
 // request" check of the resource contract.
-type fakeCoolify struct {
+type coolifyEmulator struct {
 	t     *testing.T
 	token string
 
@@ -42,11 +42,11 @@ type fakeCoolify struct {
 
 	mu       sync.Mutex
 	nextID   int
-	projects map[string]*fakeProject
-	requests []fakeRequest
+	projects map[string]*emulatedProject
+	requests []emulatedRequest
 }
 
-type fakeProject struct {
+type emulatedProject struct {
 	ID          int
 	UUID        string
 	Name        string
@@ -54,21 +54,21 @@ type fakeProject struct {
 	CreatedAt   string
 }
 
-type fakeRequest struct {
+type emulatedRequest struct {
 	Method, Path, Body string
 	Status             int
 	Header             http.Header
 }
 
-const fakeDevkitRun = "fake-run"
+const emulatorDevkitRun = "emulator-run"
 
-func newFakeCoolify(t *testing.T) *fakeCoolify {
+func newCoolifyEmulator(t *testing.T) *coolifyEmulator {
 	t.Helper()
-	f := &fakeCoolify{t: t, token: "fake-token", projects: map[string]*fakeProject{}}
+	f := &coolifyEmulator{t: t, token: "emulator-token", projects: map[string]*emulatedProject{}}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Setenv(EnvEndpoint, srv.URL+"/api/v1")
 	t.Setenv(EnvToken, f.token)
-	t.Setenv(EnvDevkitRun, fakeDevkitRun)
+	t.Setenv(EnvDevkitRun, emulatorDevkitRun)
 	t.Cleanup(func() {
 		srv.Close()
 		f.checkRequests()
@@ -76,11 +76,11 @@ func newFakeCoolify(t *testing.T) *fakeCoolify {
 	return f
 }
 
-func (f *fakeCoolify) checkRequests() {
+func (f *coolifyEmulator) checkRequests() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.requests) == 0 {
-		f.t.Error("fake Coolify API received no requests")
+		f.t.Error("Coolify emulator received no requests")
 	}
 	for _, r := range f.requests {
 		// 404 on GET/DELETE means "already gone" (Read after a delete, CheckDestroy,
@@ -93,8 +93,8 @@ func (f *fakeCoolify) checkRequests() {
 		if ua := r.Header.Get("User-Agent"); !strings.HasPrefix(ua, "terraform-provider-coolify/") {
 			f.t.Errorf("%s %s: User-Agent = %q, want terraform-provider-coolify/<version>", r.Method, r.Path, ua)
 		}
-		if got := r.Header.Get("X-Devkit-Run"); got != fakeDevkitRun {
-			f.t.Errorf("%s %s: X-Devkit-Run = %q, want %q", r.Method, r.Path, got, fakeDevkitRun)
+		if got := r.Header.Get("X-Devkit-Run"); got != emulatorDevkitRun {
+			f.t.Errorf("%s %s: X-Devkit-Run = %q, want %q", r.Method, r.Path, got, emulatorDevkitRun)
 		}
 	}
 }
@@ -110,19 +110,19 @@ func (s *statusRecorder) WriteHeader(code int) {
 	s.ResponseWriter.WriteHeader(code)
 }
 
-func (f *fakeCoolify) serve(w http.ResponseWriter, r *http.Request) {
+func (f *coolifyEmulator) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.route(rec, r, body)
-	f.requests = append(f.requests, fakeRequest{
+	f.requests = append(f.requests, emulatedRequest{
 		Method: r.Method, Path: r.URL.Path, Body: string(body), Status: rec.status, Header: r.Header.Clone(),
 	})
 }
 
-func (f *fakeCoolify) route(w http.ResponseWriter, r *http.Request, body []byte) {
+func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 	if r.Header.Get("Authorization") != "Bearer "+f.token {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"message": "Unauthenticated."})
 		return
@@ -145,16 +145,16 @@ func (f *fakeCoolify) route(w http.ResponseWriter, r *http.Request, body []byte)
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"message": "Method not allowed."})
 		}
 	default:
-		// The fake only knows the project endpoints; anything else is a test bug.
-		f.t.Errorf("fake Coolify API: unexpected request %s %s", r.Method, r.URL.Path)
+		// The emulator only knows the project endpoints; anything else is a test bug.
+		f.t.Errorf("Coolify emulator: unexpected request %s %s", r.Method, r.URL.Path)
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Not found."})
 	}
 }
 
 var (
 	// ValidationPatterns::NAME_PATTERN and DESCRIPTION_PATTERN.
-	fakeNamePattern        = regexp.MustCompile(`^[\p{L}\p{M}\p{N}\s\-_.@/&()#,:+]+$`)
-	fakeDescriptionPattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N}\s\-_.,!?()'"+=*@/&]+$`)
+	emulatorNamePattern        = regexp.MustCompile(`^[\p{L}\p{M}\p{N}\s\-_.@/&()#,:+]+$`)
+	emulatorDescriptionPattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N}\s\-_.,!?()'"+=*@/&]+$`)
 )
 
 // readInput copies validateIncomingRequest() and Laravel's global
@@ -204,7 +204,7 @@ func validateProject(w http.ResponseWriter, input map[string]any, nameRequired b
 		} else if n > 255 {
 			addErr("name", "The name may not be greater than 255 characters.")
 		}
-		if !fakeNamePattern.MatchString(name) {
+		if !emulatorNamePattern.MatchString(name) {
 			addErr("name", "The name may only contain letters (including Unicode), numbers, spaces, and these characters: - _ . / @ & ( ) # , : +")
 		}
 	default:
@@ -217,7 +217,7 @@ func validateProject(w http.ResponseWriter, input map[string]any, nameRequired b
 		if utf8.RuneCountInString(desc) > 255 {
 			addErr("description", "The description may not be greater than 255 characters.")
 		}
-		if !fakeDescriptionPattern.MatchString(desc) {
+		if !emulatorDescriptionPattern.MatchString(desc) {
 			addErr("description", "The description may only contain letters (including Unicode), numbers, spaces, and common punctuation: - _ . , ! ? ( ) ' \" + = * / @ &")
 		}
 	default:
@@ -242,15 +242,15 @@ func validateProject(w http.ResponseWriter, input map[string]any, nameRequired b
 	return true
 }
 
-func (f *fakeCoolify) createProject(w http.ResponseWriter, r *http.Request, body []byte) {
+func (f *coolifyEmulator) createProject(w http.ResponseWriter, r *http.Request, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok || !validateProject(w, input, true) {
 		return
 	}
 	f.nextID++
-	p := &fakeProject{
+	p := &emulatedProject{
 		ID:   f.nextID,
-		UUID: fakeUUID(),
+		UUID: emulatorUUID(),
 		Name: stringOrEmpty(input["name"]),
 		// The model mutator keeps null as null (v4.7; strip_tags only runs on a string).
 		Description: stringOrNil(input["description"]),
@@ -261,7 +261,7 @@ func (f *fakeCoolify) createProject(w http.ResponseWriter, r *http.Request, body
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": p.UUID})
 }
 
-func (f *fakeCoolify) getProject(w http.ResponseWriter, uuid string) {
+func (f *coolifyEmulator) getProject(w http.ResponseWriter, uuid string) {
 	if f.failReadAfterCreate && uuid == f.justCreated {
 		f.failReadAfterCreate = false
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"message": "Server Error"})
@@ -288,7 +288,7 @@ func (f *fakeCoolify) getProject(w http.ResponseWriter, uuid string) {
 	})
 }
 
-func (f *fakeCoolify) updateProject(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+func (f *coolifyEmulator) updateProject(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok || !validateProject(w, input, false) {
 		return
@@ -308,7 +308,7 @@ func (f *fakeCoolify) updateProject(w http.ResponseWriter, r *http.Request, uuid
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": p.UUID, "name": p.Name, "description": p.Description})
 }
 
-func (f *fakeCoolify) deleteProject(w http.ResponseWriter, uuid string) {
+func (f *coolifyEmulator) deleteProject(w http.ResponseWriter, uuid string) {
 	if _, ok := f.projects[uuid]; !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Project not found."})
 		return
@@ -337,8 +337,8 @@ func stringOrNil(v any) *string {
 	return nil
 }
 
-// fakeUUID returns a random lowercase id like the uuids Coolify returns.
-func fakeUUID() string {
+// emulatorUUID returns a random lowercase id like the uuids Coolify returns.
+func emulatorUUID() string {
 	const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
 	b := make([]byte, 24)
 	_, _ = rand.Read(b)

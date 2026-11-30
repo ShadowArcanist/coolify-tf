@@ -26,7 +26,7 @@ Terraform provider for [Coolify](https://coolify.io).
 | Go | 1.26 (`go.mod`) | `toolchain` in `go.mod` names the newest 1.26 patch: CI and releases build with it (security fixes); raise it when govulncheck reports the standard library |
 | terraform-plugin-framework | v1.19 | provider, resources |
 | terraform-plugin-framework-validators | v0.19 | plan-time validation |
-| terraform-plugin-testing | v1.16 | acceptance and fake API tests |
+| terraform-plugin-testing | v1.16 | acceptance and emulator tests |
 | tfplugindocs | v0.25 | `docs/`, pinned in `tools/go.mod` (Go `tool` directive) |
 | golangci-lint | v2.15 | pinned in `tools/golangci-lint/go.mod` (own module, as upstream recommends) |
 | govulncheck | v1.10 | pinned in `tools/govulncheck/go.mod` (own module) |
@@ -44,8 +44,8 @@ internal/client/             hand-written typed API client
 internal/provider/
   provider.go                provider schema and Configure (endpoint, token)
   <name>_resource.go         one file per resource
-  <name>_resource_test.go    test cases, run against real Coolify and the fake
-  fake_coolify_test.go       in-memory Coolify API for tests (httptest)
+  <name>_resource_test.go    test cases, run against real Coolify and the emulator
+  coolify_emulator_test.go       Coolify emulator: in-memory Coolify API for tests (httptest)
 examples/                    examples used by the docs
 docs/                        generated, do not edit by hand
 tools/                       pinned tools (tfplugindocs, golangci-lint)
@@ -90,7 +90,7 @@ The client sends `Authorization: Bearer <token>`, `Accept: application/json`,
    - Import: `ImportStatePassthroughID` on `uuid`.
    - Normalise what Coolify normalises (see quirks), so the second plan is empty.
 4. Register it in `CoolifyProvider.Resources`.
-5. Fake API: add the endpoints to `fake_coolify_test.go`, copying the controller
+5. Coolify emulator: add the endpoints to `coolify_emulator_test.go`, copying the controller
    (allowed fields, validation messages, status codes, answer shapes).
 6. Tests (`<name>_resource_test.go`), see below.
 7. Example `examples/resources/coolify_<name>/resource.tf`, `import.sh` and `import-by-string-id.tf`
@@ -112,7 +112,7 @@ Every resource must pass these checks. The devkit shows them per resource.
 | delete | destroy removes it, GET is 404 after | `CheckDestroy` expects `client.IsNotFound` |
 | disappears | deleted in the UI means plan creates it again | `Check` deletes it via API, `ExpectNonEmptyPlan: true`, plan action Create |
 | sensitive | secrets are marked sensitive | `Sensitive: true` in the schema, schema unit test |
-| accepted | the API accepts every request | fake API fails the test on any 4xx/5xx except 404 on GET/DELETE; the devkit proxy does the same for real runs |
+| accepted | the API accepts every request | the Coolify emulator fails the test on any 4xx/5xx except 404 on GET/DELETE; the devkit proxy does the same for real runs |
 
 ## Test patterns
 
@@ -120,18 +120,18 @@ Every resource must pass these checks. The devkit shows them per resource.
   It runs twice:
   - `TestAcc<Name>_<case>` with `resource.Test`: real Coolify, needs `TF_ACC=1`,
     `COOLIFY_ENDPOINT`, `COOLIFY_TOKEN`. Skipped otherwise.
-  - `Test<Name>_<case>` with `resource.UnitTest` after `newFakeCoolify(t)`: the fake API,
+  - `Test<Name>_<case>` with `resource.UnitTest` after `newCoolifyEmulator(t)`: the Coolify emulator,
     always runs with `go test ./...`.
   The case reads endpoint and token from the environment, so the same steps hit both.
 - Case names: `_basic` (create, read, idempotent, delete), `_update`, `_replace` (if needed),
-  `_import`, `_disappears`. Extra fake-only tests: `_validation`, `_schema`.
+  `_import`, `_disappears`. Extra emulator-only tests: `_validation`, `_schema`.
 - Names of real resources start with `tfacc-` (`acctest.RandomWithPrefix("tfacc")`) so
   leftovers are easy to find and delete.
 - Checks that call the API use `testClient(t)` (same env as the provider).
-- The fake API copies Coolify: if you change it, cite the controller lines in a comment.
+- The Coolify emulator copies Coolify: if you change it, cite the controller lines in a comment.
 - Commands:
   ```shell
-  go test ./... -count=1                                   # unit + fake API tests
+  go test ./... -count=1                                   # unit + emulator tests
   TF_ACC=1 go test ./internal/provider -run TestAccProject -count=1 -v   # real Coolify
   ```
 
@@ -256,7 +256,7 @@ jactionlint           # only when .github/ changed (profile in .github/jactionli
 ## CI and releases
 
 `.github/workflows/test.yaml` runs every check above on each pull request and push to main,
-the fake API tests on Terraform 1.14 to 1.17, and the acceptance tests against a throwaway
+the emulator tests on Terraform 1.14 to 1.17, and the acceptance tests against a throwaway
 Coolify that the job starts on its own runner (`.github/scripts/coolify-up.sh`: the version and
 commit of `api/README.md`, files from that commit, a token with `read`, `write` and `delete`).
 No test job uses a secret, so pull requests from forks get the same checks. Moving to a new
@@ -289,7 +289,7 @@ cd ../terraform-devkit
 aube run devkit doctor --json                     # go, terraform, this repo, build, instance
 aube run devkit build                             # go install into the devkit (dev_overrides)
 aube run devkit resource coolify_<name> --json    # contract checks and field gaps
-aube run devkit test --resource coolify_<name> --suite all   # fake API + acceptance
+aube run devkit test --resource coolify_<name> --suite all   # emulator + acceptance
 aube run devkit scenario <scenario> apply --json  # Terraform apply + the scenario checks
 aube run devkit scenario <scenario> destroy
 aube run devkit cleanup                           # tfacc- leftovers on the instance
