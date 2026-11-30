@@ -29,6 +29,7 @@ Terraform provider for [Coolify](https://coolify.io).
 | terraform-plugin-testing | v1.16 | acceptance and fake API tests |
 | tfplugindocs | v0.25 | `docs/`, pinned in `tools/go.mod` (Go `tool` directive) |
 | golangci-lint | v2.15 | pinned in `tools/golangci-lint/go.mod` (own module, as upstream recommends) |
+| govulncheck | v1.10 | pinned in `tools/govulncheck/go.mod` (own module) |
 | Terraform CLI | >= 1.0 for users; tests use the `terraform` on `PATH` | |
 
 ## Layout
@@ -248,7 +249,30 @@ gofmt -l .            # must print nothing
 make lint             # golangci-lint
 go test ./... -count=1
 go generate ./...     # then git status must show no changes in docs/ or examples/
+go tool -modfile=tools/govulncheck/go.mod govulncheck ./...
+jactionlint           # only when .github/ changed (profile in .github/jactionlint.yaml)
 ```
+
+## CI and releases
+
+`.github/workflows/test.yaml` runs every check above on each pull request and push to main,
+the fake API tests on Terraform 1.14 to 1.17, and the acceptance tests on main only.
+`release.yaml` runs on a version tag: the tests, then GoReleaser with GPG signing and build
+provenance attestations. Rules for every workflow change (`jactionlint` enforces most):
+
+- `permissions: {}` at the top; each job gets only what it needs, with a comment for each
+  write permission. `cache-mode: none` (no cache poisoning), `persist-credentials: false`,
+  a `timeout-minutes` and a fixed runner label (`ubuntu-26.04`, never `-latest`).
+- Pass `${{ }}` values to scripts through `env:`, never inside `run:`.
+- Actions are locked in `.github/workflows/actions.lock`. After changing a `uses:`, run
+  `gh actions-lock` (extension `github/gh-actions-lock`) and commit the lockfile. Never edit
+  it by hand. Tools take exact versions (Terraform, GoReleaser).
+- Secrets live only in environments: `acceptance` (`COOLIFY_ENDPOINT`, `COOLIFY_TOKEN`; the
+  job runs when the repository variable `ACCEPTANCE_TESTS` is `true`) and `release`
+  (`GPG_PRIVATE_KEY`, `PASSPHRASE`; restrict it to version tags and require a reviewer).
+
+Release: add a `## X.Y.Z (date)` section to `CHANGELOG.md`, then push the tag `vX.Y.Z` on a
+commit of main. The workflow refuses tags that are not on main or have no changelog section.
 
 ## Check your work with the devkit
 

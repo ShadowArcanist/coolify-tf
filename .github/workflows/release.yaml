@@ -1,0 +1,96 @@
+name: Release
+
+# A pushed version tag (v1.2.3, v1.2.3-rc.1) on a commit of main releases the provider: all
+# tests first, then GoReleaser builds, signs the checksums with the GPG key of the "release"
+# environment and publishes the GitHub release that the Terraform Registry reads. The archives
+# and the checksum file get a build provenance attestation.
+on:
+  push:
+    tags:
+      - v[0-9]+.[0-9]+.[0-9]+
+      - v[0-9]+.[0-9]+.[0-9]+-*
+
+permissions: {}
+
+cache-mode: none
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+  queue: max
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Test
+    permissions:
+      contents: read
+    uses: $/.github/workflows/test.yaml
+
+  release:
+    name: Publish release
+    needs: test
+    permissions:
+      contents: write # create the GitHub release and upload the archives
+      id-token: write # sign the build provenance attestations
+      attestations: write # store the build provenance attestations
+    environment:
+      name: release
+    runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          # GoReleaser reads the earlier tags.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Only commits of main are released.
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$TAG is not on main"
+            exit 1
+          fi
+          # The changelog has a dated section for the version (not "(Unreleased)").
+          version="${TAG#v}"
+          heading="$(awk -v h="## $version (" 'index($0, h) == 1 { print; exit }' CHANGELOG.md)"
+          if [ -z "$heading" ] || [ "$heading" = "## $version (Unreleased)" ]; then
+            echo "::error::CHANGELOG.md has no dated \"## $version (date)\" section"
+            exit 1
+          fi
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Import the GPG signing key
+        id: gpg
+        uses: crazy-max/ghaction-import-gpg@v7.0.0
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.PASSPHRASE }}
+
+      - name: Build, sign and publish
+        uses: goreleaser/goreleaser-action@v7.3.0
+        with:
+          version: v2.20.3
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GPG_FINGERPRINT: ${{ steps.gpg.outputs.fingerprint }}
+
+      - name: Attest the build provenance
+        uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/*_SHA256SUMS

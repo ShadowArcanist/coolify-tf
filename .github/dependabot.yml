@@ -1,32 +1,43 @@
-# See GitHub's documentation for more information on this file:
-# https://docs.github.com/en/code-security/supply-chain-security/keeping-your-dependencies-updated-automatically/configuration-options-for-dependency-updates
+# Dependency updates. Every update waits 7 days after its release (cooldown), so a hijacked
+# release is usually found and pulled before it reaches this repository.
+# https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 version: 2
 updates:
-  # Maintain dependencies for Go modules
-  - package-ecosystem: "gomod"
-    directory: "/"
+  # The provider's Go modules.
+  - package-ecosystem: gomod
+    directory: /
     schedule:
-      # Check for updates to Go modules every weekday
-      interval: "daily"
+      interval: daily
+    cooldown:
+      default-days: 7
     groups:
-      # Group all terraform-plugin-(go|sdk|framework|testing) dependencies together
-      "terraform-plugin":
+      # terraform-plugin-(go|framework|framework-validators|testing) move together.
+      terraform-plugin:
         patterns:
-          - "github.com/hashicorp/terraform-plugin-*"
-  - package-ecosystem: "gomod"
+          - github.com/hashicorp/terraform-plugin-*
+
+  # Pinned tools, each in its own module: tfplugindocs, golangci-lint, govulncheck.
+  - package-ecosystem: gomod
     directories:
-      - "/tools"
-      - "/tools/golangci-lint"
+      - /tools
+      - /tools/golangci-lint
+      - /tools/govulncheck
     schedule:
-      interval: "weekly"
-  - package-ecosystem: "github-actions"
-    directory: "/"
-    groups:
-      "github-actions":
-        patterns:
-          - "*" # Group all GitHub Actions dependencies together
+      interval: weekly
+    cooldown:
+      default-days: 7
+
+  # Actions; Dependabot updates .github/workflows/actions.lock in the same pull request.
+  - package-ecosystem: github-actions
+    directory: /
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: weekly
+      day: monday
       time: "09:00"
-      timezone: "Etc/UTC"
+      timezone: Etc/UTC
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"

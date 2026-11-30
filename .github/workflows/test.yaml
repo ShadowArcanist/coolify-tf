@@ -1,0 +1,196 @@
+name: Test
+
+# Every pull request and every push to main: build, lint, generated files, known
+# vulnerabilities, the workflows themselves, and the fake API tests on each supported
+# Terraform version. Acceptance tests against a real Coolify run only on main and by hand,
+# never for pull requests (they use the "acceptance" environment's secrets).
+# The release workflow calls this workflow before it publishes.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+  workflow_call:
+
+permissions: {}
+
+cache-mode: none
+
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Build, lint and generated files
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # go generate formats the examples with terraform fmt.
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Build
+        run: go build -v ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Check formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::Run gofmt -s -w . on: $unformatted"
+            exit 1
+          fi
+
+      - name: Lint
+        run: make lint
+
+      - name: Check that go.mod and go.sum are tidy
+        run: |
+          for module in . tools tools/golangci-lint tools/govulncheck; do
+            (cd "$module" && go mod tidy -diff) || { echo "::error::Run go mod tidy in $module"; exit 1; }
+          done
+
+      - name: Check generated docs and examples
+        run: |
+          go generate ./...
+          git diff --compact-summary --exit-code || {
+            echo "::error::Run go generate ./... and commit the changes"
+            exit 1
+          }
+
+  vulnerabilities:
+    name: Known vulnerabilities
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Run govulncheck
+        run: go tool -modfile=tools/govulncheck/go.mod govulncheck ./...
+
+  workflows:
+    name: Workflows
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # Workflows, dependabot.yml and actions.lock, with .github/jactionlint.yaml.
+      - name: Lint the workflows
+        uses: jdx/jactionlint@v2.6.0
+
+  unit:
+    name: Fake API tests (Terraform ${{ matrix.terraform }})
+    needs: check
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        terraform:
+          - 1.14.9
+          - 1.15.9
+          - 1.16.7
+          - 1.17.2
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: ${{ matrix.terraform }}
+          terraform_wrapper: false
+
+      # Without TF_ACC the TestAcc* tests skip; the Test* tests run against the fake API.
+      - name: Run the tests
+        run: go test -v -cover -timeout=10m ./...
+
+  acceptance:
+    name: Acceptance tests
+    needs: unit
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.ACCEPTANCE_TESTS == 'true' }}
+    permissions:
+      contents: read
+    environment:
+      name: acceptance
+    runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
+    timeout-minutes: 30
+    # One run at a time against the one test instance.
+    concurrency:
+      group: acceptance
+      cancel-in-progress: false
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Run the acceptance tests
+        env:
+          TF_ACC: "1"
+          COOLIFY_ENDPOINT: ${{ secrets.COOLIFY_ENDPOINT }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: go test -v -cover -timeout=30m -run '^TestAcc' ./internal/provider/
