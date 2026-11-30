@@ -237,19 +237,21 @@ func TestClient_retriesTooManyRequests(t *testing.T) {
 // "This field is not allowed." for any other field.
 func TestRequestsMatchSpec(t *testing.T) {
 	for opID, req := range map[string]any{
-		"create-project":                 CreateProjectRequest{},
-		"update-project-by-uuid":         UpdateProjectRequest{},
-		"create-private-key":             CreatePrivateKeyRequest{},
-		"update-private-key":             UpdatePrivateKeyRequest{},
-		"create-environment":             CreateEnvironmentRequest{},
-		"update-environment":             UpdateEnvironmentRequest{},
-		"create-server":                  CreateServerRequest{},
-		"update-server-by-uuid":          UpdateServerRequest{},
-		"create-server-destination":      CreateDestinationRequest{},
-		"update-destination-by-uuid":     UpdateDestinationRequest{},
-		"create-dockerimage-application": CreateDockerImageApplicationRequest{},
-		"create-public-application":      CreatePublicApplicationRequest{},
-		"update-application-by-uuid":     UpdateApplicationRequest{},
+		"create-project":                        CreateProjectRequest{},
+		"update-project-by-uuid":                UpdateProjectRequest{},
+		"create-private-key":                    CreatePrivateKeyRequest{},
+		"update-private-key":                    UpdatePrivateKeyRequest{},
+		"create-environment":                    CreateEnvironmentRequest{},
+		"update-environment":                    UpdateEnvironmentRequest{},
+		"create-server":                         CreateServerRequest{},
+		"update-server-by-uuid":                 UpdateServerRequest{},
+		"create-server-destination":             CreateDestinationRequest{},
+		"update-destination-by-uuid":            UpdateDestinationRequest{},
+		"create-dockerimage-application":        CreateDockerImageApplicationRequest{},
+		"create-public-application":             CreatePublicApplicationRequest{},
+		"update-application-by-uuid":            UpdateApplicationRequest{},
+		"create-dockerfile-application":         CreateDockerfileApplicationRequest{},
+		"create-private-deploy-key-application": CreateDeployKeyApplicationRequest{},
 	} {
 		allowed := specRequestFields(t, opID)
 		for _, field := range jsonFields(reflect.TypeOf(req)) {

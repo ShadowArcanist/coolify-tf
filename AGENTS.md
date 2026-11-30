@@ -411,6 +411,18 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
   normal token: keep them from the state (like `private_key`), never compare them on Read.
 - The model fills `manual_webhook_secret_*` with random values on create.
 - Create answers 201 `{uuid, domains}`; read the rest with GET.
+- **Dockerfile** ([#L2517](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L2517)):
+  `dockerfile` base64; create takes `ports_exposes` from the first `EXPOSE` (80 without one) and
+  ignores the request's, so the provider sends a configured port again right after the create.
+  Update accepts `dockerfile` only for apps made from a Dockerfile and reads `HEALTHCHECK` again.
+  GET hides `dockerfile` (Application `$hidden`).
+- **Deploy key** ([#L2283](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L2283)):
+  `private_key_uuid` required (404 "Private Key not found."); the repository is not rewritten;
+  update has no `private_key_uuid`, so a new key replaces the app; GET hides `private_key_id`.
+  A key that an application uses cannot be deleted (422).
+- GET cannot tell the git sources apart (public, deploy key, Dockerfile apps all have a
+  `build_pack` and a `git_repository`), so the source comes from the state. After an import only
+  `docker_image` is filled; the configured block is not a source change (`sourceChanges`).
 - `coolify_application` keeps the placement (project, environment, server, destination) from
   the state, compares `git_public.repository` in Coolify's stored form
   (`normalizedGitRepository`), and refuses domains that Coolify would rewrite.

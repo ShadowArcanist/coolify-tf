@@ -8,7 +8,8 @@ import (
 
 // Application is the answer of GET /applications/{uuid}. Coolify returns about 150 fields; only
 // what the provider uses is decoded. The environment and the destination are in the answer only
-// as numeric ids. Commands and secrets are hidden from tokens without read:sensitive.
+// as numeric ids. Commands, the Dockerfile, the private key id and secrets are hidden from tokens
+// without read:sensitive.
 type Application struct {
 	UUID                    string  `json:"uuid"`
 	Name                    string  `json:"name"`
@@ -100,6 +101,27 @@ type CreatePublicApplicationRequest struct {
 	BuildPack     string `json:"build_pack"`
 }
 
+// CreateDockerfileApplicationRequest is the body of POST /applications/dockerfile (operationId
+// create-dockerfile-application). Dockerfile is base64 encoded. Coolify takes ports_exposes from
+// the Dockerfile's EXPOSE (80 without one), not from the request.
+type CreateDockerfileApplicationRequest struct {
+	ApplicationPlacement
+	ApplicationFields
+	Dockerfile string `json:"dockerfile"`
+}
+
+// CreateDeployKeyApplicationRequest is the body of POST /applications/private-deploy-key
+// (operationId create-private-deploy-key-application): a private git repository that Coolify
+// clones with a private key. The update cannot change the key.
+type CreateDeployKeyApplicationRequest struct {
+	ApplicationPlacement
+	ApplicationFields
+	GitRepository  string `json:"git_repository"`
+	GitBranch      string `json:"git_branch"`
+	BuildPack      string `json:"build_pack"`
+	PrivateKeyUUID string `json:"private_key_uuid"`
+}
+
 // UpdateApplicationRequest is the body of PATCH /applications/{uuid} (operationId
 // update-application-by-uuid). The source fields are set for the source of the application only.
 type UpdateApplicationRequest struct {
@@ -109,6 +131,8 @@ type UpdateApplicationRequest struct {
 	BuildPack               *string `json:"build_pack,omitempty"`
 	DockerRegistryImageName *string `json:"docker_registry_image_name,omitempty"`
 	DockerRegistryImageTag  *string `json:"docker_registry_image_tag,omitempty"`
+	// Dockerfile is base64 encoded; Coolify accepts it only for an application made from a Dockerfile.
+	Dockerfile *string `json:"dockerfile,omitempty"`
 }
 
 // CreateDockerImageApplication creates an application that runs a Docker image, without a
@@ -121,6 +145,18 @@ func (c *Client) CreateDockerImageApplication(ctx context.Context, req CreateDoc
 // deployment, and returns its uuid.
 func (c *Client) CreatePublicApplication(ctx context.Context, req CreatePublicApplicationRequest) (string, error) {
 	return c.createApplication(ctx, "/applications/public", req)
+}
+
+// CreateDockerfileApplication creates an application from a Dockerfile, without a deployment,
+// and returns its uuid.
+func (c *Client) CreateDockerfileApplication(ctx context.Context, req CreateDockerfileApplicationRequest) (string, error) {
+	return c.createApplication(ctx, "/applications/dockerfile", req)
+}
+
+// CreateDeployKeyApplication creates an application from a private git repository with a deploy
+// key, without a deployment, and returns its uuid.
+func (c *Client) CreateDeployKeyApplication(ctx context.Context, req CreateDeployKeyApplicationRequest) (string, error) {
+	return c.createApplication(ctx, "/applications/private-deploy-key", req)
 }
 
 func (c *Client) createApplication(ctx context.Context, path string, req any) (string, error) {

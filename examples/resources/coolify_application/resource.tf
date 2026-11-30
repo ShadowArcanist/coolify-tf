@@ -44,3 +44,44 @@ resource "coolify_application" "docs" {
     build_pack = "nixpacks"
   }
 }
+
+# A private repository that Coolify clones with a deploy key.
+variable "deploy_key" {
+  type      = string
+  sensitive = true
+  ephemeral = true
+}
+
+resource "coolify_private_key" "deploy" {
+  name                   = "api-deploy-key"
+  private_key_wo         = var.deploy_key
+  private_key_wo_version = 1
+}
+
+resource "coolify_application" "api" {
+  project_uuid     = coolify_project.example.uuid
+  environment_uuid = data.coolify_project_environment.production.uuid
+  server_uuid      = data.coolify_server.localhost.uuid
+  ports_exposes    = "3000"
+
+  deploy_key = {
+    repository       = "git@github.com:owner/api.git"
+    branch           = "main"
+    build_pack       = "nixpacks"
+    private_key_uuid = coolify_private_key.deploy.uuid
+  }
+}
+
+# A Dockerfile that is not in a repository.
+resource "coolify_application" "proxy" {
+  project_uuid     = coolify_project.example.uuid
+  environment_uuid = data.coolify_project_environment.production.uuid
+  server_uuid      = data.coolify_server.localhost.uuid
+
+  dockerfile = {
+    content = <<-EOT
+      FROM caddy:2-alpine
+      EXPOSE 80
+    EOT
+  }
+}

@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -55,6 +56,8 @@ type applicationResourceModel struct {
 	PortsExposes    types.String `tfsdk:"ports_exposes"`
 	DockerImage     types.Object `tfsdk:"docker_image"`
 	GitPublic       types.Object `tfsdk:"git_public"`
+	Dockerfile      types.Object `tfsdk:"dockerfile"`
+	DeployKey       types.Object `tfsdk:"deploy_key"`
 	HealthCheck     types.Object `tfsdk:"health_check"`
 	Limits          types.Object `tfsdk:"limits"`
 }
@@ -68,6 +71,17 @@ type gitPublicModel struct {
 	Repository types.String `tfsdk:"repository"`
 	Branch     types.String `tfsdk:"branch"`
 	BuildPack  types.String `tfsdk:"build_pack"`
+}
+
+type dockerfileModel struct {
+	Content types.String `tfsdk:"content"`
+}
+
+type deployKeyModel struct {
+	Repository     types.String `tfsdk:"repository"`
+	Branch         types.String `tfsdk:"branch"`
+	BuildPack      types.String `tfsdk:"build_pack"`
+	PrivateKeyUUID types.String `tfsdk:"private_key_uuid"`
 }
 
 type healthCheckModel struct {
@@ -97,6 +111,13 @@ type limitsModel struct {
 var (
 	dockerImageAttrTypes = map[string]attr.Type{"image": types.StringType, "tag": types.StringType}
 	gitPublicAttrTypes   = map[string]attr.Type{"repository": types.StringType, "branch": types.StringType, "build_pack": types.StringType}
+	dockerfileAttrTypes  = map[string]attr.Type{"content": types.StringType}
+	deployKeyAttrTypes   = map[string]attr.Type{
+		"repository": types.StringType, "branch": types.StringType, "build_pack": types.StringType, "private_key_uuid": types.StringType,
+	}
+	// applicationSources are the source blocks; a configuration sets exactly one.
+	applicationSources   = []string{"docker_image", "git_public", "dockerfile", "deploy_key"}
+	buildPacks           = []string{"nixpacks", "railpack", "static", "dockerfile", "dockercompose"}
 	healthCheckAttrTypes = map[string]attr.Type{
 		"enabled": types.BoolType, "path": types.StringType, "port": types.StringType, "host": types.StringType,
 		"method": types.StringType, "return_code": types.Int64Type, "scheme": types.StringType, "interval": types.Int64Type,
@@ -136,12 +157,23 @@ func computedInt64(description string) schema.Int64Attribute {
 	}
 }
 
-// sourceChanges replaces the application when its source block appears or goes away (another
-// source); a change inside the block is an update.
+// sourceChanges replaces the application when this source block replaces another one in the
+// state. A change inside the block is an update. After an import the state can have no source
+// block (Coolify's answer does not show which git source an application has): the configured
+// block is then not a change of source.
 func sourceChanges() planmodifier.Object {
 	return objectplanmodifier.RequiresReplaceIf(
 		func(ctx context.Context, req planmodifier.ObjectRequest, resp *objectplanmodifier.RequiresReplaceIfFuncResponse) {
-			resp.RequiresReplace = !req.State.Raw.IsNull() && req.StateValue.IsNull() != req.PlanValue.IsNull()
+			if req.State.Raw.IsNull() || req.PlanValue.IsNull() || !req.StateValue.IsNull() {
+				return
+			}
+			for _, name := range applicationSources {
+				var other types.Object
+				resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root(name), &other)...)
+				if !other.IsNull() {
+					resp.RequiresReplace = true
+				}
+			}
 		},
 		"Changing the source (another block) will destroy and recreate the resource.",
 		"Changing the source (another block) will destroy and recreate the resource.",
@@ -151,7 +183,8 @@ func sourceChanges() planmodifier.Object {
 func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "An application in Coolify, from a Docker image (`docker_image`) or a public git repository (`git_public`). " +
+		MarkdownDescription: "An application in Coolify. Set exactly one source: a Docker image (`docker_image`), a public git repository (`git_public`), " +
+			"a Dockerfile (`dockerfile`) or a private git repository with a deploy key (`deploy_key`); changing to another source creates a new application. " +
 			"Creating or changing it does not deploy it: deploy in the Coolify UI or with the API. " +
 			"Deleting it removes its containers, volumes and configuration from the server in the background.",
 		Attributes: map[string]schema.Attribute{
@@ -201,7 +234,7 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 			"ports_exposes": computedString("Container ports that the application listens on, comma separated, e.g. `3000` or `80,443`.",
 				stringvalidator.RegexMatches(portsExposesPattern, "must be port numbers separated by commas")),
 			"docker_image": schema.SingleNestedAttribute{
-				MarkdownDescription: "Run a Docker image. Set this or `git_public`; changing to the other one creates a new application.",
+				MarkdownDescription: "Run a Docker image.",
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
 					"image": schema.StringAttribute{
@@ -214,7 +247,7 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 				PlanModifiers: []planmodifier.Object{sourceChanges()},
 			},
 			"git_public": schema.SingleNestedAttribute{
-				MarkdownDescription: "Build a public git repository. Set this or `docker_image`; changing to the other one creates a new application.",
+				MarkdownDescription: "Build a public git repository.",
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
 					"repository": schema.StringAttribute{
@@ -232,7 +265,48 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 						MarkdownDescription: "How Coolify builds it: `nixpacks`, `railpack`, `static`, `dockerfile` or `dockercompose` " +
 							"(`dockercompose` does not use `domains`).",
 						Required:   true,
-						Validators: []validator.String{stringvalidator.OneOf("nixpacks", "railpack", "static", "dockerfile", "dockercompose")},
+						Validators: []validator.String{stringvalidator.OneOf(buildPacks...)},
+					},
+				},
+				PlanModifiers: []planmodifier.Object{sourceChanges()},
+			},
+			"dockerfile": schema.SingleNestedAttribute{
+				MarkdownDescription: "Build a Dockerfile that is not in a repository. Coolify reads the health check from its `HEALTHCHECK` " +
+					"and, on create, the port from its `EXPOSE`; a configured `ports_exposes` is set after the create.",
+				Optional: true,
+				Attributes: map[string]schema.Attribute{
+					"content": schema.StringAttribute{
+						MarkdownDescription: "The Dockerfile. Coolify returns it only to tokens with `read:sensitive`, " +
+							"so a change made outside Terraform does not show in the plan.",
+						Required:   true,
+						Validators: []validator.String{stringvalidator.LengthAtLeast(1)},
+					},
+				},
+				PlanModifiers: []planmodifier.Object{sourceChanges()},
+			},
+			"deploy_key": schema.SingleNestedAttribute{
+				MarkdownDescription: "Build a private git repository that Coolify clones with a deploy key (a `coolify_private_key` whose public key the git host accepts).",
+				Optional:            true,
+				Attributes: map[string]schema.Attribute{
+					"repository": schema.StringAttribute{
+						MarkdownDescription: "SSH URL of the repository, e.g. `git@github.com:owner/repo.git`.",
+						Required:            true,
+						Validators:          []validator.String{trimmed()},
+					},
+					"branch": schema.StringAttribute{
+						MarkdownDescription: "Branch to build.",
+						Required:            true,
+						Validators:          []validator.String{trimmed()},
+					},
+					"build_pack": schema.StringAttribute{
+						MarkdownDescription: "How Coolify builds it: `nixpacks`, `railpack`, `static`, `dockerfile` or `dockercompose`.",
+						Required:            true,
+						Validators:          []validator.String{stringvalidator.OneOf(buildPacks...)},
+					},
+					"private_key_uuid": schema.StringAttribute{
+						MarkdownDescription: "UUID of the `coolify_private_key`. Coolify cannot change it later, so changing it creates a new application.",
+						Required:            true,
+						PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 					},
 				},
 				PlanModifiers: []planmodifier.Object{sourceChanges()},
@@ -280,7 +354,7 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 
 func (r *applicationResource) ConfigValidators(ctx context.Context) []resource.ConfigValidator {
 	return []resource.ConfigValidator{
-		resourcevalidator.ExactlyOneOf(path.MatchRoot("docker_image"), path.MatchRoot("git_public")),
+		resourcevalidator.ExactlyOneOf(path.MatchRoot("docker_image"), path.MatchRoot("git_public"), path.MatchRoot("dockerfile"), path.MatchRoot("deploy_key")),
 	}
 }
 
@@ -322,6 +396,17 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 			ApplicationPlacement: placement, ApplicationFields: fields,
 			GitRepository: git.Repository.ValueString(), GitBranch: git.Branch.ValueString(), BuildPack: git.BuildPack.ValueString(),
 		})
+	} else if dockerfile, ok := objectFrom[dockerfileModel](ctx, plan.Dockerfile, &resp.Diagnostics); ok {
+		uuid, err = r.client.CreateDockerfileApplication(ctx, client.CreateDockerfileApplicationRequest{
+			ApplicationPlacement: placement, ApplicationFields: fields,
+			Dockerfile: base64.StdEncoding.EncodeToString([]byte(dockerfile.Content.ValueString())),
+		})
+	} else if key, ok := objectFrom[deployKeyModel](ctx, plan.DeployKey, &resp.Diagnostics); ok {
+		uuid, err = r.client.CreateDeployKeyApplication(ctx, client.CreateDeployKeyApplicationRequest{
+			ApplicationPlacement: placement, ApplicationFields: fields,
+			GitRepository: key.Repository.ValueString(), GitBranch: key.Branch.ValueString(), BuildPack: key.BuildPack.ValueString(),
+			PrivateKeyUUID: key.PrivateKeyUUID.ValueString(),
+		})
 	}
 	if resp.Diagnostics.HasError() {
 		return
@@ -347,6 +432,14 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	app, err := r.client.GetApplication(ctx, uuid)
+	if err == nil && fields.PortsExposes != nil && *fields.PortsExposes != app.PortsExposes {
+		// Create from a Dockerfile takes the port from EXPOSE: set the configured one now.
+		if err = r.client.UpdateApplication(ctx, uuid, client.UpdateApplicationRequest{
+			ApplicationFields: client.ApplicationFields{PortsExposes: fields.PortsExposes},
+		}); err == nil {
+			app, err = r.client.GetApplication(ctx, uuid)
+		}
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading application after create", err.Error())
 		return
@@ -395,6 +488,16 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 		update.GitRepository = git.Repository.ValueStringPointer()
 		update.GitBranch = git.Branch.ValueStringPointer()
 		update.BuildPack = git.BuildPack.ValueStringPointer()
+	} else if dockerfile, ok := objectFrom[dockerfileModel](ctx, plan.Dockerfile, &resp.Diagnostics); ok {
+		// Coolify does not return the Dockerfile, so it is sent only when it changed.
+		if prev, _ := objectFrom[dockerfileModel](ctx, state.Dockerfile, &resp.Diagnostics); !prev.Content.Equal(dockerfile.Content) {
+			encoded := base64.StdEncoding.EncodeToString([]byte(dockerfile.Content.ValueString()))
+			update.Dockerfile = &encoded
+		}
+	} else if key, ok := objectFrom[deployKeyModel](ctx, plan.DeployKey, &resp.Diagnostics); ok {
+		update.GitRepository = key.Repository.ValueStringPointer()
+		update.GitBranch = key.Branch.ValueStringPointer()
+		update.BuildPack = key.BuildPack.ValueStringPointer()
 	}
 	if resp.Diagnostics.HasError() {
 		return
@@ -497,6 +600,16 @@ func knownInt64Pointer(v types.Int64) *int64 {
 	return v.ValueInt64Pointer()
 }
 
+// objectFrom reads a configured object; it reports false for a null or unknown object.
+func objectFrom[T any](ctx context.Context, v types.Object, diags *diag.Diagnostics) (T, bool) {
+	var m T
+	if v.IsNull() || v.IsUnknown() {
+		return m, false
+	}
+	diags.Append(v.As(ctx, &m, basetypes.ObjectAsOptions{UnhandledUnknownAsEmpty: true})...)
+	return m, true
+}
+
 func dockerImageFrom(ctx context.Context, v types.Object, diags *diag.Diagnostics) (dockerImageModel, bool) {
 	var m dockerImageModel
 	if v.IsNull() || v.IsUnknown() {
@@ -573,6 +686,8 @@ func applicationToModel(ctx context.Context, a *client.Application, prior applic
 		PortsExposes:    types.StringValue(a.PortsExposes),
 		DockerImage:     types.ObjectNull(dockerImageAttrTypes),
 		GitPublic:       types.ObjectNull(gitPublicAttrTypes),
+		Dockerfile:      types.ObjectNull(dockerfileAttrTypes),
+		DeployKey:       types.ObjectNull(deployKeyAttrTypes),
 	}
 	if a.Description != nil && *a.Description != "" {
 		m.Description = types.StringValue(*a.Description)
@@ -590,19 +705,29 @@ func applicationToModel(ctx context.Context, a *client.Application, prior applic
 		diags.Append(d...)
 	}
 
-	if a.BuildPack == "dockerimage" {
+	// Coolify's answer does not tell the git sources apart (the private key id and the Dockerfile
+	// are hidden), so the source comes from prior; after an import only a Docker image is known.
+	var d2 diag.Diagnostics
+	switch {
+	case a.BuildPack == "dockerimage":
 		image := dockerImageModel{Image: types.StringValue(derefString(a.DockerRegistryImageName)), Tag: types.StringValue(derefString(a.DockerRegistryImageTag))}
-		m.DockerImage, d = types.ObjectValueFrom(ctx, dockerImageAttrTypes, image)
-		diags.Append(d...)
-	} else {
+		m.DockerImage, d2 = types.ObjectValueFrom(ctx, dockerImageAttrTypes, image)
+	case !prior.Dockerfile.IsNull():
+		m.Dockerfile = prior.Dockerfile // not in the answer
+	case !prior.DeployKey.IsNull():
+		prev, _ := objectFrom[deployKeyModel](ctx, prior.DeployKey, diags)
+		key := deployKeyModel{Repository: types.StringValue(a.GitRepository), Branch: types.StringValue(a.GitBranch),
+			BuildPack: types.StringValue(a.BuildPack), PrivateKeyUUID: prev.PrivateKeyUUID}
+		m.DeployKey, d2 = types.ObjectValueFrom(ctx, deployKeyAttrTypes, key)
+	case !prior.GitPublic.IsNull():
 		repository := a.GitRepository
 		if prev, ok := gitPublicFrom(ctx, prior.GitPublic, diags); ok && normalizedGitRepository(prev.Repository.ValueString()) == repository {
 			repository = prev.Repository.ValueString()
 		}
 		git := gitPublicModel{Repository: types.StringValue(repository), Branch: types.StringValue(a.GitBranch), BuildPack: types.StringValue(a.BuildPack)}
-		m.GitPublic, d = types.ObjectValueFrom(ctx, gitPublicAttrTypes, git)
-		diags.Append(d...)
+		m.GitPublic, d2 = types.ObjectValueFrom(ctx, gitPublicAttrTypes, git)
 	}
+	diags.Append(d2...)
 
 	m.HealthCheck, d = types.ObjectValueFrom(ctx, healthCheckAttrTypes, healthCheckModel{
 		Enabled: types.BoolValue(a.HealthCheckEnabled), Path: types.StringValue(a.HealthCheckPath),

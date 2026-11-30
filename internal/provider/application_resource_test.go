@@ -27,6 +27,8 @@ func TestAccApplication_basic(t *testing.T)      { tfresource.Test(t, testApplic
 func TestAccApplication_update(t *testing.T)     { tfresource.Test(t, testApplicationUpdate(t)) }
 func TestAccApplication_gitPublic(t *testing.T)  { tfresource.Test(t, testApplicationGitPublic(t)) }
 func TestAccApplication_replace(t *testing.T)    { tfresource.Test(t, testApplicationReplace(t)) }
+func TestAccApplication_dockerfile(t *testing.T) { tfresource.Test(t, testApplicationDockerfile(t)) }
+func TestAccApplication_deployKey(t *testing.T)  { tfresource.Test(t, testApplicationDeployKey(t)) }
 func TestAccApplication_import(t *testing.T)     { tfresource.Test(t, testApplicationImport(t)) }
 func TestAccApplication_disappears(t *testing.T) { tfresource.Test(t, testApplicationDisappears(t)) }
 func TestAccApplication_validation(t *testing.T) { tfresource.Test(t, testApplicationValidation(t)) }
@@ -46,9 +48,19 @@ func TestApplication_gitPublic(t *testing.T) {
 	tfresource.UnitTest(t, testApplicationGitPublic(t))
 }
 
+func TestApplication_dockerfile(t *testing.T) {
+	newDestinationTestEmulator(t)
+	tfresource.UnitTest(t, testApplicationDockerfile(t))
+}
+
+func TestApplication_deployKey(t *testing.T) {
+	newDestinationTestEmulator(t)
+	tfresource.UnitTest(t, testApplicationDeployKey(t))
+}
+
 func TestApplication_replace(t *testing.T) {
 	checkRequiresReplace(t, resourceSchema(t, NewApplicationResource()),
-		"project_uuid", "environment_uuid", "server_uuid", "destination_uuid", "docker_image", "git_public")
+		"project_uuid", "environment_uuid", "server_uuid", "destination_uuid", "docker_image", "git_public", "dockerfile", "deploy_key")
 	newDestinationTestEmulator(t)
 	tfresource.UnitTest(t, testApplicationReplace(t))
 }
@@ -170,8 +182,9 @@ func nginxBlock(tag string) string {
 	return fmt.Sprintf("  docker_image = {\n    image = \"nginx\"\n    tag   = %q\n  }\n", tag)
 }
 
-func gitPublicBlock(repository, branch, buildPack string) string {
-	return fmt.Sprintf("  git_public = {\n    repository = %q\n    branch     = %q\n    build_pack = %q\n  }\n", repository, branch, buildPack)
+// examplesRepoBlock is the git_public block of Coolify's public examples repository, built with Nixpacks.
+func examplesRepoBlock(branch string) string {
+	return fmt.Sprintf("  git_public = {\n    repository = \"https://github.com/coollabsio/coolify-examples\"\n    branch     = %q\n    build_pack = \"nixpacks\"\n  }\n", branch)
 }
 
 func applicationCase(t *testing.T, steps ...tfresource.TestStep) tfresource.TestCase {
@@ -260,7 +273,7 @@ func testApplicationGitPublic(t *testing.T) tfresource.TestCase {
 	sameUUID := statecheck.CompareValue(compare.ValuesSame())
 	step := func(branch string, action plancheck.ResourceActionType) tfresource.TestStep {
 		return tfresource.TestStep{
-			Config: testApplicationConfig(project, gitPublicBlock(repository, branch, "nixpacks")),
+			Config: testApplicationConfig(project, examplesRepoBlock(branch)),
 			ConfigPlanChecks: tfresource.ConfigPlanChecks{
 				PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(applicationAddr, action)},
 				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
@@ -280,13 +293,89 @@ func testApplicationGitPublic(t *testing.T) tfresource.TestCase {
 	)
 }
 
+// testApplicationDockerfile: a configured port replaces the one that Coolify takes from EXPOSE on
+// create; a new Dockerfile updates in place. Coolify does not return the Dockerfile, so the state
+// keeps the configured one.
+func testApplicationDockerfile(t *testing.T) tfresource.TestCase {
+	project := acctest.RandomWithPrefix("tfacc")
+	sameUUID := statecheck.CompareValue(compare.ValuesSame())
+	block := func(content string) string {
+		return fmt.Sprintf("  dockerfile = {\n    content = %q\n  }\n", content)
+	}
+	step := func(body string, action plancheck.ResourceActionType, ports string) tfresource.TestStep {
+		return tfresource.TestStep{
+			Config: testApplicationConfig(project, body),
+			ConfigPlanChecks: tfresource.ConfigPlanChecks{
+				PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(applicationAddr, action)},
+				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+			},
+			ConfigStateChecks: []statecheck.StateCheck{
+				sameUUID.AddStateValue(applicationAddr, tfjsonpath.New("uuid")),
+				statecheck.ExpectKnownValue(applicationAddr, tfjsonpath.New("ports_exposes"), knownvalue.StringExact(ports)),
+				statecheck.ExpectKnownValue(applicationAddr, tfjsonpath.New("git_public"), knownvalue.Null()),
+			},
+			Check: testCheckApplicationMatchesAPI(t),
+		}
+	}
+	return applicationCase(t,
+		step(`  ports_exposes = "3000"`+"\n"+block("FROM nginx:alpine\nEXPOSE 8080\n"), plancheck.ResourceActionCreate, "3000"),
+		step(`  ports_exposes = "3000"`+"\n"+block("FROM nginx:1.27-alpine\nEXPOSE 8080\n"), plancheck.ResourceActionUpdate, "3000"),
+	)
+}
+
+// testApplicationDeployKey: a private repository with a deploy key. The branch updates in place;
+// another key creates a new application (Coolify cannot change the key).
+func testApplicationDeployKey(t *testing.T) tfresource.TestCase {
+	project := acctest.RandomWithPrefix("tfacc")
+	keys := fmt.Sprintf(`
+resource "coolify_private_key" "one" {
+  name        = %q
+  private_key = %q
+}
+
+resource "coolify_private_key" "two" {
+  name        = %q
+  private_key = %q
+}
+`, acctest.RandomWithPrefix("tfacc"), newTestKey(t).private, acctest.RandomWithPrefix("tfacc"), newTestKey(t).private)
+	block := func(branch, key string) string {
+		return fmt.Sprintf(`  deploy_key = {
+    repository       = "git@github.com:coollabsio/coolify-examples.git"
+    branch           = %q
+    build_pack       = "nixpacks"
+    private_key_uuid = coolify_private_key.%s.uuid
+  }
+`, branch, key)
+	}
+	step := func(branch, key string, action plancheck.ResourceActionType) tfresource.TestStep {
+		return tfresource.TestStep{
+			Config: keys + testApplicationConfig(project, block(branch, key)),
+			ConfigPlanChecks: tfresource.ConfigPlanChecks{
+				PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(applicationAddr, action)},
+				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+			},
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue(applicationAddr, tfjsonpath.New("deploy_key").AtMapKey("branch"), knownvalue.StringExact(branch)),
+				statecheck.CompareValuePairs(applicationAddr, tfjsonpath.New("deploy_key").AtMapKey("private_key_uuid"),
+					"coolify_private_key."+key, tfjsonpath.New("uuid"), compare.ValuesSame()),
+			},
+			Check: testCheckApplicationMatchesAPI(t),
+		}
+	}
+	return applicationCase(t,
+		step("main", "one", plancheck.ResourceActionCreate),
+		step("v4.x", "one", plancheck.ResourceActionUpdate),
+		step("v4.x", "two", plancheck.ResourceActionDestroyBeforeCreate),
+	)
+}
+
 // testApplicationReplace: another source creates a new application.
 func testApplicationReplace(t *testing.T) tfresource.TestCase {
 	project := acctest.RandomWithPrefix("tfacc")
 	return applicationCase(t,
 		tfresource.TestStep{Config: testApplicationConfig(project, nginxBlock(""))},
 		tfresource.TestStep{
-			Config: testApplicationConfig(project, gitPublicBlock("https://github.com/coollabsio/coolify-examples", "main", "nixpacks")),
+			Config: testApplicationConfig(project, examplesRepoBlock("main")),
 			ConfigPlanChecks: tfresource.ConfigPlanChecks{
 				PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(applicationAddr, plancheck.ResourceActionDestroyBeforeCreate)},
 				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
@@ -355,7 +444,7 @@ func testApplicationValidation(t *testing.T) tfresource.TestCase {
 			ExpectError: regexp.MustCompile(`must be port numbers separated by commas`),
 		},
 		tfresource.TestStep{
-			Config:      testApplicationConfig(project, image+gitPublicBlock("https://github.com/coollabsio/coolify-examples", "main", "nixpacks")),
+			Config:      testApplicationConfig(project, image+examplesRepoBlock("main")),
 			ExpectError: regexp.MustCompile(`Exactly one of these attributes must be configured`),
 		},
 		tfresource.TestStep{
@@ -376,9 +465,14 @@ func testCheckApplicationMatchesAPI(t *testing.T) tfresource.TestCheckFunc {
 			return err
 		}
 		want := map[string]string{"name": app.Name, "ports_exposes": app.PortsExposes, "limits.memory": app.LimitsMemory}
-		if app.BuildPack == "dockerimage" {
+		switch {
+		case app.BuildPack == "dockerimage":
 			want["docker_image.image"], want["docker_image.tag"] = derefString(app.DockerRegistryImageName), derefString(app.DockerRegistryImageTag)
-		} else {
+		case attrs["deploy_key.repository"] != "":
+			want["deploy_key.repository"], want["deploy_key.branch"], want["deploy_key.build_pack"] = app.GitRepository, app.GitBranch, app.BuildPack
+		case attrs["dockerfile.content"] != "":
+			want["dockerfile.content"] = attrs["dockerfile.content"] // Coolify does not return it
+		default:
 			want["git_public.branch"], want["git_public.build_pack"] = app.GitBranch, app.BuildPack
 			// Create stores a github.com URL as owner/repo; an update stores the URL as sent.
 			if repo := attrs["git_public.repository"]; repo != app.GitRepository && normalizedGitRepository(repo) != app.GitRepository {

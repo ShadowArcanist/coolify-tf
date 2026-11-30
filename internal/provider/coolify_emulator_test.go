@@ -206,7 +206,7 @@ func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []b
 		return
 	}
 	if uuid, ok := strings.CutPrefix(path, "/applications/"); ok && !strings.Contains(uuid, "/") {
-		if r.Method == http.MethodPost && (uuid == "dockerimage" || uuid == "public") {
+		if r.Method == http.MethodPost && slices.Contains([]string{"dockerimage", "public", "dockerfile", "private-deploy-key"}, uuid) {
 			f.createApplication(w, r, uuid, body)
 			return
 		}
@@ -847,7 +847,18 @@ func (f *coolifyEmulator) deletePrivateKey(w http.ResponseWriter, uuid string) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Private Key not found."})
 		return
 	}
-	// PrivateKey::isInUse(): the emulator has servers, no applications or git apps.
+	// PrivateKey::isInUse(): servers and applications (the emulator has no git apps).
+	inUse := false
+	for _, a := range f.applications {
+		inUse = inUse || a.Fields["private_key_uuid"] == uuid
+	}
+	if inUse {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+			"message": "Private Key is in use and cannot be deleted.",
+			"details": "This private key is currently being used by servers, applications, or Git integrations.",
+		})
+		return
+	}
 	for _, srv := range f.servers {
 		if srv.PrivateKeyUUID == uuid {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
@@ -1329,9 +1340,14 @@ func (f *coolifyEmulator) createApplication(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	allowed := append([]string{"project_uuid", "environment_name", "environment_uuid", "server_uuid", "destination_uuid"}, emulatorApplicationSharedFields...)
-	if variant == "dockerimage" {
+	switch variant {
+	case "dockerimage":
 		allowed = append(allowed, "docker_registry_image_name", "docker_registry_image_tag")
-	} else {
+	case "dockerfile":
+		allowed = append(allowed, "dockerfile")
+	case "private-deploy-key":
+		allowed = append(allowed, "git_repository", "git_branch", "build_pack", "private_key_uuid")
+	default:
 		allowed = append(allowed, "git_repository", "git_branch", "build_pack")
 	}
 	errs := validationErrors{}
@@ -1414,7 +1430,40 @@ func (f *coolifyEmulator) createApplication(w http.ResponseWriter, r *http.Reque
 		"limits_memory": "0", "limits_memory_swap": "0", "limits_memory_swappiness": 60, "limits_memory_reservation": "0",
 		"limits_cpus": "0", "limits_cpuset": nil, "limits_cpu_shares": 1024,
 	}
-	if variant == "dockerimage" {
+	switch variant {
+	case "dockerfile":
+		dockerfile, err := base64.StdEncoding.DecodeString(stringOrEmpty(input["dockerfile"]))
+		if err != nil || len(dockerfile) == 0 {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+				"errors": map[string]any{"dockerfile": "The dockerfile should be base64 encoded."}})
+			return
+		}
+		// get_port_from_dockerfile: the first EXPOSE, else 80; ports_exposes from the request is not used.
+		port := "80"
+		if m := regexp.MustCompile(`(?m)^\s*EXPOSE\s+(\d+)`).FindSubmatch(dockerfile); m != nil {
+			port = string(m[1])
+		}
+		delete(input, "ports_exposes")
+		app["ports_exposes"], app["build_pack"], app["dockerfile"] = port, "dockerfile", string(dockerfile)
+		app["git_repository"], app["git_branch"] = "coollabsio/coolify", "main"
+		app["docker_registry_image_name"], app["docker_registry_image_tag"] = nil, nil
+		app["name"] = "dockerfile-" + uuid
+	case "private-deploy-key":
+		repository, branch, buildPack := stringOrEmpty(input["git_repository"]), stringOrEmpty(input["git_branch"]), stringOrEmpty(input["build_pack"])
+		if repository == "" || branch == "" || !slices.Contains(emulatorBuildPacks, buildPack) || stringOrEmpty(input["private_key_uuid"]) == "" {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+				"errors": map[string][]string{"git_repository": {"The git repository, git branch, build pack and private key uuid fields are required."}}})
+			return
+		}
+		if _, ok := f.privateKeys[stringOrEmpty(input["private_key_uuid"])]; !ok {
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Private Key not found."})
+			return
+		}
+		app["build_pack"], app["git_repository"], app["git_branch"] = buildPack, repository, branch
+		app["docker_registry_image_name"], app["docker_registry_image_tag"] = nil, nil
+		app["private_key_uuid"] = input["private_key_uuid"] // kept for "in use"; hidden in GET
+		app["name"] = strings.ReplaceAll(repository, "/", "-") + ":" + branch
+	case "dockerimage":
 		image := stringOrEmpty(input["docker_registry_image_name"])
 		if image == "" {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
@@ -1428,7 +1477,7 @@ func (f *coolifyEmulator) createApplication(w http.ResponseWriter, r *http.Reque
 		app["build_pack"], app["docker_registry_image_name"], app["docker_registry_image_tag"] = "dockerimage", image, tag
 		app["git_repository"], app["git_branch"] = "coollabsio/coolify", "main"
 		app["name"] = "docker-image-" + uuid
-	} else {
+	default:
 		repository, branch, buildPack := stringOrEmpty(input["git_repository"]), stringOrEmpty(input["git_branch"]), stringOrEmpty(input["build_pack"])
 		if repository == "" || branch == "" || !slices.Contains(emulatorBuildPacks, buildPack) {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
@@ -1449,7 +1498,7 @@ func (f *coolifyEmulator) createApplication(w http.ResponseWriter, r *http.Reque
 		app["name"] = strings.ReplaceAll(repository, "/", "-") + ":" + branch // generate_application_name
 	}
 	for _, field := range emulatorApplicationSharedFields {
-		if v, sent := input[field]; sent && v != nil && field != "instant_deploy" && field != "domains" {
+		if v, sent := input[field]; sent && v != nil && field != "instant_deploy" && field != "domains" && field != "private_key_uuid" {
 			app[field] = v
 		}
 	}
@@ -1476,7 +1525,10 @@ func (f *coolifyEmulator) getApplication(w http.ResponseWriter, uuid string) {
 	}
 	out := map[string]any{"uuid": a.UUID, "environment_id": 1, "destination_id": 1, "destination_type": "App\\Models\\StandaloneDocker"}
 	for k, v := range a.Fields {
-		out[k] = v
+		// Hidden from tokens without read:sensitive (Application::$hidden, removeSensitiveData).
+		if k != "dockerfile" && k != "private_key_uuid" {
+			out[k] = v
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -1488,7 +1540,7 @@ func (f *coolifyEmulator) updateApplication(w http.ResponseWriter, r *http.Reque
 	}
 	errs := validationErrors{}
 	errs.checkNameDescription(input, false, true)
-	errs.checkAllowed(input, append([]string{"git_repository", "git_branch", "build_pack", "docker_registry_image_name", "docker_registry_image_tag"},
+	errs.checkAllowed(input, append([]string{"git_repository", "git_branch", "build_pack", "docker_registry_image_name", "docker_registry_image_tag", "dockerfile"},
 		emulatorApplicationSharedFields...)...)
 	if errs.reject(w) {
 		return
@@ -1497,6 +1549,20 @@ func (f *coolifyEmulator) updateApplication(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Application not found."})
 		return
+	}
+	if v, sent := input["dockerfile"]; sent {
+		dockerfile, err := base64.StdEncoding.DecodeString(stringOrEmpty(v))
+		if a.Fields["dockerfile"] == nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+				"errors": map[string]any{"dockerfile": "The dockerfile can only be updated for applications created from a Dockerfile."}})
+			return
+		}
+		if err != nil || len(dockerfile) == 0 {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+				"errors": map[string]any{"dockerfile": "The dockerfile should be base64 encoded."}})
+			return
+		}
+		input["dockerfile"] = string(dockerfile)
 	}
 	// Unlike create, update stores a github.com URL as sent.
 	for k, v := range input {
