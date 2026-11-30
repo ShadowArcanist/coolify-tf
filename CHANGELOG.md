@@ -23,6 +23,13 @@ FEATURES:
 * **New Resource:** `coolify_clickhouse`
 * **New Resource:** `coolify_sqlite`
 * **New Resource:** `coolify_service` (one-click template or Docker Compose file)
+* **New Resource:** `coolify_application_env`
+* **New Resource:** `coolify_database_env`
+* **New Resource:** `coolify_service_env`
+* **New Resource:** `coolify_team_env`
+* **New Resource:** `coolify_project_env`
+* **New Resource:** `coolify_project_environment_env`
+* **New Resource:** `coolify_server_env`
 * **New Data Source:** `coolify_project`
 * **New Data Source:** `coolify_project_environment`
 * **New Data Source:** `coolify_private_key`

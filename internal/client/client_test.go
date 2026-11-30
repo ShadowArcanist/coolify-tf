@@ -256,6 +256,20 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"update-application-by-uuid", UpdateApplicationRequest{}},
 		{"update-database-by-uuid", UpdateDatabaseRequest{}},
 		{"create-service", CreateServiceRequest{}},
+		{"create-env-by-application-uuid", ApplicationEnvRequest{}},
+		{"update-env-by-application-uuid", ApplicationEnvRequest{}},
+		{"create-env-by-database-uuid", EnvRequest{}},
+		{"update-env-by-database-uuid", EnvRequest{}},
+		{"create-env-by-service-uuid", EnvRequest{}},
+		{"update-env-by-service-uuid", EnvRequest{}},
+		{"create-team-shared-env", EnvRequest{}},
+		{"update-team-shared-env", EnvRequest{}},
+		{"create-project-shared-env", EnvRequest{}},
+		{"update-project-shared-env", EnvRequest{}},
+		{"create-environment-shared-env", EnvRequest{}},
+		{"update-environment-shared-env", EnvRequest{}},
+		{"create-server-shared-env", EnvRequest{}},
+		{"update-server-shared-env", EnvRequest{}},
 		{"update-service-by-uuid", UpdateServiceRequest{}},
 		{"create-dockerfile-application", CreateDockerfileApplicationRequest{}},
 		{"create-private-deploy-key-application", CreateDeployKeyApplicationRequest{}},
@@ -275,6 +289,20 @@ var specMissingFields = map[string][]string{
 	// $allowedFields of the MongoDB branch of create_database():
 	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L2698
 	"create-database-mongodb": {"mongo_initdb_root_password", "mongo_initdb_database"},
+	// $allowedFields of create_env and update_env_by_uuid of ApplicationsController:
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L4661
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L4311
+	"create-env-by-application-uuid": {"is_runtime", "is_buildtime", "comment"},
+	"update-env-by-application-uuid": {"is_runtime", "is_buildtime", "comment"},
+	// The validators of create_env and update_env_by_uuid (no allowed-fields check there):
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L4286
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L4004
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServicesController.php#L1866
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServicesController.php#L1584
+	"create-env-by-database-uuid": {"comment"},
+	"update-env-by-database-uuid": {"comment"},
+	"create-env-by-service-uuid":  {"comment"},
+	"update-env-by-service-uuid":  {"comment"},
 }
 
 func specRequestFields(t *testing.T, operationID string) map[string]bool {

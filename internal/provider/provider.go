@@ -187,6 +187,13 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		NewClickhouseResource,
 		NewSqliteResource,
 		NewServiceResource,
+		NewApplicationEnvResource,
+		NewDatabaseEnvResource,
+		NewServiceEnvResource,
+		NewTeamEnvResource,
+		NewProjectEnvResource,
+		NewProjectEnvironmentEnvResource,
+		NewServerEnvResource,
 	}
 }
 
