@@ -74,41 +74,26 @@ plus `APPLICATION_SETTING_FIELDS`. It allows fields that the spec does not list 
    health check and limits. No deploys (CI has no `deploy` permission).
 3. Groups as nested attributes (`health_check`, `limits`); flat for the rest (proposal, keep).
 
-## Verified at v4.7.10 (shared create function [#L1599](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L1599))
+## Done: first version (2026-11-30)
 
-- **Placement**: `project_uuid` + `environment_name` or `environment_uuid` (one is required,
-  422), `server_uuid`, `destination_uuid`. The destination is used **only when the server has
-  more than one**; with one it is ignored. A build-only server cannot host (422). GET returns
-  only `environment_id` and `destination_id` (integers): the uuids come from the state.
-- **Name**: optional; missing gives `docker-image-<id>` or a name from the repository.
-- **Domains** (`domains` in, `fqdn` out): `ValidationPatterns::normalizeApplicationDomains`
-  on create, then `DomainPortOverrides::normalize` in the model's saving hook
-  ([Application.php#L353-L438](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/Application.php#L353-L438)).
-  Without domains, `autogenerate_domain` (default true) sets an sslip.io-style URL after the
-  create. So `domains` is Optional + Computed; read both functions before deciding how the
-  provider compares them (semantic equality or a validator that refuses forms that change).
-- **Docker image** ([#L2653](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L2653)):
-  required `docker_registry_image_name` (`DockerImageFormat`, max 255); the name and tag go
-  through `DockerImageParser`: a missing tag becomes `latest`, a digest gets `@sha256` on the
-  name. `ports_exposes` matches `^(\d+)(,\d+)*$`. Coolify sets `git_repository =
-  coollabsio/coolify`, `git_branch = main` on image apps: do not expose them for this source.
-- **Public git** ([#L1791](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L1793)):
-  required `git_repository` (`ValidGitRepositoryUrl`), `git_branch`, `build_pack`
-  (`BuildPackTypes`: nixpacks, static, dockerfile, dockercompose, ...). Rewrites: an SSH URL
-  becomes https; on create a `github.com` URL is stored as `owner/repo` (update stores the URL as sent, CI 2026-11-30). Compare the normalized form,
-  or the plan never settles. `dockercompose` refuses `domains` (uses `docker_compose_domains`).
-- **Model mutators**: `base_directory` gets a leading `/`, `publish_directory` too (or null),
-  `ports_mappings` `""` becomes null; the saving hook trims `install/build/start_command`,
-  `base_directory`, `publish_directory`, `git_repository`, `git_branch`, `git_commit_sha`.
-- **Hidden without `read:sensitive`** (`Application::COMMAND_AND_CONFIGURATION_ATTRIBUTES`,
-  [Application.php#L277-L289](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/Application.php#L277-L289)):
-  `install_command`, `build_command`, `start_command`, `pre/post_deployment_command`,
-  `health_check_command`, `health_check_response_text`, `custom_docker_run_options`,
-  `docker_compose_custom_*_command`, `custom_nginx_configuration`; also `http_basic_auth_password`,
-  `git_https_password`, `manual_webhook_secret_*`. The provider cannot read these back with a
-  normal token: keep them from the state (like `private_key`), never compare them on Read.
-- The model fills `manual_webhook_secret_*` with random values on create.
-- Create answers 201 `{uuid, domains}`; read the rest with GET.
+`coolify_application` with `docker_image {}` and `git_public {}`, name, description, domains,
+ports_exposes, health_check and limits; 46 acceptance tests green. The verified API facts are in
+AGENTS.md "Applications".
+
+## Next steps
+
+1. The other sources: `dockerfile {}` (base64 `dockerfile`), `deploy_key {}` (needs a
+   `coolify_private_key`), `github_app {}` and `gitea_app {}` (need the GitHub/Gitea app data
+   sources of [03](03-data-sources.md); emulator tests only, they need real accounts).
+2. More fields in small, tested groups: `base_directory`/`publish_directory` (Coolify adds a
+   leading `/`), `install/build/start_command` (hidden without `read:sensitive`: keep from
+   state), `ports_mappings`, `is_static`/`is_spa`, `custom_labels`, `http_basic_auth` (secret:
+   write-only pair), `git_commit_sha`, `watch_paths`, the setting flags.
+3. Domains with a port (Coolify moves the port into `domain_port_overrides`) and an app without
+   any domain (`autogenerate_domain = false`).
+4. Moving to another environment with `POST /applications/{uuid}/move` instead of a replace.
+5. Delete options (`delete_volumes` and the others) as destroy-time attributes.
+6. Deploys: [09](09-actions-and-out-of-scope.md).
 
 ## Tests
 

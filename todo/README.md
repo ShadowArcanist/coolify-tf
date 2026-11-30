@@ -19,7 +19,7 @@ it. The spec is not exact (AGENTS.md, quirk 12): the controller is the truth.
 | `coolify_server` | done (facts in AGENTS.md "Servers") | - |
 | `coolify_server_destination` | done (facts in AGENTS.md "Destinations"; open server points in [02](02-servers-and-destinations.md)) | - |
 | Data sources: project, environment, private key, server, destination | done; GitHub/Gitea apps open | [03-data-sources.md](03-data-sources.md) |
-| `coolify_application` (6 create variants) | **next** | [04-applications.md](04-applications.md) |
+| `coolify_application` | first version done (Docker image, public git); more sources and fields **next** | [04-applications.md](04-applications.md) |
 | `coolify_database` (9 types) | todo | [05-databases.md](05-databases.md) |
 | `coolify_service` | todo | [06-services.md](06-services.md) |
 | Environment variables (resource and shared) | todo | [07-environment-variables.md](07-environment-variables.md) |
@@ -30,7 +30,7 @@ it. The spec is not exact (AGENTS.md, quirk 12): the controller is the truth.
 | Provider and tooling gaps (devkit, emulator, upgrades) | todo | [12-provider-and-tooling.md](12-provider-and-tooling.md) |
 
 The API has 35 objects that can be resources, 16 settings and 52 read-only lookups
-(`aube run devkit missing` in the devkit). The provider has 5 resources.
+(`aube run devkit missing` in the devkit). The provider has 6 resources and 5 data sources.
 
 ## Order and why
 
