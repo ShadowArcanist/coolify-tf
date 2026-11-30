@@ -73,7 +73,8 @@ func (c *Client) CreateServer(ctx context.Context, req CreateServerRequest) (str
 	return out.UUID, nil
 }
 
-// ListServers returns every server of the token's team.
+// ListServers returns every server of the token's team (Coolify does not page the list). The
+// list has no proxy, and only the settings of each server.
 func (c *Client) ListServers(ctx context.Context) ([]Server, error) {
 	var out []Server
 	if err := c.do(ctx, http.MethodGet, "/servers", nil, &out); err != nil {

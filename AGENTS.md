@@ -22,7 +22,7 @@ What to build next, in which order, and what each part must handle:
 - Commits: one-line conventional subject with a scope, `type(scope): summary`
   (`feat(server): add the coolify_server resource`), no body, no trailers. Scope: the resource
   without `coolify_` in kebab case (`project`, `private-key`, `project-environment`, `server`,
-  `server-destination`) or the area (`client`, `provider`, `emulator`, `api`, `acceptance`,
+  `server-destination`) or the area (`client`, `provider`, `data-sources`, `emulator`, `api`, `acceptance`,
   `workflows`, `agents`, `todo`, `readme`, `changelog`, `deps`, `tools`, `repo`). Every commit
   must pass `go build ./...`.
 
@@ -52,6 +52,8 @@ internal/provider/
   provider.go                provider schema and Configure (endpoint, token)
   <name>_resource.go         one file per resource
   <name>_resource_test.go    test cases, run against real Coolify and the emulator
+  <name>_data_source.go      one file per data source (lookups by uuid or name)
+  data_sources_test.go       data source test cases
   coolify_emulator_test.go   Coolify emulator: in-memory Coolify API for tests (httptest)
 examples/                    examples used by the docs
 docs/                        generated, do not edit by hand
@@ -134,6 +136,11 @@ Every resource must pass these checks. The devkit shows them per resource.
 - Case names: `_basic` (create, read, idempotent, delete), `_update`, `_replace`, `_import`,
   `_disappears`. `_replace` is a schema test (`checkRequiresReplace`) when the resource has no
   create-only fields. Extra tests: `_validation`, `_schema`, `_readBackFails` (emulator).
+- Data sources: `Test(Acc)<Name>DataSource_basic` (by uuid and by name, equal to the resource)
+  and `_notFound` (unknown name, two objects with one name, wrong lookup attributes). Names are
+  not unique in Coolify: a name lookup lists and needs exactly one match (`findByName`). The
+  destroy at the end of a test runs with the last step's config, so keep a failing data source
+  out of the last step.
 - Names of real resources start with `tfacc-` (`acctest.RandomWithPrefix("tfacc")`) so
   leftovers are easy to find and delete.
 - Checks that call the API use `testClient(t)` (same env as the provider).

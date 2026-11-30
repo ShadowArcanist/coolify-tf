@@ -198,9 +198,16 @@ func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []b
 		f.routeItem(w, r, uuid, body, f.getDestination, f.updateDestination, f.deleteDestination)
 		return
 	}
-	if rest, ok := strings.CutPrefix(path, "/servers/"); ok && r.Method == http.MethodPost {
+	if rest, ok := strings.CutPrefix(path, "/servers/"); ok {
 		if serverUUID, ok := strings.CutSuffix(rest, "/destinations"); ok && !strings.Contains(serverUUID, "/") {
-			f.createDestination(w, r, serverUUID, body)
+			switch r.Method {
+			case http.MethodPost:
+				f.createDestination(w, r, serverUUID, body)
+			case http.MethodGet:
+				f.listServerDestinations(w, serverUUID)
+			default:
+				writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"message": "Method not allowed."})
+			}
 			return
 		}
 	}
@@ -215,12 +222,16 @@ func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []b
 	switch {
 	case path == "/projects" && r.Method == http.MethodPost:
 		f.createProject(w, r, body)
+	case path == "/projects" && r.Method == http.MethodGet:
+		f.listProjects(w)
 	case path == "/servers" && r.Method == http.MethodPost:
 		f.createServer(w, r, body)
 	case path == "/servers" && r.Method == http.MethodGet:
 		f.listServers(w)
 	case path == "/security/keys" && r.Method == http.MethodPost:
 		f.createPrivateKey(w, r, body)
+	case path == "/security/keys" && r.Method == http.MethodGet:
+		f.listPrivateKeys(w)
 	default:
 		// The emulator only knows the endpoints the provider uses; anything else is a test bug.
 		f.t.Errorf("Coolify emulator: unexpected request %s %s", r.Method, r.URL.Path)
@@ -410,6 +421,15 @@ func (f *coolifyEmulator) getProject(w http.ResponseWriter, uuid string) {
 		"updated_at":   p.CreatedAt,
 		"environments": f.projectEnvironments(p.UUID),
 	})
+}
+
+// listProjects copies ProjectController::projects(): id, name, description, uuid.
+func (f *coolifyEmulator) listProjects(w http.ResponseWriter) {
+	list := []map[string]any{}
+	for _, p := range f.projects {
+		list = append(list, map[string]any{"id": p.ID, "uuid": p.UUID, "name": p.Name, "description": p.Description})
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
 func (f *coolifyEmulator) updateProject(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
@@ -725,8 +745,20 @@ func (f *coolifyEmulator) getPrivateKey(w http.ResponseWriter, uuid string) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Private Key not found."})
 		return
 	}
-	// private_key is hidden: the emulator token has no read:sensitive ability.
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(w, http.StatusOK, privateKeyJSON(k))
+}
+
+func (f *coolifyEmulator) listPrivateKeys(w http.ResponseWriter) {
+	list := []map[string]any{}
+	for _, k := range f.privateKeys {
+		list = append(list, privateKeyJSON(k))
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+// privateKeyJSON hides private_key: the emulator token has no read:sensitive ability.
+func privateKeyJSON(k *emulatedPrivateKey) map[string]any {
+	return map[string]any{
 		"id":             k.ID,
 		"uuid":           k.UUID,
 		"name":           k.Name,
@@ -737,7 +769,7 @@ func (f *coolifyEmulator) getPrivateKey(w http.ResponseWriter, uuid string) {
 		"team_id":        0,
 		"created_at":     k.CreatedAt,
 		"updated_at":     k.CreatedAt,
-	})
+	}
 }
 
 func (f *coolifyEmulator) updatePrivateKey(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
@@ -1206,6 +1238,20 @@ func (f *coolifyEmulator) updateDestination(w http.ResponseWriter, r *http.Reque
 	}
 	d.Name = stringOrEmpty(input["name"])
 	writeJSON(w, http.StatusOK, destinationJSON(d))
+}
+
+func (f *coolifyEmulator) listServerDestinations(w http.ResponseWriter, serverUUID string) {
+	if _, ok := f.servers[serverUUID]; !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "No query results for model [App\\Models\\Server]."})
+		return
+	}
+	list := []map[string]any{}
+	for _, d := range f.destinations {
+		if d.ServerUUID == serverUUID {
+			list = append(list, destinationJSON(d))
+		}
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
 func (f *coolifyEmulator) deleteDestination(w http.ResponseWriter, uuid string) {

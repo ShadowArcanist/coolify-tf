@@ -40,6 +40,15 @@ func (c *Client) CreateProject(ctx context.Context, req CreateProjectRequest) (s
 	return out.UUID, nil
 }
 
+// ListProjects returns every project of the token's team (Coolify does not page the list).
+func (c *Client) ListProjects(ctx context.Context) ([]Project, error) {
+	var out []Project
+	if err := c.do(ctx, http.MethodGet, "/projects", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GetProject returns the project. A missing project is an *APIError with status 404.
 func (c *Client) GetProject(ctx context.Context, uuid string) (*Project, error) {
 	var out Project

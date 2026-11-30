@@ -40,6 +40,15 @@ func (c *Client) CreateDestination(ctx context.Context, serverUUID string, req C
 	return &out, nil
 }
 
+// ListServerDestinations returns every destination of the server.
+func (c *Client) ListServerDestinations(ctx context.Context, serverUUID string) ([]Destination, error) {
+	var out []Destination
+	if err := c.do(ctx, http.MethodGet, "/servers/"+url.PathEscape(serverUUID)+"/destinations", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GetDestination returns the destination. A missing destination is an *APIError with status 404.
 func (c *Client) GetDestination(ctx context.Context, uuid string) (*Destination, error) {
 	var out Destination

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -162,4 +164,15 @@ func checkRequiresReplace(t *testing.T, s schema.Schema, want ...string) {
 // errorText matches an error message in Terraform's output, which wraps long lines at any space.
 func errorText(message string) *regexp.Regexp {
 	return regexp.MustCompile(strings.Join(strings.Fields(regexp.QuoteMeta(message)), `\s+`))
+}
+
+// dataSourceSchema returns the schema of d and fails when it is not a valid schema.
+func dataSourceSchema(t *testing.T, d datasource.DataSource) dsschema.Schema {
+	t.Helper()
+	resp := &datasource.SchemaResponse{}
+	d.Schema(t.Context(), datasource.SchemaRequest{}, resp)
+	if diags := resp.Schema.ValidateImplementation(t.Context()); diags.HasError() {
+		t.Fatal(diags)
+	}
+	return resp.Schema
 }

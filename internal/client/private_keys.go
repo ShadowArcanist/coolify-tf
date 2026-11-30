@@ -47,6 +47,15 @@ func (c *Client) CreatePrivateKey(ctx context.Context, req CreatePrivateKeyReque
 	return out.UUID, nil
 }
 
+// ListPrivateKeys returns every private key of the token's team, without the keys themselves.
+func (c *Client) ListPrivateKeys(ctx context.Context) ([]PrivateKey, error) {
+	var out []PrivateKey
+	if err := c.do(ctx, http.MethodGet, "/security/keys", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GetPrivateKey returns the private key. A missing key is an *APIError with status 404.
 func (c *Client) GetPrivateKey(ctx context.Context, uuid string) (*PrivateKey, error) {
 	var out PrivateKey
