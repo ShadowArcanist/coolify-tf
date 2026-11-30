@@ -54,7 +54,10 @@ func (p *CoolifyProvider) Metadata(ctx context.Context, req provider.MetadataReq
 
 func (p *CoolifyProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manage [Coolify](https://coolify.io) resources through the Coolify API.",
+		MarkdownDescription: "Manage [Coolify](https://coolify.io) resources through the Coolify API.\n\n" +
+			"Coolify allows 200 API requests per minute per token by default. When Coolify answers 429, the provider waits and tries again " +
+			"(up to 5 times), so a large configuration gets slower instead of failing. To raise the limit, set `API_RATE_LIMIT` in Coolify's `.env` " +
+			"(`/data/coolify/source/.env`) and restart Coolify.",
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
 				MarkdownDescription: "Base URL of the Coolify API, including `/api/v1`, e.g. `https://coolify.example.com/api/v1`. " +
