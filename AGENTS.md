@@ -255,7 +255,8 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
   RSA under 2048 bits ([PrivateKey.php#L155-L186](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/PrivateKey.php#L155-L186)).
   A key that the team already has: 422 "Private key already exists." on create
   ([SecurityController.php#L224-L230](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/SecurityController.php#L224-L230)),
-  "This private key already exists." (with `errors.private_key`) on update
+  "This private key already exists." (with `errors.private_key`) on update and on two parallel
+  creates, which both pass the controller's check
   ([PrivateKey.php#L68-L88](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/PrivateKey.php#L68-L88)).
 - Update accepts only `name`, `description`, `private_key` and touches only the keys sent; a
   new key keeps the uuid, so servers that use it keep it

@@ -279,10 +279,13 @@ resource "coolify_private_key" "test" {
 			},
 			{
 				// Two resources with the same key: Coolify stores the first and refuses the second.
+				// depends_on keeps the order: two parallel creates pass the controller's check and
+				// get the model's "This private key already exists." instead.
 				Config: testPrivateKeyConfig(acctest.RandomWithPrefix("tfacc"), "", key.private) + fmt.Sprintf(`
 resource "coolify_private_key" "same" {
   name        = %q
   private_key = %q
+  depends_on  = [coolify_private_key.test]
 }
 `, acctest.RandomWithPrefix("tfacc"), key.private),
 				ExpectError: regexp.MustCompile(`HTTP 422: Private key already exists\.`),
