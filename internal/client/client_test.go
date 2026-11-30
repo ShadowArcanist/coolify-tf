@@ -236,27 +236,34 @@ func TestClient_retriesTooManyRequests(t *testing.T) {
 // operation's request body in api/openapi.json declares. Coolify answers 422
 // "This field is not allowed." for any other field.
 func TestRequestsMatchSpec(t *testing.T) {
-	for opID, req := range map[string]any{
-		"create-project":                        CreateProjectRequest{},
-		"update-project-by-uuid":                UpdateProjectRequest{},
-		"create-private-key":                    CreatePrivateKeyRequest{},
-		"update-private-key":                    UpdatePrivateKeyRequest{},
-		"create-environment":                    CreateEnvironmentRequest{},
-		"update-environment":                    UpdateEnvironmentRequest{},
-		"create-server":                         CreateServerRequest{},
-		"update-server-by-uuid":                 UpdateServerRequest{},
-		"create-server-destination":             CreateDestinationRequest{},
-		"update-destination-by-uuid":            UpdateDestinationRequest{},
-		"create-dockerimage-application":        CreateDockerImageApplicationRequest{},
-		"create-public-application":             CreatePublicApplicationRequest{},
-		"update-application-by-uuid":            UpdateApplicationRequest{},
-		"create-dockerfile-application":         CreateDockerfileApplicationRequest{},
-		"create-private-deploy-key-application": CreateDeployKeyApplicationRequest{},
+	for _, c := range []struct {
+		opID string
+		req  any
+	}{
+		{"create-project", CreateProjectRequest{}},
+		{"update-project-by-uuid", UpdateProjectRequest{}},
+		{"create-private-key", CreatePrivateKeyRequest{}},
+		{"update-private-key", UpdatePrivateKeyRequest{}},
+		{"create-environment", CreateEnvironmentRequest{}},
+		{"update-environment", UpdateEnvironmentRequest{}},
+		{"create-server", CreateServerRequest{}},
+		{"update-server-by-uuid", UpdateServerRequest{}},
+		{"create-server-destination", CreateDestinationRequest{}},
+		{"update-destination-by-uuid", UpdateDestinationRequest{}},
+		{"create-dockerimage-application", CreateDockerImageApplicationRequest{}},
+		{"create-public-application", CreatePublicApplicationRequest{}},
+		{"update-application-by-uuid", UpdateApplicationRequest{}},
+		{"create-dockerfile-application", CreateDockerfileApplicationRequest{}},
+		{"create-private-deploy-key-application", CreateDeployKeyApplicationRequest{}},
+		{"create-database-postgresql", CreatePostgresqlRequest{}},
+		{"create-database-redis", CreateRedisRequest{}},
+		{"update-database-by-uuid", UpdatePostgresqlRequest{}},
+		{"update-database-by-uuid", UpdateRedisRequest{}},
 	} {
-		allowed := specRequestFields(t, opID)
-		for _, field := range jsonFields(reflect.TypeOf(req)) {
+		allowed := specRequestFields(t, c.opID)
+		for _, field := range jsonFields(reflect.TypeOf(c.req)) {
 			if !allowed[field] {
-				t.Errorf("%T sends %q, which %s does not accept (spec fields: %v)", req, field, opID, allowed)
+				t.Errorf("%T sends %q, which %s does not accept (spec fields: %v)", c.req, field, c.opID, allowed)
 			}
 		}
 	}

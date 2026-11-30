@@ -177,6 +177,8 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		NewServerResource,
 		NewServerDestinationResource,
 		NewApplicationResource,
+		NewPostgresqlResource,
+		NewRedisResource,
 	}
 }
 

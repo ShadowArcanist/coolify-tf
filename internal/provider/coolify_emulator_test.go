@@ -7,6 +7,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -57,6 +58,7 @@ type coolifyEmulator struct {
 	servers      map[string]*emulatedServer
 	destinations map[string]*emulatedDestination
 	applications map[string]*emulatedApplication
+	databases    map[string]*emulatedDatabase
 	// deployAbility gives the token the deploy permission. Off, like the CI token.
 	deployAbility bool
 	requests      []emulatedRequest
@@ -92,6 +94,13 @@ type emulatedServer struct {
 	ServerRole     string
 	IsReachable    bool
 	IsUsable       bool
+}
+
+// emulatedDatabase keeps a database as the API returns it (Fields), its hidden fields and its type.
+type emulatedDatabase struct {
+	UUID, Type, ServerUUID string
+	Fields                 map[string]any
+	Hidden                 map[string]any // passwords and configuration files
 }
 
 // emulatedApplication keeps an application as the API returns it, plus its placement.
@@ -133,7 +142,7 @@ func newCoolifyEmulator(t *testing.T) *coolifyEmulator {
 	f := &coolifyEmulator{t: t, token: "emulator-token", projects: map[string]*emulatedProject{},
 		environments: map[string]*emulatedEnvironment{}, privateKeys: map[string]*emulatedPrivateKey{},
 		servers: map[string]*emulatedServer{}, destinations: map[string]*emulatedDestination{},
-		applications: map[string]*emulatedApplication{}}
+		applications: map[string]*emulatedApplication{}, databases: map[string]*emulatedDatabase{}}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Setenv(EnvEndpoint, srv.URL+"/api/v1")
 	t.Setenv(EnvToken, f.token)
@@ -211,6 +220,14 @@ func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []b
 			return
 		}
 		f.routeItem(w, r, uuid, body, f.getApplication, f.updateApplication, f.deleteApplication)
+		return
+	}
+	if uuid, ok := strings.CutPrefix(path, "/databases/"); ok && !strings.Contains(uuid, "/") {
+		if r.Method == http.MethodPost && (uuid == "postgresql" || uuid == "redis") {
+			f.createDatabase(w, r, uuid, body)
+			return
+		}
+		f.routeItem(w, r, uuid, body, f.getDatabase, f.updateDatabase, f.deleteDatabase)
 		return
 	}
 	if uuid, ok := strings.CutPrefix(path, "/destinations/"); ok && !strings.Contains(uuid, "/") {
@@ -1584,6 +1601,195 @@ func (f *coolifyEmulator) deleteApplication(w http.ResponseWriter, uuid string) 
 	}
 	delete(f.applications, uuid)
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Application deletion request queued."})
+}
+
+// Databases copy create_database (PostgreSQL and Redis), database_by_uuid, update_by_uuid and
+// delete_by_uuid of app/Http/Controllers/Api/DatabasesController.php and the create helpers of
+// bootstrap/helpers/databases.php. Nothing is started.
+
+var (
+	emulatorDatabaseSharedFields = []string{"name", "description", "image", "public_port", "public_port_timeout", "is_public", "instant_deploy",
+		"limits_memory", "limits_memory_swap", "limits_memory_swappiness", "limits_memory_reservation", "limits_cpus", "limits_cpuset", "limits_cpu_shares"}
+	emulatorDatabaseTypeFields = map[string][]string{
+		"postgresql": {"postgres_user", "postgres_password", "postgres_db", "postgres_initdb_args", "postgres_host_auth_method", "postgres_conf"},
+		"redis":      {"redis_password", "redis_conf"},
+	}
+	// Hidden from tokens without read:sensitive; the conf files are base64 in requests.
+	emulatorDatabaseHidden = []string{"postgres_password", "postgres_conf", "redis_password", "redis_conf"}
+)
+
+func (f *coolifyEmulator) publicPortUsed(serverUUID string, port any, exceptUUID string) bool {
+	for _, d := range f.databases {
+		if d.ServerUUID == serverUUID && d.UUID != exceptUUID && d.Fields["is_public"] == true && fmt.Sprint(d.Fields["public_port"]) == fmt.Sprint(port) {
+			return true
+		}
+	}
+	return false
+}
+
+// storeDatabaseInput copies the sent fields: hidden ones apart, conf files decoded. It writes a
+// 422 and reports false for a conf file that is not base64.
+func storeDatabaseInput(w http.ResponseWriter, d *emulatedDatabase, input map[string]any) bool {
+	for k, v := range input {
+		switch {
+		case k == "instant_deploy" || k == "project_uuid" || k == "environment_uuid" || k == "environment_name" || k == "server_uuid" || k == "destination_uuid":
+		case strings.HasSuffix(k, "_conf"):
+			decoded, err := base64.StdEncoding.DecodeString(stringOrEmpty(v))
+			if err != nil {
+				writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+					"errors": map[string]any{k: "The " + k + " should be base64 encoded."}})
+				return false
+			}
+			d.Hidden[k] = string(decoded)
+		case slices.Contains(emulatorDatabaseHidden, k):
+			d.Hidden[k] = v
+		default:
+			d.Fields[k] = v
+		}
+	}
+	return true
+}
+
+func (f *coolifyEmulator) createDatabase(w http.ResponseWriter, r *http.Request, dbType string, body []byte) {
+	input, ok := readInput(w, r, body)
+	if !ok {
+		return
+	}
+	if deploy, _ := input["instant_deploy"].(bool); deploy && !f.deployAbility {
+		writeJSON(w, http.StatusForbidden, map[string]any{"message": "Missing required permissions: deploy"})
+		return
+	}
+	if stringOrEmpty(input["environment_uuid"]) == "" && stringOrEmpty(input["environment_name"]) == "" {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "You need to provide at least one of environment_name or environment_uuid."})
+		return
+	}
+	if public, _ := input["is_public"].(bool); public && input["public_port"] == nil {
+		input["is_public"] = false
+	}
+	projectUUID := stringOrEmpty(input["project_uuid"])
+	if _, ok := f.projects[projectUUID]; !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Project not found."})
+		return
+	}
+	var env *emulatedEnvironment
+	for _, e := range f.environments {
+		if e.ProjectUUID == projectUUID && (e.Name == stringOrEmpty(input["environment_name"]) || e.UUID == stringOrEmpty(input["environment_uuid"])) {
+			env = e
+		}
+	}
+	if env == nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "You need to provide a valid environment_name or environment_uuid."})
+		return
+	}
+	srv, ok := f.servers[stringOrEmpty(input["server_uuid"])]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Server not found."})
+		return
+	}
+	var destinations int
+	for _, d := range f.destinations {
+		if d.ServerUUID == srv.UUID {
+			destinations++
+		}
+	}
+	if _, has := input["destination_uuid"]; destinations > 1 && !has {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Server has multiple destinations and you do not set destination_uuid."})
+		return
+	}
+	if public, _ := input["is_public"].(bool); public && f.publicPortUsed(srv.UUID, input["public_port"], "") {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Public port already used by another database."})
+		return
+	}
+	if port, ok := input["public_port"].(float64); ok && (port < 1024 || port > 65535) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+			"errors": map[string]any{"public_port": "The public port should be between 1024 and 65535."}})
+		return
+	}
+	errs := validationErrors{}
+	errs.checkNameDescription(input, false, false)
+	errs.checkAllowed(input, append(append([]string{"project_uuid", "environment_name", "environment_uuid", "server_uuid", "destination_uuid", "tags"},
+		emulatorDatabaseSharedFields...), emulatorDatabaseTypeFields[dbType]...)...)
+	if errs.reject(w) {
+		return
+	}
+
+	uuid := emulatorUUID()
+	d := &emulatedDatabase{UUID: uuid, Type: dbType, ServerUUID: srv.UUID, Hidden: map[string]any{}, Fields: map[string]any{
+		"description": nil, "is_public": false, "public_port": nil,
+		"limits_memory": "0", "limits_memory_swap": "0", "limits_memory_swappiness": 60, "limits_memory_reservation": "0",
+		"limits_cpus": "0", "limits_cpuset": nil, "limits_cpu_shares": 1024,
+	}}
+	if dbType == "postgresql" {
+		d.Fields["name"], d.Fields["image"] = "postgresql-database-"+uuid, "postgres:18-alpine"
+		d.Fields["postgres_user"], d.Fields["postgres_db"] = "postgres", "postgres"
+		d.Fields["postgres_initdb_args"], d.Fields["postgres_host_auth_method"] = nil, nil
+		d.Hidden["postgres_password"] = "random"
+	} else {
+		d.Fields["name"], d.Fields["image"] = "redis-database-"+uuid, "redis:7.2"
+		d.Hidden["redis_password"] = "random"
+	}
+	if !storeDatabaseInput(w, d, input) {
+		return
+	}
+	f.databases[uuid] = d
+	f.justCreated = uuid
+	writeJSON(w, http.StatusCreated, map[string]any{"uuid": uuid})
+}
+
+func (f *coolifyEmulator) getDatabase(w http.ResponseWriter, uuid string) {
+	if f.failingReadBack(w, uuid) {
+		return
+	}
+	d, ok := f.databases[uuid]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Database not found."})
+		return
+	}
+	out := map[string]any{"uuid": d.UUID, "database_type": "standalone-" + d.Type, "environment_id": 1, "destination_id": 1}
+	for k, v := range d.Fields {
+		out[k] = v
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (f *coolifyEmulator) updateDatabase(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+	input, ok := readInput(w, r, body)
+	if !ok {
+		return
+	}
+	d, ok := f.databases[uuid]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Database not found."})
+		return
+	}
+	errs := validationErrors{}
+	errs.checkNameDescription(input, false, true)
+	errs.checkAllowed(input, append(append([]string{"health_check_enabled", "health_check_interval", "health_check_timeout",
+		"health_check_retries", "health_check_start_period"}, emulatorDatabaseSharedFields...), emulatorDatabaseTypeFields[d.Type]...)...)
+	if errs.reject(w) {
+		return
+	}
+	if public, sent := input["is_public"].(bool); sent && public != d.Fields["is_public"] && !f.deployAbility {
+		writeJSON(w, http.StatusForbidden, map[string]any{"message": "Missing required permissions: deploy. Making a database public or private " +
+			"starts or stops its proxy on the server, so it needs a token with the deploy permission."})
+		return
+	}
+	if public, _ := input["is_public"].(bool); public && input["public_port"] != nil && f.publicPortUsed(d.ServerUUID, input["public_port"], d.UUID) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Public port already used by another database."})
+		return
+	}
+	if storeDatabaseInput(w, d, input) {
+		writeJSON(w, http.StatusOK, map[string]any{"message": "Database updated."})
+	}
+}
+
+func (f *coolifyEmulator) deleteDatabase(w http.ResponseWriter, uuid string) {
+	if _, ok := f.databases[uuid]; !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Database not found."})
+		return
+	}
+	delete(f.databases, uuid)
+	writeJSON(w, http.StatusOK, map[string]any{"message": "Database deletion request queued."})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
