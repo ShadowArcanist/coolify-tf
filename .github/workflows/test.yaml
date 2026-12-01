@@ -174,6 +174,38 @@ jobs:
       - name: Run the tests
         run: go test -v -cover -timeout=10m ./...
 
+  # Random input for the validators, parsers and the migration state (func FuzzX), 30 s per
+  # target. The emulator and acceptance tests run only the seed corpus. A failing input is
+  # printed here; commit it under testdata/fuzz/ as a regression seed after the fix.
+  fuzz:
+    name: Fuzz tests
+    needs: check
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Run the fuzz tests
+        run: make fuzz FUZZTIME=30s
+
+      - name: Show the failing inputs
+        if: ${{ failure() }}
+        run: |
+          git status --porcelain --untracked-files=all -- 'internal/*/testdata/fuzz' | while read -r _ file; do
+            echo "== $file"; cat "$file"
+          done
+
   # The acceptance tests, for every supported Coolify minor version (the newest patch, at its full
   # commit: the tags of Coolify releases are not signed) and in groups of packages
   # (.github/scripts/acceptance-packages.sh). Each job has its own throwaway Coolify, so the groups
