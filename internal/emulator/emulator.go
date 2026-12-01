@@ -485,9 +485,10 @@ func (f *Emulator) failingReadBack(w http.ResponseWriter, uuid string) bool {
 }
 
 var (
-	// ValidationPatterns::NAME_PATTERN and DESCRIPTION_PATTERN.
-	emulatorNamePattern        = regexp.MustCompile(`^[\p{L}\p{M}\p{N}\s\-_.@/&()#,:+]+$`)
-	emulatorDescriptionPattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N}\s\-_.,!?()'"+=*@/&]+$`)
+	// ValidationPatterns::NAME_PATTERN and DESCRIPTION_PATTERN. PHP's /u sets PCRE2_UCP, so \s
+	// matches Unicode white space (\v, U+0085, U+00A0, U+3000, ...), not only Go's [\t\n\f\r ].
+	emulatorNamePattern        = regexp.MustCompile(`^[\p{L}\p{M}\p{N}\s\v\p{Z}\x{85}\-_.@/&()#,:+]+$`)
+	emulatorDescriptionPattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N}\s\v\p{Z}\x{85}\-_.,!?()'"+=*@/&]+$`)
 )
 
 // readInput copies validateIncomingRequest() and Laravel's global
