@@ -287,6 +287,13 @@ var checkServerSetting = map[string]func(validationErrors, map[string]any){
 		checkSettingString(errs, input, "logdrain_axiom_domain", true, emulatorHostname)
 		checkSettingString(errs, input, "logdrain_custom_config", true, nil)
 		checkSettingString(errs, input, "logdrain_custom_config_parser", true, nil)
+		for field, parsersOnly := range map[string]bool{"logdrain_custom_config": false, "logdrain_custom_config_parser": true} {
+			if value, ok := input[field].(string); ok {
+				if reason := fluentBitConfigError(value, parsersOnly); reason != "" {
+					errs.add(field, "The "+strings.ReplaceAll(field, "_", " ")+" is not allowed: "+reason)
+				}
+			}
+		}
 		checkSettingString(errs, input, "logdrain_cloudwatch_region", true, emulatorCloudwatchRegion)
 		checkSettingString(errs, input, "logdrain_cloudwatch_group", true, emulatorCloudwatchGroup)
 		checkSettingString(errs, input, "logdrain_cloudwatch_stream_prefix", true, emulatorCloudwatchPrefix)
@@ -388,4 +395,74 @@ func checkSettingURL(errs validationErrors, input map[string]any, field string) 
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		errs.add(field, fmt.Sprintf("The %s field must be a valid URL.", strings.ReplaceAll(field, "_", " ")))
 	}
+}
+
+var (
+	emulatorFluentBitSection = regexp.MustCompile(`^\[\s*([A-Za-z_]+)\s*\]$`)
+	emulatorFluentBitKey     = regexp.MustCompile(`^[a-z_][a-z0-9_.\-]*$`)
+	emulatorFluentBitPlugin  = regexp.MustCompile(`^[a-z0-9_]+$`)
+	emulatorFluentBitSpace   = regexp.MustCompile(`\s+`)
+	emulatorFluentBitLines   = regexp.MustCompile(`\r\n|\r|\n`)
+)
+
+// fluentBitConfigError copies app/Rules/ValidFluentBitConfig.php::check (v4.7.10): the reason a
+// custom log drain config (or, with parsersOnly, its parsers) is refused, or "". The forward input
+// is required since v4.7.7.
+func fluentBitConfigError(value string, parsersOnly bool) string {
+	allowed := []string{"SERVICE", "INPUT", "FILTER", "OUTPUT", "PARSER", "MULTILINE_PARSER"}
+	if parsersOnly {
+		allowed = []string{"PARSER", "MULTILINE_PARSER"}
+	}
+	section, forward := "", false
+	for i, raw := range emulatorFluentBitLines.Split(value, -1) {
+		line, n := strings.TrimSpace(raw), i+1
+		switch {
+		case line == "" || strings.HasPrefix(line, "#"):
+			continue
+		case strings.HasPrefix(line, "@"):
+			directive := strings.ToLower(emulatorFluentBitSpace.Split(line, -1)[0])
+			if parsersOnly || directive != "@set" {
+				return fmt.Sprintf("line %d uses the %s directive.", n, directive)
+			}
+			continue
+		case strings.HasPrefix(line, "["):
+			m := emulatorFluentBitSection.FindStringSubmatch(line)
+			if m == nil {
+				return fmt.Sprintf("line %d is not a valid section header.", n)
+			}
+			section = strings.ToUpper(m[1])
+			if !slices.Contains(allowed, section) {
+				return fmt.Sprintf("line %d uses the [%s] section. Allowed sections: %s.", n, section, strings.Join(allowed, ", "))
+			}
+			continue
+		case section == "":
+			return fmt.Sprintf("line %d is outside a section.", n)
+		}
+		parts := emulatorFluentBitSpace.Split(line, 2)
+		key := strings.ToLower(parts[0])
+		if !emulatorFluentBitKey.MatchString(key) {
+			return fmt.Sprintf("line %d has an invalid key.", n)
+		}
+		if key == "plugins_file" {
+			return fmt.Sprintf("line %d uses the %s key.", n, key)
+		}
+		if key == "name" && slices.Contains([]string{"INPUT", "FILTER", "OUTPUT"}, section) {
+			name := ""
+			if len(parts) > 1 {
+				name = parts[1]
+			}
+			plugin, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(name)), "://")
+			if !emulatorFluentBitPlugin.MatchString(plugin) {
+				return fmt.Sprintf("line %d must name a plugin literally.", n)
+			}
+			if slices.Contains([]string{"lua", "wasm", "exec", "exec_wasi", "file"}, plugin) {
+				return fmt.Sprintf("line %d uses the %s plugin.", n, plugin)
+			}
+			forward = forward || (section == "INPUT" && plugin == "forward")
+		}
+	}
+	if !parsersOnly && !forward {
+		return `it has no [INPUT] section with "Name forward". Containers send their logs to this input on port 24224.`
+	}
+	return ""
 }
