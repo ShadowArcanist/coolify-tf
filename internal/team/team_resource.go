@@ -10,6 +10,7 @@ import (
 var NewTeamResource = common.NewSettingsResource(common.SettingsSpec{
 	TypeName: "team",
 	ID:       "team",
+	MoveFrom: "coolify_team_settings",
 	Title:    "team",
 	Description: "The settings of the team of the API token. The API cannot change the name or the description of a team " +
 		"(change them in the Coolify UI); the API token needs a team admin or owner to change the settings.",

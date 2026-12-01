@@ -151,6 +151,7 @@ func newChannelResource(name string) func() resource.Resource {
 	return common.NewSettingsResource(common.SettingsSpec{
 		TypeName: "notification_" + c.name,
 		ID:       c.name,
+		MoveFrom: "coolify_notification_" + c.name,
 		Title:    c.title + " notification settings",
 		Description: "The " + c.title + " notification settings of the team of the API token: where Coolify sends notifications " +
 			"and for which events. Changing them does not send a test message. The API token needs a team admin or owner to " +

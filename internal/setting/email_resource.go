@@ -31,6 +31,7 @@ func secret(name, description string) common.SettingsField {
 var NewEmailResource = common.NewSettingsResource(common.SettingsSpec{
 	TypeName: "setting_email",
 	ID:       "instance",
+	MoveFrom: "coolify_instance_email_settings",
 	Title:    "instance email settings",
 	Description: "The email settings of the Coolify instance: Coolify sends its own emails (password resets, invitations) " +
 		"with them, and teams with `use_instance_email_settings` their notifications. Only a token of the root team (id 0) " +

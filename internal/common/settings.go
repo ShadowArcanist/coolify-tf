@@ -76,6 +76,9 @@ type SettingsSpec struct {
 	Title       string // "Discord notification settings", in messages
 	Description string // what the object is; the provider adds how the resource behaves
 	Fields      []SettingsField
+	// MoveFrom is the coolify-terraform type that moves into this resource with a `moved {}` block
+	// (empty: none). Only the fixed id moves; the refresh reads the rest.
+	MoveFrom string
 	// Get and Update are client methods, e.g. (*client.Client).GetTeam.
 	Get    func(*client.Client, context.Context) (client.Settings, error)
 	Update func(*client.Client, context.Context, map[string]any) (client.Settings, error)
@@ -90,6 +93,7 @@ var (
 	_ resource.Resource                = &settingsResource{}
 	_ resource.ResourceWithConfigure   = &settingsResource{}
 	_ resource.ResourceWithImportState = &settingsResource{}
+	_ resource.ResourceWithMoveState   = &settingsResource{}
 )
 
 type settingsResource struct {
@@ -346,4 +350,13 @@ func (r *settingsResource) ImportState(ctx context.Context, req resource.ImportS
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), r.spec.ID)...)
+}
+
+// MoveState takes the settings from coolify-terraform (`moved {}` blocks, todo/13-migration.md).
+// Coolify has exactly one of them, so the state needs only the fixed id.
+func (r *settingsResource) MoveState(ctx context.Context) []resource.StateMover {
+	if r.spec.MoveFrom == "" {
+		return nil
+	}
+	return MoveFrom(MoveSource{Provider: CoolifyTerraformProvider, Type: r.spec.MoveFrom, Fixed: map[string]string{"id": r.spec.ID}})
 }
