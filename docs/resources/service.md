@@ -55,7 +55,7 @@ resource "coolify_service" "whoami" {
 ### Optional
 
 - `connect_to_docker_network` (Boolean) Whether the containers join the destination's network, so other resources can reach them by name.
-- `delete_backups` (Boolean) Whether a destroy deletes the backup files of the service, on the server and on S3. Default: `false`. Changing it changes only the state; the value in the state at the destroy counts.
+- `delete_backups` (Boolean) Whether a destroy deletes the backup files of the service, on the server and on S3. Default: `false`. `true` needs Coolify v4.7; before, a destroy always deletes the volume backups and never the database dumps. Changing it changes only the state; the value in the state at the destroy counts.
 - `delete_configurations` (Boolean) Whether a destroy deletes the configuration files of the service on the server. Default: `true`. Changing it changes only the state; the value in the state at the destroy counts.
 - `delete_connected_networks` (Boolean) Whether a destroy deletes the Docker networks of the service. Default: `true`. Changing it changes only the state; the value in the state at the destroy counts.
 - `delete_volumes` (Boolean) Whether a destroy (also a replace) deletes the Docker volumes of the service, with the data in them. Default: `false`: the volumes stay on the server, so a destroy by mistake loses no data, and Coolify forgets them (remove them on the server, or set this to `true` and apply before the destroy). A server whose docker cleanup deletes unused volumes deletes them too. Changing it changes only the state; the value in the state at the destroy counts.

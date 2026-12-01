@@ -33,7 +33,13 @@ var (
 	_ resource.ResourceWithConfigure        = &serviceResource{}
 	_ resource.ResourceWithImportState      = &serviceResource{}
 	_ resource.ResourceWithConfigValidators = &serviceResource{}
+	_ resource.ResourceWithModifyPlan       = &serviceResource{}
 )
+
+func (r *serviceResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	common.RequireAttributeVersions(ctx, r.client, "coolify_service", req.Config,
+		[]common.VersionedAttribute{common.DeleteBackupsVersion}, &resp.Diagnostics)
+}
 
 // NewServiceResource returns the coolify_service resource.
 func NewServiceResource() resource.Resource {

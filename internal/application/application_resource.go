@@ -39,6 +39,7 @@ var (
 	_ resource.ResourceWithImportState      = &applicationResource{}
 	_ resource.ResourceWithConfigValidators = &applicationResource{}
 	_ resource.ResourceWithValidateConfig   = &applicationResource{}
+	_ resource.ResourceWithModifyPlan       = &applicationResource{}
 )
 
 // NewApplicationResource returns the coolify_application resource.
@@ -462,7 +463,8 @@ var deleteOptions = map[string]struct {
 	"delete_volumes":            {false, "Whether destroy deletes the Docker volumes of the application, with their data."},
 	"docker_cleanup":            {true, "Whether destroy runs a Docker cleanup when the disk of the server is at its cleanup threshold."},
 	"delete_connected_networks": {true, "Whether destroy deletes the Docker networks of the application."},
-	"delete_backups":            {false, "Whether destroy deletes the volume backups of the application, on the server and on S3."},
+	"delete_backups": {false, "Whether destroy deletes the volume backups of the application, on the server and on S3. " +
+		"`true` needs Coolify v4.7; before, a destroy always deletes them."},
 }
 
 // deleteOptionsState keeps the options of prior, with the defaults when prior has none (after an import).
@@ -533,6 +535,31 @@ func (r *applicationResource) ValidateConfig(ctx context.Context, req resource.V
 		}
 	}
 	validateComposeConfig(c, &resp.Diagnostics)
+}
+
+// portMappingsV45 is the only ports_mappings form that Coolify before v4.6 accepts
+// (bootstrap/helpers/api.php at v4.5.3).
+var portMappingsV45 = regexp.MustCompile(`^(\d+:\d+)(,\d+:\d+)*$`)
+
+// versionedAttributes need a newer Coolify than client.MinimumVersion (todo/14-coolify-versions.md).
+var versionedAttributes = []common.VersionedAttribute{
+	{Name: "gitea_app", Minimum: "4.7.0"},
+	{Name: "git_https_username", Minimum: "4.6.0"},
+	{Name: "git_https_password", Minimum: "4.6.0"},
+	{Name: "git_https_password_wo", Minimum: "4.6.0"},
+	{Name: "is_auto_cancel_queued_deployments_enabled", Minimum: "4.7.0"},
+	{Name: "is_auto_cancel_building_deployments_enabled", Minimum: "4.7.0"},
+	{Name: "include_network_hosts_in_build", Minimum: "4.7.0"},
+	{Name: "is_image_scan_enabled", Minimum: "4.7.0"},
+	{Name: "ports_mappings", Minimum: "4.6.0", Needs: func(v attr.Value) bool {
+		s, ok := v.(types.String)
+		return ok && !portMappingsV45.MatchString(s.ValueString())
+	}},
+	common.DeleteBackupsVersion,
+}
+
+func (r *applicationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	common.RequireAttributeVersions(ctx, r.client, "coolify_application", req.Config, versionedAttributes, &resp.Diagnostics)
 }
 
 func (r *applicationResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {

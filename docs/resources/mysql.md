@@ -46,7 +46,7 @@ resource "coolify_mysql" "main" {
 
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
-- `delete_backups` (Boolean) Whether a destroy deletes the backup files of the database, on the server and on S3. Default: `false`. Changing it changes only the state; the value in the state at the destroy counts.
+- `delete_backups` (Boolean) Whether a destroy deletes the backup files of the database, on the server and on S3. Default: `false`. `true` needs Coolify v4.7; before, a destroy always deletes the volume backups and never the database dumps. Changing it changes only the state; the value in the state at the destroy counts.
 - `delete_configurations` (Boolean) Whether a destroy deletes the configuration files of the database on the server. Default: `true`. Changing it changes only the state; the value in the state at the destroy counts.
 - `delete_volumes` (Boolean) Whether a destroy (also a replace) deletes the Docker volumes of the database, with the data in them. Default: `false`: the volumes stay on the server, so a destroy by mistake loses no data, and Coolify forgets them (remove them on the server, or set this to `true` and apply before the destroy). A server whose docker cleanup deletes unused volumes deletes them too. Changing it changes only the state; the value in the state at the destroy counts.
 - `description` (String) Description, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' " + = * / @ &`. Omit it for no description (`""` is not allowed).

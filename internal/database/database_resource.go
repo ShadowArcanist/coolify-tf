@@ -130,7 +130,13 @@ var (
 	_ resource.ResourceWithConfigure      = &databaseResource{}
 	_ resource.ResourceWithImportState    = &databaseResource{}
 	_ resource.ResourceWithValidateConfig = &databaseResource{}
+	_ resource.ResourceWithModifyPlan     = &databaseResource{}
 )
+
+func (r *databaseResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	common.RequireAttributeVersions(ctx, r.client, "coolify_"+r.kind.name, req.Config,
+		[]common.VersionedAttribute{common.DeleteBackupsVersion}, &resp.Diagnostics)
+}
 
 type databaseResource struct {
 	kind   databaseKind

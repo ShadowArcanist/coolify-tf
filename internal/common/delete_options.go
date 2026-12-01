@@ -22,7 +22,8 @@ func deleteOptionList(kind string, networks bool) []deleteOption {
 		{"delete_volumes", "Whether a destroy (also a replace) deletes the Docker volumes of the " + kind + ", with the data in them. Default: `false`: " +
 			"the volumes stay on the server, so a destroy by mistake loses no data, and Coolify forgets them (remove them on the server, " +
 			"or set this to `true` and apply before the destroy). A server whose docker cleanup deletes unused volumes deletes them too.", false},
-		{"delete_backups", "Whether a destroy deletes the backup files of the " + kind + ", on the server and on S3. Default: `false`.", false},
+		{"delete_backups", "Whether a destroy deletes the backup files of the " + kind + ", on the server and on S3. Default: `false`. " +
+			"`true` needs Coolify v4.7; before, a destroy always deletes the volume backups and never the database dumps.", false},
 		{"delete_configurations", "Whether a destroy deletes the configuration files of the " + kind + " on the server. Default: `true`.", true},
 		{"docker_cleanup", "Whether a destroy runs a docker cleanup on the server when its disk usage is at or above its cleanup threshold. Default: `true`.", true},
 	}
@@ -76,3 +77,11 @@ func DeleteOptionsFrom(v Values) client.DeleteOptions {
 		DockerCleanup: value("docker_cleanup"), DeleteConnectedNetworks: value("delete_connected_networks"),
 	}
 }
+
+// DeleteBackupsVersion is the version check of delete_backups. Before v4.7 Coolify ignores the
+// option: a destroy always deletes the volume backups and never the database dumps. Only true
+// promises more than an older Coolify does.
+var DeleteBackupsVersion = VersionedAttribute{Name: "delete_backups", Minimum: "4.7.0", Needs: func(v attr.Value) bool {
+	b, ok := v.(types.Bool)
+	return ok && b.ValueBool()
+}}

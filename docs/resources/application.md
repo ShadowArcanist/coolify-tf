@@ -192,7 +192,7 @@ resource "coolify_application" "shop" {
 - `custom_labels` (String) Container labels, one per line, instead of the ones Coolify generates. Needs `is_container_label_readonly_enabled = false`: otherwise Coolify writes its own labels. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
 - `custom_network_aliases` (List of String) Extra network aliases of the container in the Docker network.
 - `custom_nginx_configuration` (String) Nginx configuration of a static site, instead of Coolify's. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
-- `delete_backups` (Boolean) Whether destroy deletes the volume backups of the application, on the server and on S3. Only affects destroy (and replace); default `false`.
+- `delete_backups` (Boolean) Whether destroy deletes the volume backups of the application, on the server and on S3. `true` needs Coolify v4.7; before, a destroy always deletes them. Only affects destroy (and replace); default `false`.
 - `delete_configurations` (Boolean) Whether destroy deletes the configuration files of the application on the server. Only affects destroy (and replace); default `true`.
 - `delete_connected_networks` (Boolean) Whether destroy deletes the Docker networks of the application. Only affects destroy (and replace); default `true`.
 - `delete_volumes` (Boolean) Whether destroy deletes the Docker volumes of the application, with their data. Only affects destroy (and replace); default `false`.
