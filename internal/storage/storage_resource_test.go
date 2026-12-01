@@ -484,16 +484,19 @@ func testStorageImport(t *testing.T, s storageType) tfresource.TestCase {
 			ImportState:        true,
 			ImportStatePersist: true,
 			ImportStateIdFunc:  s.importID("dir"),
+			// The check gets every resource of the persisted state, in random order: "dir" keeps
+			// the relative path, the imported "copy" (same storage) must have the absolute one.
 			ImportStateCheck: func(states []*terraform.InstanceState) error {
+				var paths []string
 				for _, st := range states {
 					if st.Attributes["mount_path"] == "/data" {
-						if got := st.Attributes["fs_path"]; !strings.HasPrefix(got, s.dir+"/") {
-							return fmt.Errorf("imported fs_path = %q, want the absolute path", got)
+						if strings.HasPrefix(st.Attributes["fs_path"], s.dir+"/") {
+							return nil
 						}
-						return nil
+						paths = append(paths, st.Attributes["fs_path"])
 					}
 				}
-				return fmt.Errorf("the imported storage is not in %d states", len(states))
+				return fmt.Errorf("no imported storage with the absolute fs_path, got %q", paths)
 			},
 		},
 		tfresource.TestStep{
