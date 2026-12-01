@@ -371,7 +371,9 @@ func ChangingUI(t *testing.T, hooks *emulator.Hooks, update, readBack RaceReques
 		pause()
 	})
 	hooks.After(update.Method, update.Path, 1, func(string) { pause() })
-	hooks.After(readBack.Method, readBack.Path, readBackNth, func(string) { halt() })
+	// Stop the user before Coolify answers the read-back: a change that lands after it would make
+	// the state (from the read-back) older than Coolify, which is no error of the provider.
+	hooks.Before(readBack.Method, readBack.Path, readBackNth, func(string) { halt() })
 }
 
 // ChangingUIErrors is the ErrorCheck of a test case with ChangingUI: while *running is true, the
