@@ -21,6 +21,7 @@ type Application struct {
 	GitBranch               string  `json:"git_branch"`
 	DockerRegistryImageName *string `json:"docker_registry_image_name"`
 	DockerRegistryImageTag  *string `json:"docker_registry_image_tag"`
+	Status                  string  `json:"status"` // "<state>:<health>", e.g. "exited:unhealthy"
 
 	HealthCheckEnabled     bool    `json:"health_check_enabled"`
 	HealthCheckPath        string  `json:"health_check_path"`
@@ -178,6 +179,15 @@ func (c *Client) createApplication(ctx context.Context, path string, req any) (s
 		return "", err
 	}
 	return out.UUID, nil
+}
+
+// ListApplications returns the applications of the team, with the same fields as GetApplication.
+func (c *Client) ListApplications(ctx context.Context) ([]Application, error) {
+	var out []Application
+	if err := c.do(ctx, http.MethodGet, "/applications", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // GetApplication returns the application. A missing application is an *APIError with status 404.

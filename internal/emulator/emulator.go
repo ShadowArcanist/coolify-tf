@@ -317,6 +317,8 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 		f.createProject(w, r, body)
 	case path == "/projects" && r.Method == http.MethodGet:
 		f.listProjects(w)
+	case path == "/applications" && r.Method == http.MethodGet:
+		f.listApplications(w)
 	case path == "/servers" && r.Method == http.MethodPost:
 		f.createServer(w, r, body)
 	case path == "/servers" && r.Method == http.MethodGet:
@@ -468,6 +470,16 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
+}
+
+// sortedKeys returns the keys of m in order, so that lists answer in a stable order.
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func stringOrEmpty(v any) string {

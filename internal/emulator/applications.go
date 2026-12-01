@@ -145,7 +145,7 @@ func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, var
 
 	uuid := emulatorUUID()
 	app := map[string]any{
-		"description": stringOrNil(input["description"]), "ports_exposes": "80",
+		"description": stringOrNil(input["description"]), "ports_exposes": "80", "status": "exited:unhealthy",
 		"health_check_enabled": false, "health_check_path": "/", "health_check_port": nil, "health_check_host": "localhost",
 		"health_check_method": "GET", "health_check_return_code": 200, "health_check_scheme": "http", "health_check_interval": 5,
 		"health_check_timeout": 5, "health_check_retries": 10, "health_check_start_period": 5,
@@ -246,6 +246,21 @@ func (f *Emulator) getApplication(w http.ResponseWriter, uuid string) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Application not found."})
 		return
 	}
+	writeJSON(w, http.StatusOK, a.answer())
+}
+
+// listApplications copies applications(): every application of the team, each as GET answers it
+// (the same removeSensitiveData, without the settings).
+func (f *Emulator) listApplications(w http.ResponseWriter) {
+	out := []map[string]any{}
+	for _, uuid := range sortedKeys(f.applications) {
+		out = append(out, f.applications[uuid].answer())
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// answer is the application as the API returns it to a token without read:sensitive.
+func (a *emulatedApplication) answer() map[string]any {
 	out := map[string]any{"uuid": a.UUID, "environment_id": 1, "destination_id": 1, "destination_type": "App\\Models\\StandaloneDocker"}
 	for k, v := range a.Fields {
 		// Hidden from tokens without read:sensitive (Application::$hidden, removeSensitiveData).
@@ -253,7 +268,7 @@ func (f *Emulator) getApplication(w http.ResponseWriter, uuid string) {
 			out[k] = v
 		}
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out
 }
 
 func (f *Emulator) updateApplication(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {

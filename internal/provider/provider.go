@@ -228,6 +228,7 @@ func (p *CoolifyProvider) DataSources(ctx context.Context) []func() datasource.D
 		privatekey.NewPrivateKeyDataSource,
 		server.NewServerDataSource,
 		server.NewServerDestinationDataSource,
+		application.NewApplicationDataSource,
 	}
 }
 
