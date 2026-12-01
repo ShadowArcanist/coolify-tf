@@ -9,6 +9,8 @@ import (
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/provider"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	fwprovider "github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -145,5 +147,20 @@ func TestProvider_versionCheck(t *testing.T) {
 				t.Errorf("warnings: %v", resp.Diagnostics.Warnings())
 			}
 		})
+	}
+}
+
+// TestProvider_tokenWithLineBreak: a token that no header can carry is an error on the token
+// attribute, not on the endpoint.
+func TestProvider_tokenWithLineBreak(t *testing.T) {
+	endpoint, token := "https://coolify.example.com/api/v1", "1|abc\n"
+	resp := configureProvider(t, true, &endpoint, &token, nil)
+	errs := resp.Diagnostics.Errors()
+	if len(errs) != 1 {
+		t.Fatalf("errors: %v", errs)
+	}
+	withPath, ok := errs[0].(diag.DiagnosticWithPath)
+	if !ok || !withPath.Path().Equal(path.Root("token")) {
+		t.Errorf("error %v is not on the token attribute", errs[0])
 	}
 }

@@ -3,6 +3,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -185,7 +186,11 @@ func (p *CoolifyProvider) Configure(ctx context.Context, req provider.ConfigureR
 		DevkitRun: os.Getenv(EnvDevkitRun),
 	})
 	if err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("endpoint"), "Invalid Coolify API configuration", err.Error())
+		attribute := "endpoint"
+		if errors.Is(err, client.ErrInvalidToken) {
+			attribute = "token"
+		}
+		resp.Diagnostics.AddAttributeError(path.Root(attribute), "Invalid Coolify API configuration", err.Error())
 		return
 	}
 	if u, err := url.Parse(endpoint); err == nil && u.Scheme == "http" && !isLoopback(u.Hostname()) && !allowInsecure {

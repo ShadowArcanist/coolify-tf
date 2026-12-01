@@ -69,6 +69,9 @@ var maxResponseSize = 32 << 20
 // 429 again. Tests make it shorter.
 var retryBackoff = time.Second
 
+// ErrInvalidToken is the error of New for a token that no request can carry.
+var ErrInvalidToken = errors.New("invalid token")
+
 // New validates cfg and returns a Client.
 func New(cfg Config) (*Client, error) {
 	u, err := url.Parse(cfg.Endpoint)
@@ -81,13 +84,13 @@ func New(cfg Config) (*Client, error) {
 		return nil, fmt.Errorf("endpoint %q must end with /api/v1, e.g. https://coolify.example.com/api/v1", cfg.Endpoint)
 	}
 	if cfg.Token == "" {
-		return nil, errors.New("token is empty")
+		return nil, fmt.Errorf("%w: it is empty", ErrInvalidToken)
 	}
 	// A Coolify token is "<id>|<letters and digits>". A line break (from file() without
 	// trimspace()) can't go into a header: every request would fail with an unclear error.
 	if strings.ContainsFunc(cfg.Token, func(r rune) bool { return r < ' ' || r > '~' }) {
-		return nil, errors.New("token has characters that a Coolify API token can't have (a line break, a control character " +
-			"or a non-ASCII character): copy it again from Coolify, and use trimspace() when you read it with file()")
+		return nil, fmt.Errorf("%w: it has characters that a Coolify API token can't have (a line break, a control character "+
+			"or a non-ASCII character): copy it again from Coolify, and use trimspace() when you read it with file()", ErrInvalidToken)
 	}
 	// No Timeout here: send gives every request a deadline (requestTimeout, or a longer one for
 	// the few slow calls). The API does not redirect. A redirect means a wrong endpoint (e.g. http

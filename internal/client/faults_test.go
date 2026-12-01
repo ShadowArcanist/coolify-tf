@@ -498,7 +498,7 @@ func TestFaults_theTokenIsOnlyInItsHeader(t *testing.T) {
 func TestNew_refusesATokenWithControlCharacters(t *testing.T) {
 	for _, token := range []string{faultToken + "\n", faultToken + "\r\n", "\t" + faultToken, "9|Fault\x00Test", "9|Fault\x7fTest", "9|FaultTöken"} {
 		_, err := New(Config{Endpoint: "https://coolify.example.com/api/v1", Token: token})
-		if err == nil || !strings.Contains(err.Error(), "token has characters") {
+		if !errors.Is(err, ErrInvalidToken) || !strings.Contains(err.Error(), "characters that a Coolify API token can't have") {
 			t.Errorf("New(%q) error = %v, want the token error", token, err)
 		}
 		if err != nil && strings.Contains(err.Error(), "Fault") {
