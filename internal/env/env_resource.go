@@ -151,7 +151,7 @@ func (r *envResource) schema() schema.Schema {
 		"comment": schema.StringAttribute{
 			MarkdownDescription: "Note about the variable, up to 256 characters.",
 			Optional:            true,
-			Validators:          []validator.String{stringvalidator.LengthBetween(1, 256)},
+			Validators:          []validator.String{common.Characters(1, 256), common.Trimmed()},
 		},
 	}
 	if k.shared {

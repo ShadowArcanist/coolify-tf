@@ -484,6 +484,8 @@ func testEnvValidation(t *testing.T, e envType) tfresource.TestCase {
 	}
 	return e.testCase(t, append(noValue,
 		tfresource.TestStep{Config: e.config(prefix, "1BAD", `  value = "one"`), ExpectError: regexp.MustCompile(`must contain only letters, numbers, _ and \.`)},
+		// Coolify trims the comment, so the state would not match the configuration.
+		tfresource.TestStep{Config: e.config(prefix, key, "  value = \"one\"\n  comment = \"note \""), ExpectError: regexp.MustCompile(`must not start or end with whitespace`)},
 		tfresource.TestStep{
 			Config:      e.config(prefix, key, "  value = \"one\"\n  value_wo = \"two\"\n  value_wo_version = 1"),
 			ExpectError: regexp.MustCompile(`Invalid Attribute Combination`),
