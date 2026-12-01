@@ -29,7 +29,8 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
   v4.7.10). Without that token it also takes any other token of the team for that cloud. Fix in
   Coolify: pass the token (or its value) to the job when it is queued, or refuse to delete a token
   that a queued server delete needs. The provider works around it: a cloud token delete waits
-  `client.CloudDeleteWait` (30 s) after this run deleted a server of that token.
+  `client.CloudDeleteWait` (30 s) after this run deleted a server of that token. Reported:
+  https://github.com/coollabsio/coolify/issues/12752 (remove the wait when it is fixed).
 
 ## Provider
 
