@@ -76,6 +76,11 @@ type Emulator struct {
 	publicAddresses    []string            // public IPs of every server, for DNS records
 	dnsRecords         map[string]*emulatedDNSRecord
 	cloudflareRecords  map[string][]*emulatedCloudflareRecord // by hostname
+
+	settings     map[string]*emulatedSettings // by path, e.g. /notifications/discord
+	settingsData map[string]map[string]any    // the stored rows, by path
+	// writeSensitiveAbility gives the token the write:sensitive permission. Off, like the CI token.
+	writeSensitiveAbility bool
 }
 
 type emulatedProject struct {
@@ -292,6 +297,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 		f.routeS3Storages,
 		f.routeIntegrationTokens,
 		f.routeGitApps,
+		f.routeSettings,
 	} {
 		if route(w, r, path, body) {
 			return
