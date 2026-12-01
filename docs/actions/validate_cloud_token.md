@@ -4,12 +4,15 @@ page_title: "coolify_validate_cloud_token Action - coolify"
 subcategory: ""
 description: |-
   Checks a cloud provider token with the cloud's API and fails when the cloud refuses it, like Validate in Coolify (POST /cloud-tokens/{uuid}/validate).
+  Run it with terraform apply -invoke=action.coolify_validate_cloud_token.<name> or an action_trigger in the lifecycle block of a resource.
   Needs an API token with the write permission.
 ---
 
 # coolify_validate_cloud_token (Action)
 
 Checks a cloud provider token with the cloud's API and fails when the cloud refuses it, like **Validate** in Coolify (`POST /cloud-tokens/{uuid}/validate`).
+
+Run it with `terraform apply -invoke=action.coolify_validate_cloud_token.<name>` or an `action_trigger` in the `lifecycle` block of a resource.
 
 Needs an API token with the **write** permission.
 

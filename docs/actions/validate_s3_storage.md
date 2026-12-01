@@ -4,12 +4,15 @@ page_title: "coolify_validate_s3_storage Action - coolify"
 subcategory: ""
 description: |-
   Connects to a backup storage (S3, SFTP, FTPS or WebDAV) and fails when the connection does not work, like Validate Connection in Coolify (POST /s3-storages/{uuid}/validate). Coolify saves the result in is_usable of coolify_s3_storage (shown after the next refresh); an SFTP storage without a pinned host key gets the key that the server presents.
+  Run it with terraform apply -invoke=action.coolify_validate_s3_storage.<name> or an action_trigger in the lifecycle block of a resource.
   Needs an API token with the write permission.
 ---
 
 # coolify_validate_s3_storage (Action)
 
 Connects to a backup storage (S3, SFTP, FTPS or WebDAV) and fails when the connection does not work, like **Validate Connection** in Coolify (`POST /s3-storages/{uuid}/validate`). Coolify saves the result in `is_usable` of `coolify_s3_storage` (shown after the next refresh); an SFTP storage without a pinned host key gets the key that the server presents.
+
+Run it with `terraform apply -invoke=action.coolify_validate_s3_storage.<name>` or an `action_trigger` in the `lifecycle` block of a resource.
 
 Needs an API token with the **write** permission.
 

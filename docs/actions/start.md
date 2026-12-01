@@ -41,9 +41,9 @@ action "coolify_start" "web" {
 
 ### Optional
 
-- `application_uuid` (String) UUID of the application to start. Set exactly one of `application_uuid`, `service_uuid` and `database_uuid`.
-- `database_uuid` (String) UUID of the database to start. Set exactly one of `application_uuid`, `service_uuid` and `database_uuid`.
+- `application_uuid` (String) UUID of the application. Set exactly one of `application_uuid`, `service_uuid`, `database_uuid`.
+- `database_uuid` (String) UUID of the database. Set exactly one of `application_uuid`, `service_uuid`, `database_uuid`.
 - `force` (Boolean) Applications only: build again without the Docker build cache. Default `false`.
-- `service_uuid` (String) UUID of the service to start. Set exactly one of `application_uuid`, `service_uuid` and `database_uuid`.
+- `service_uuid` (String) UUID of the service. Set exactly one of `application_uuid`, `service_uuid`, `database_uuid`.
 - `timeout` (Number) How long `wait` waits, in seconds. Default `1800` (30 minutes). When the time is over, the action fails, but the deployment goes on in Coolify.
 - `wait` (Boolean) Wait until the deployment of the application (applications only) has finished, and fail when it failed or was cancelled. Default `false`: the action ends when Coolify has queued the deployment. Coolify starts services and databases without a deployment, so there is nothing to wait for.

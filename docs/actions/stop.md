@@ -34,7 +34,7 @@ action "coolify_stop" "wordpress" {
 
 ### Optional
 
-- `application_uuid` (String) UUID of the application to stop. Set exactly one of `application_uuid`, `service_uuid` and `database_uuid`.
-- `database_uuid` (String) UUID of the database to stop. Set exactly one of `application_uuid`, `service_uuid` and `database_uuid`.
-- `docker_cleanup` (Boolean) Clean up Docker (unused images, networks and build cache) on the server after the stop. Coolify's default is `true`.
-- `service_uuid` (String) UUID of the service to stop. Set exactly one of `application_uuid`, `service_uuid` and `database_uuid`.
+- `application_uuid` (String) UUID of the application. Set exactly one of `application_uuid`, `service_uuid`, `database_uuid`.
+- `database_uuid` (String) UUID of the database. Set exactly one of `application_uuid`, `service_uuid`, `database_uuid`.
+- `docker_cleanup` (Boolean) Run Coolify's Docker cleanup on the server after the stop (as the server's Docker cleanup does). Coolify's default is `true`.
+- `service_uuid` (String) UUID of the service. Set exactly one of `application_uuid`, `service_uuid`, `database_uuid`.

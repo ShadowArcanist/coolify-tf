@@ -10,14 +10,9 @@ import (
 	"strings"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
-	"github.com/hashicorp/terraform-plugin-framework-validators/actionvalidator"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/action"
 	"github.com/hashicorp/terraform-plugin-framework/action/schema"
-	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
-	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -51,26 +46,13 @@ var operationOptions = map[string]map[string]string{
 	"restart": {"pull_latest": "service_uuid", "wait": "application_uuid", "timeout": "application_uuid"},
 }
 
-// configValue reads an attribute of the configuration: types.String, types.Bool or types.Int64.
-func configValue[T any](ctx context.Context, config tfsdk.Config, name string, diags *diag.Diagnostics) T {
-	var v T
-	diags.Append(config.GetAttribute(ctx, path.Root(name), &v)...)
-	return v
-}
-
 func (a *resourceOperationAction) Metadata(ctx context.Context, req action.MetadataRequest, resp *action.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_" + a.operation
 }
 
 func (a *resourceOperationAction) Schema(ctx context.Context, req action.SchemaRequest, resp *action.SchemaResponse) {
 	attributes := map[string]schema.Attribute{}
-	for _, kind := range []string{"application", "service", "database"} {
-		attributes[kind+"_uuid"] = schema.StringAttribute{
-			MarkdownDescription: "UUID of the " + kind + " to " + a.operation + ". Set exactly one of `application_uuid`, `service_uuid` and `database_uuid`.",
-			Optional:            true,
-			Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
-		}
-	}
+	parentAttributes(attributes, "application", "service", "database")
 	var description string
 	switch a.operation {
 	case "start":
@@ -99,16 +81,13 @@ func (a *resourceOperationAction) Schema(ctx context.Context, req action.SchemaR
 		maps.Copy(attributes, waitAttributes("the application (applications only)"))
 	}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: description + "\n\nRun it with `terraform apply -invoke=action.coolify_" + a.operation + ".<name>` or an `action_trigger` " +
-			"in the `lifecycle` block of a resource.\n\nNeeds an API token with the **deploy** permission (or root).",
-		Attributes: attributes,
+		MarkdownDescription: description + usage(a.operation) + "\n\nNeeds an API token with the **deploy** permission (or root).",
+		Attributes:          attributes,
 	}
 }
 
 func (a *resourceOperationAction) ConfigValidators(ctx context.Context) []action.ConfigValidator {
-	return []action.ConfigValidator{
-		actionvalidator.ExactlyOneOf(path.MatchRoot("application_uuid"), path.MatchRoot("service_uuid"), path.MatchRoot("database_uuid")),
-	}
+	return []action.ConfigValidator{parentAttributes(map[string]schema.Attribute{}, "application", "service", "database")}
 }
 
 // ValidateConfig refuses options that Coolify ignores for the configured kind.
@@ -138,12 +117,7 @@ func (a *resourceOperationAction) Invoke(ctx context.Context, req action.InvokeR
 		}
 		return configValue[types.Bool](ctx, req.Config, name, &resp.Diagnostics)
 	}
-	kind, uuid := "", ""
-	for _, k := range []string{"application", "service", "database"} {
-		if v := configValue[types.String](ctx, req.Config, k+"_uuid", &resp.Diagnostics); !v.IsNull() {
-			kind, uuid = k+"s", v.ValueString()
-		}
-	}
+	kind, uuid := actionConfig{ctx: ctx, config: req.Config, diags: &resp.Diagnostics}.parent("application", "service", "database")
 	query := url.Values{}
 	if option("force").ValueBool() {
 		query.Set("force", "true")
