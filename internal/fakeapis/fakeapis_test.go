@@ -96,20 +96,21 @@ func (f *fake) ok(method, url string, body any, want int) map[string]any {
 	return m
 }
 
-func (f *fake) authorizedKeys(i int) string {
+// authorizedKeys returns the authorized_keys of the first pool server.
+func (f *fake) authorizedKeys() string {
 	f.t.Helper()
-	b, err := os.ReadFile(filepath.Join(f.pool[i].Dir, "authorized_keys"))
+	b, err := os.ReadFile(filepath.Join(f.pool[0].Dir, "authorized_keys"))
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	st, err := os.Stat(filepath.Join(f.pool[i].Dir, "authorized_keys"))
+	st, err := os.Stat(filepath.Join(f.pool[0].Dir, "authorized_keys"))
 	if err != nil || st.Mode().Perm() != 0o600 {
 		f.t.Errorf("authorized_keys: mode %v (%v), want 0600", st.Mode().Perm(), err)
 	}
 	return string(b)
 }
 
-func newPublicKey(t *testing.T, comment string) (key, md5 string) {
+func newPublicKey(t *testing.T) (key, md5 string) {
 	t.Helper()
 	pub, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -119,7 +120,7 @@ func newPublicKey(t *testing.T, comment string) (key, md5 string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshPub))) + " " + comment, ssh.FingerprintLegacyMD5(sshPub)
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshPub))) + " tfacc", ssh.FingerprintLegacyMD5(sshPub)
 }
 
 func get(v any, path ...any) any {
@@ -227,7 +228,7 @@ func TestCatalogs(t *testing.T) {
 // runs after the start, and a delete gives the server back with no keys.
 func TestHetznerMachine(t *testing.T) {
 	f := newFake(t, 1)
-	key, md5 := newPublicKey(t, "tfacc")
+	key, md5 := newPublicKey(t)
 	uploaded := f.ok(http.MethodPost, "https://api.hetzner.cloud/v1/ssh_keys", map[string]any{"name": "tfacc", "public_key": key}, http.StatusCreated)
 	if got := get(uploaded, "ssh_key", "fingerprint"); got != md5 {
 		t.Errorf("fingerprint %v, want %s", got, md5)
@@ -248,7 +249,7 @@ func TestHetznerMachine(t *testing.T) {
 	if got := get(server, "public_net", "ipv6", "ip"); !strings.HasSuffix(strOf(got), "::/64") {
 		t.Errorf("ipv6 %v, want a /64 network", got)
 	}
-	if got := f.authorizedKeys(0); !strings.Contains(got, key+"\n") || !strings.Contains(got, "ops@laptop") {
+	if got := f.authorizedKeys(); !strings.Contains(got, key+"\n") || !strings.Contains(got, "ops@laptop") {
 		t.Errorf("authorized_keys = %q, want the uploaded key and key 1001", got)
 	}
 	url := "https://api.hetzner.cloud/v1/servers/" + idOf(get(server, "id"))
@@ -261,7 +262,7 @@ func TestHetznerMachine(t *testing.T) {
 		t.Errorf("state %+v, want 1 Hetzner machine and no free pool server", st)
 	}
 	f.ok(http.MethodDelete, url, nil, http.StatusOK)
-	if got := f.authorizedKeys(0); got != "" {
+	if got := f.authorizedKeys(); got != "" {
 		t.Errorf("authorized_keys after the delete = %q, want empty", got)
 	}
 	if status, out := f.call(http.MethodGet, url, fakeapis.DefaultCloudToken, nil); status != http.StatusNotFound || get(out, "error", "code") != "not_found" {
@@ -327,7 +328,7 @@ func TestRefusals(t *testing.T) {
 // a delete answers 204.
 func TestDigitalOceanMachine(t *testing.T) {
 	f := newFake(t, 1)
-	key, md5 := newPublicKey(t, "tfacc")
+	key, md5 := newPublicKey(t)
 	uploaded := f.ok(http.MethodPost, "https://api.digitalocean.com/v2/account/keys", map[string]any{"name": "tfacc", "public_key": key}, http.StatusCreated)
 	if get(uploaded, "ssh_key", "fingerprint") != md5 {
 		t.Errorf("uploaded %v, want fingerprint %s", uploaded, md5)
@@ -348,7 +349,7 @@ func TestDigitalOceanMachine(t *testing.T) {
 	if got := get(f.ok(http.MethodGet, url, nil, 200), "droplet", "status"); got != "active" {
 		t.Errorf("status %v, want active", got)
 	}
-	if got := f.authorizedKeys(0); got != key+"\n" {
+	if got := f.authorizedKeys(); got != key+"\n" {
 		t.Errorf("authorized_keys = %q, want the key", got)
 	}
 	f.ok(http.MethodDelete, url, nil, http.StatusNoContent)
@@ -361,7 +362,7 @@ func TestDigitalOceanMachine(t *testing.T) {
 // address; the keys are ids of the account's keys.
 func TestVultrMachine(t *testing.T) {
 	f := newFake(t, 1)
-	key, _ := newPublicKey(t, "tfacc")
+	key, _ := newPublicKey(t)
 	uploaded := f.ok(http.MethodPost, "https://api.vultr.com/v2/ssh-keys", map[string]any{"name": "tfacc", "ssh_key": key}, http.StatusCreated)
 	created := f.ok(http.MethodPost, "https://api.vultr.com/v2/instances", map[string]any{
 		"region": "fra", "plan": "vc2-1c-1gb", "os_id": 2284, "label": "tfacc-vultr", "hostname": "tfacc-vultr",
@@ -380,7 +381,7 @@ func TestVultrMachine(t *testing.T) {
 		t.Errorf("instance %v, want active and running", got)
 	}
 	f.ok(http.MethodDelete, url, nil, http.StatusNoContent)
-	if f.authorizedKeys(0) != "" {
+	if f.authorizedKeys() != "" {
 		t.Error("authorized_keys not empty after the delete")
 	}
 }
@@ -389,7 +390,7 @@ func TestVultrMachine(t *testing.T) {
 // the first GET has the address; Hostinger has no delete.
 func TestHostingerMachine(t *testing.T) {
 	f := newFake(t, 1)
-	key, _ := newPublicKey(t, "tfacc")
+	key, _ := newPublicKey(t)
 	if status, out := f.call(http.MethodGet, "https://developers.hostinger.com/api/vps/v1/virtual-machines", fakeapis.DefaultCloudToken, nil); status != 200 || listLen(out) != 0 {
 		t.Fatalf("virtual machines before: %d %v, want an empty list", status, out)
 	}
@@ -402,7 +403,7 @@ func TestHostingerMachine(t *testing.T) {
 		t.Errorf("bought %v, want installing without an address", bought)
 	}
 	f.ok(http.MethodPost, "https://developers.hostinger.com/api/vps/v1/public-keys/attach/"+id, map[string]any{"ids": []any{325}}, http.StatusOK)
-	if got := f.authorizedKeys(0); !strings.Contains(got, key+"\n") || !strings.Contains(got, "ops@laptop") {
+	if got := f.authorizedKeys(); !strings.Contains(got, key+"\n") || !strings.Contains(got, "ops@laptop") {
 		t.Errorf("authorized_keys = %q, want the setup key and key 325", got)
 	}
 	f.clock.add(5 * time.Second)

@@ -358,12 +358,6 @@ func parsePublicKey(key string) (fingerprint string, err error) {
 	return ssh.FingerprintLegacyMD5(pub), nil
 }
 
-// sameKey reports whether two public keys are the same key (type and base64, without the comment).
-func sameKey(a, b string) bool {
-	fa, fb := strings.Fields(a), strings.Fields(b)
-	return len(fa) >= 2 && len(fb) >= 2 && fa[0] == fb[0] && fa[1] == fb[1]
-}
-
 // catalogHas reports whether a catalog (a key of Catalogs) has an item whose field is value.
 func catalogHas(catalog, field string, value any) bool {
 	return catalogItem(catalog, field, value) != nil
