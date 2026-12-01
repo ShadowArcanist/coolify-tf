@@ -237,6 +237,9 @@ func (p *CoolifyProvider) DataSources(ctx context.Context) []func() datasource.D
 		database.NewDatabaseDataSource,
 		service.NewServiceDataSource,
 		s3storage.NewS3StorageDataSource,
+		gitapp.NewGithubAppDataSource,
+		gitapp.NewGitlabAppDataSource,
+		gitapp.NewGiteaAppDataSource,
 	}
 }
 
