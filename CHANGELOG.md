@@ -31,6 +31,8 @@ FEATURES:
 * **New Resource:** `coolify_project_environment_env`
 * **New Resource:** `coolify_server_env`
 * **New Resource:** `coolify_tag`
+* **New Resource:** `coolify_application_scheduled_task`
+* **New Resource:** `coolify_service_scheduled_task`
 * **Tags:** a `tags` set on `coolify_application`, the database resources and `coolify_service`
 * **New Data Source:** `coolify_project`
 * **New Data Source:** `coolify_project_environment`
