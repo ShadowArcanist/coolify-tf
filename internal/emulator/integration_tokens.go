@@ -50,6 +50,15 @@ func (f *Emulator) AcceptIntegrationToken(secret string, zones ...string) {
 	f.integrationSecrets[secret] = zones
 }
 
+// AddVaultNamespaces gives the Vault server these namespaces. VaultService sends the namespace of a
+// token as X-Vault-Namespace, and Vault refuses a namespace that it does not have, so a Vault token
+// with another namespace fails the check.
+func (f *Emulator) AddVaultNamespaces(names ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.vaultNamespaces = append(f.vaultNamespaces, names...)
+}
+
 // IntegrationTokenSecret returns the secret that Coolify stored for the token (the API never shows it).
 func (f *Emulator) IntegrationTokenSecret(uuid string) string {
 	f.mu.Lock()
@@ -268,9 +277,13 @@ func filledMetadata(metadata map[string]any) map[string]any {
 	return out
 }
 
-// integrationSecretValid is the provider's check of the token (IntegrationTokenValidator).
-func (f *Emulator) integrationSecretValid(secret string) bool {
+// integrationSecretValid is the provider's check of the token (IntegrationTokenValidator): the
+// secret, and for Vault the namespace (AddVaultNamespaces).
+func (f *Emulator) integrationSecretValid(provider, secret string, metadata map[string]any) bool {
 	_, ok := f.integrationSecrets[secret]
+	if ns := stringOrEmpty(metadata["namespace"]); provider == "vault" && ns != "" && !slices.Contains(f.vaultNamespaces, ns) {
+		return false
+	}
 	return ok
 }
 
@@ -318,7 +331,7 @@ func (f *Emulator) createIntegrationToken(w http.ResponseWriter, r *http.Request
 	}
 	secret := stringOrEmpty(input["token"])
 	sentCapabilities, _ := input["capabilities"].([]any)
-	if !f.integrationSecretValid(secret) {
+	if !f.integrationSecretValid(provider, secret, metadata) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"message": integrationErrorMessages[provider]})
 		return
 	}
@@ -418,7 +431,7 @@ func (f *Emulator) updateIntegrationToken(w http.ResponseWriter, r *http.Request
 	if newSecret != "" {
 		secret = newSecret
 	}
-	if (newSecret != "" || capabilitiesChanged || !maps.Equal(metadataStrings(metadata), metadataStrings(t.Metadata))) && !f.integrationSecretValid(secret) {
+	if (newSecret != "" || capabilitiesChanged || !maps.Equal(metadataStrings(metadata), metadataStrings(t.Metadata))) && !f.integrationSecretValid(t.Provider, secret, metadata) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"message": integrationErrorMessages[t.Provider]})
 		return
 	}

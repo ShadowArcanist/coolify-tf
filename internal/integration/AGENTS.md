@@ -17,6 +17,16 @@ manager; the DNS records in `internal/dns` use them.
   `internal/fakeapis` (zone `example.com`, from v4.6); `COOLIFY_TEST_DNS_ADDRESSES` are
   documentation addresses that CI sets as the instance's `public_ipv4`/`public_ipv6`.
   `_validation` sends an unknown token and gets the fake's 401 (Coolify's 400).
+- Vault and Infisical: Coolify's `VaultService` sends `namespace` as `X-Vault-Namespace` on the
+  token check (`GET /v1/auth/token/lookup-self`, [VaultService.php#L62-L64](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Services/VaultService.php#L62-L64));
+  OpenBao answers 404 for a namespace that it does not have, so Coolify answers 400 "The Vault token
+  could not be verified…". `_vaultNamespace` (CI: OpenBao of the group `apps`) creates two namespaces
+  with OpenBao's `PUT /v1/sys/namespaces/<name>` at `COOLIFY_TEST_SECRET_MANAGER_API_URL` (the API as
+  the test process reaches it; default the base URL), then expects the 400 for a missing namespace,
+  a create and an update. `InfisicalService` logs in at `<base_url>/api/v1/auth/universal-auth/login`
+  with `client_id` and catches every failure (400, [InfisicalService.php#L24-L33](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Services/InfisicalService.php#L24-L33)):
+  CI has no Infisical, so `_infisical` points it at OpenBao and expects "Infisical login failed…";
+  a working `client_id` is proven only by the emulator (the create body).
 - The attribute `type` is Coolify's `provider` (reserved in Terraform). GET returns only `uuid, name,
   provider, capabilities` (+ Cloudflare flags): the token and the metadata (`base_url`, `client_id`,
   `namespace`, `timeout`) come from the state. A changed connection setting needs the token again

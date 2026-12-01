@@ -82,6 +82,8 @@ type Emulator struct {
 	dnsRecords         map[string]*emulatedDNSRecord
 	cloudflareRecords  map[string][]*emulatedCloudflareRecord // by hostname
 
+	vaultNamespaces []string // namespaces of the Vault server (AddVaultNamespaces)
+
 	settings     map[string]*emulatedSettings // by path, e.g. /notifications/discord
 	settingsData map[string]map[string]any    // the stored rows, by path
 	// writeSensitiveAbility gives the token the write:sensitive permission. Off, like the CI token.

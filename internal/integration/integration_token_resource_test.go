@@ -1,7 +1,13 @@
 package integration_test
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -24,9 +30,9 @@ import (
 // The integration token tests follow the project tests: TestAccIntegrationToken_<case> runs against
 // a real Coolify, TestIntegrationToken_<case> against the Coolify emulator. Coolify checks every
 // token with its provider before it stores it, so the real runs need a Cloudflare API token
-// (acctest.CloudflareTarget) and skip without one; only _validation runs in CI. Doppler, Infisical
-// and Vault tokens are tested against the emulator only: Coolify refuses private addresses of a
-// self-hosted secret manager, so CI cannot start one.
+// (acctest.CloudflareTarget; CI: the fake Cloudflare) and skip without one. _vaultNamespace and
+// _infisical need a Vault server that Coolify reaches (vaultTarget; CI: OpenBao in the group apps).
+// Doppler tokens are tested against the emulator only.
 
 const tokenAddr = "coolify_integration_token.test"
 
@@ -58,6 +64,15 @@ func TestAccIntegrationToken_writeOnly(t *testing.T) {
 	tfresource.Test(t, testIntegrationTokenWriteOnly(t, nil))
 }
 
+func TestAccIntegrationToken_vaultNamespace(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+	tfresource.Test(t, testIntegrationTokenVaultNamespace(t, nil))
+}
+func TestAccIntegrationToken_infisical(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+	tfresource.Test(t, testIntegrationTokenInfisical(t))
+}
+
 func TestIntegrationToken_basic(t *testing.T) {
 	acctest.NewCloudflareTestEmulator(t)
 	tfresource.UnitTest(t, testIntegrationTokenBasic(t))
@@ -86,6 +101,33 @@ func TestIntegrationToken_validation(t *testing.T) {
 func TestIntegrationToken_writeOnly(t *testing.T) {
 	emu := acctest.NewCloudflareTestEmulator(t)
 	tfresource.UnitTest(t, testIntegrationTokenWriteOnly(t, emu))
+}
+
+func TestIntegrationToken_vaultNamespace(t *testing.T) {
+	emu := newVaultEmulator(t)
+	emu.ExpectRejections = true // the namespace that Vault does not have
+	tfresource.UnitTest(t, testIntegrationTokenVaultNamespace(t, emu))
+}
+
+// TestIntegrationToken_infisical: the create sends client_id and the base URL in the metadata.
+func TestIntegrationToken_infisical(t *testing.T) {
+	emu := newVaultEmulator(t)
+	emu.ExpectRejections = true
+	tfresource.UnitTest(t, testIntegrationTokenInfisical(t))
+	bodies := emu.RequestBodies(http.MethodPost, "/security/integration-tokens")
+	if len(bodies) != 1 {
+		t.Fatalf("%d creates, want 1", len(bodies))
+	}
+	var body struct {
+		Provider string            `json:"provider"`
+		Metadata map[string]string `json:"metadata"`
+	}
+	if err := json.Unmarshal([]byte(bodies[0]), &body); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"base_url": "https://vault.example.com", "client_id": "tfacc-client"}; body.Provider != "infisical" || !maps.Equal(body.Metadata, want) {
+		t.Errorf("create sent %s, want provider infisical with the metadata %v", bodies[0], want)
+	}
 }
 
 // TestIntegrationToken_replace: only the type replaces the token; a new type creates a new token.
@@ -177,6 +219,7 @@ func TestIntegrationToken_secretManagers(t *testing.T) {
 			Check: testCheckIntegrationTokenMatchesAPI(t),
 		},
 		tfresource.TestStep{
+			PreConfig:         func() { emu.AddVaultNamespaces("team-a", "team-b") },
 			Config:            vault(`namespace = "team-a"`, `timeout = 30`) + infisical,
 			ConfigStateChecks: []statecheck.StateCheck{sameUUID.AddStateValue(tokenAddr, tfjsonpath.New("uuid")), expect("timeout", knownvalue.Int64Exact(30))},
 		},
@@ -385,6 +428,138 @@ func testIntegrationTokenValidation(t *testing.T) tfresource.TestCase {
 		// Coolify asks Cloudflare, which refuses the token.
 		invalid(`HTTP 400: The token could not access the selected Cloudflare capabilities`, `type = "cloudflare"`, `token = "tfacc-invalid-token"`),
 	)
+}
+
+// The Vault server of _vaultNamespace and _infisical: the variables of internal/secretmanager (CI:
+// OpenBao in the group apps, .github/scripts/ci-services.sh).
+const (
+	envSecretManagerType    = "COOLIFY_TEST_SECRET_MANAGER_TYPE"
+	envSecretManagerToken   = "COOLIFY_TEST_SECRET_MANAGER_TOKEN"
+	envSecretManagerBaseURL = "COOLIFY_TEST_SECRET_MANAGER_BASE_URL"
+	// envVaultAPIURL is the Vault API as this test process reaches it, to create namespaces (CI:
+	// http://127.0.0.1:8200, while Coolify reaches it at the base URL). Default: the base URL.
+	envVaultAPIURL = "COOLIFY_TEST_SECRET_MANAGER_API_URL"
+)
+
+// vaultTarget returns the token and the base URL of the Vault server, and skips the test without
+// one. The token must be allowed to create namespaces (CI: the root token of OpenBao's dev mode).
+func vaultTarget(t *testing.T) (token, baseURL string) {
+	t.Helper()
+	token, baseURL = os.Getenv(envSecretManagerToken), os.Getenv(envSecretManagerBaseURL)
+	if os.Getenv(envSecretManagerType) != "vault" || token == "" || baseURL == "" {
+		t.Skipf("%s=vault, %s and %s are not set: Coolify checks the token with a Vault server", envSecretManagerType,
+			envSecretManagerToken, envSecretManagerBaseURL)
+	}
+	return token, baseURL
+}
+
+// newVaultEmulator starts the emulator with a Vault server that accepts tfacc-vault-token, and sets
+// the variables of vaultTarget.
+func newVaultEmulator(t *testing.T) *emulator.Emulator {
+	t.Helper()
+	emu := emulator.New(t)
+	emu.AcceptIntegrationToken("tfacc-vault-token")
+	t.Setenv(envSecretManagerType, "vault")
+	t.Setenv(envSecretManagerToken, "tfacc-vault-token")
+	t.Setenv(envSecretManagerBaseURL, "https://vault.example.com")
+	return emu
+}
+
+// createVaultNamespace creates the namespace at the Vault server (PUT /v1/sys/namespaces/<name>,
+// OpenBao and Vault Enterprise) and deletes it when the test ends.
+func createVaultNamespace(t *testing.T, token, name string) {
+	t.Helper()
+	api := os.Getenv(envVaultAPIURL)
+	if api == "" {
+		api = os.Getenv(envSecretManagerBaseURL)
+	}
+	call := func(ctx context.Context, method string) error {
+		req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(api, "/")+"/v1/sys/namespaces/"+name, strings.NewReader("{}"))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("X-Vault-Token", token)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode/100 != 2 {
+			b, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, b)
+		}
+		return nil
+	}
+	if err := call(t.Context(), http.MethodPut); err != nil {
+		t.Fatalf("creating the Vault namespace %s at %s (%s): %v", name, api, envVaultAPIURL, err)
+	}
+	t.Cleanup(func() {
+		if err := call(context.Background(), http.MethodDelete); err != nil {
+			t.Logf("deleting the Vault namespace %s: %v", name, err)
+		}
+	})
+}
+
+// testIntegrationTokenVaultNamespace: Coolify checks a Vault token in its namespace (the header
+// X-Vault-Namespace): a namespace that Vault does not have is refused, so the namespace reaches
+// Vault; one that it has is taken, and a new namespace updates the token in place (with the token
+// again, which Coolify needs then).
+func testIntegrationTokenVaultNamespace(t *testing.T, emu *emulator.Emulator) tfresource.TestCase {
+	token, baseURL := vaultTarget(t)
+	name := tfacctest.RandomWithPrefix("tfacc")
+	first, second := name+"-a", name+"-b"
+	addNamespaces := func() {
+		if emu != nil {
+			emu.AddVaultNamespaces(first, second)
+			return
+		}
+		createVaultNamespace(t, token, first)
+		createVaultNamespace(t, token, second)
+	}
+	vault := func(namespace string) string {
+		return tokenConfig(name, `type = "vault"`, fmt.Sprintf("token = %q", token), fmt.Sprintf("base_url = %q", baseURL),
+			fmt.Sprintf("namespace = %q", namespace))
+	}
+	sameUUID := statecheck.CompareValue(compare.ValuesSame())
+	step := func(namespace string, action plancheck.ResourceActionType) tfresource.TestStep {
+		return tfresource.TestStep{
+			Config: vault(namespace),
+			ConfigPlanChecks: tfresource.ConfigPlanChecks{
+				PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(tokenAddr, action)},
+				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+			},
+			ConfigStateChecks: []statecheck.StateCheck{
+				sameUUID.AddStateValue(tokenAddr, tfjsonpath.New("uuid")),
+				expect("namespace", knownvalue.StringExact(namespace)),
+				expect("capabilities", knownvalue.SetExact([]knownvalue.Check{knownvalue.StringExact("secrets")})),
+			},
+			Check: testCheckIntegrationTokenMatchesAPI(t),
+		}
+	}
+	return testCase(t,
+		tfresource.TestStep{
+			PreConfig:   addNamespaces,
+			Config:      vault(name + "-missing"),
+			ExpectError: acctest.ErrorText("HTTP 400: The Vault token could not be verified. Check the base URL, the namespace, and the token."),
+		},
+		step(first, plancheck.ResourceActionCreate),
+		step(second, plancheck.ResourceActionUpdate),
+	)
+}
+
+// testIntegrationTokenInfisical: Coolify logs in at Infisical with client_id and the client secret
+// before it stores a token. CI has no Infisical: the base URL is the Vault server of vaultTarget,
+// which Coolify reaches and which has no Infisical login, so Coolify refuses the token with its
+// Infisical message. That Coolify takes client_id and tries the login is proven; that a right
+// client_id logs in needs a real Infisical.
+func testIntegrationTokenInfisical(t *testing.T) tfresource.TestCase {
+	_, baseURL := vaultTarget(t)
+	return testCase(t, tfresource.TestStep{
+		Config: tokenConfig(tfacctest.RandomWithPrefix("tfacc"), `type = "infisical"`, `token = "tfacc-infisical-secret"`,
+			fmt.Sprintf("base_url = %q", baseURL), `client_id = "tfacc-client"`),
+		ExpectError: acctest.ErrorText("HTTP 400: Infisical login failed. Check the base URL, the client ID, and the client secret."),
+	})
 }
 
 // testCheckIntegrationTokenMatchesAPI compares the state with the API.
