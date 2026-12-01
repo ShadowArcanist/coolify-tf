@@ -1,0 +1,101 @@
+# Servers: facts for agents
+
+`internal/server` holds `coolify_server`, `coolify_server_destination`, `coolify_server_registry`,
+their data sources and the lookups `coolify_destinations`, `coolify_server_domains` and
+`coolify_server_resources`.
+
+## Servers
+
+- Routes: `POST /servers`, `GET`/`PATCH`/`DELETE /servers/{uuid}`
+  ([routes/api.php#L168-L206](https://github.com/coollabsio/coolify/blob/v4.7.10/routes/api.php#L168-L206)),
+  [ServersController.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php):
+  create [#L545](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L545),
+  get [#L217](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L217),
+  update [#L767](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L767),
+  delete [#L1044](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L1044).
+- Create defaults: random name, user `root`, port 22, proxy `TRAEFIK`, role `both`. The update
+  endpoint has many more fields (`concurrent_builds`, `wildcard_domain`, ...) that create does
+  not accept; the resource does not manage them yet.
+- The model rewrites values on save ([Server.php#L2042-L2098](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/Server.php#L2042-L2098)):
+  `ip` loses unsafe characters and IPv6 gets its short lower-case form, `user` loses characters
+  outside `[A-Za-z0-9._-]`. The provider refuses such values at plan time.
+- GET returns the private key only as `private_key_id` (an integer), so `private_key_uuid` comes
+  from the state. `proxy.type` and `settings.server_role`, `is_reachable`, `is_usable` are nested.
+- 400 "A server with this IP/Domain and SSH port is already in use." (any team).
+- Changing the proxy type needs the `deploy` permission (403 "Missing required permissions:
+  deploy. ..."); setting it on create does not.
+- `instant_validate` starts `ValidateServer` in the background; create and update answer before
+  it ends. `is_reachable`/`is_usable` show the result on a later GET.
+- Delete: 400 while the server has resources (unless `force`, which needs `deploy`) and always
+  for the localhost server (id 0). The delete job runs `docker rm -f coolify-sentinel` on the server.
+- The localhost server (id 0, `host.docker.internal`, user from the key file name) and its
+  destination `coolify` are created when Coolify starts, from `/data/coolify/ssh/keys/id.<user>@host.docker.internal`
+  ([ProductionSeeder.php#L84-L160](https://github.com/coollabsio/coolify/blob/v4.7.10/database/seeders/ProductionSeeder.php#L84-L160)).
+  Coolify then keeps the key in its database and removes that file.
+  CI's `coolify-up.sh` makes that key and lets it log in on the runner, plus a second key for
+  `coolify_server` tests (`COOLIFY_TEST_SSH_HOST`, `COOLIFY_TEST_SSH_KEY`). Tests that need a
+  validated server use the localhost server (`testLocalhostServerUUID`).
+
+## Destinations
+
+- Routes: `POST /servers/{server_uuid}/destinations`, `GET`/`PATCH`/`DELETE /destinations/{uuid}`
+  ([routes/api.php#L198-L203](https://github.com/coollabsio/coolify/blob/v4.7.10/routes/api.php#L198-L203),
+  [DestinationsController.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DestinationsController.php)).
+  Create and update answer with the whole destination (`uuid, name, network, type,
+  server_uuid`), so the provider needs no read-back. A missing destination or server is a 404
+  from `firstOrFail()` ("No query results for model ...").
+- Create: `network` required (`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`, max 255; `bridge`, `host`, `none`
+  refused), `name` defaults to `<server name>-<network>`, `type` must match the server. Only
+  `name` can be updated.
+- Create does not make the Docker network (the first deployment does), but checks over SSH that
+  it does not exist: 400 "Server is not functional." until the server is validated, 422 when the
+  network exists (every validated server has `coolify`), 409 for the same network twice.
+  A new `coolify_server` with `instant_validate` and its destination in one apply fail with the
+  400, because the validation runs in the background.
+- Delete: 409 "Destination has attached resources, detach first."; otherwise it runs
+  `docker network rm` on the server (a missing network is ignored) and answers 200 "Deleted.".
+
+## Server registries, additional destinations, service containers
+
+- `coolify_server_registry` (`internal/server`): `GET /servers/{uuid}/registries` needs
+  **`read:sensitive`** (also for a refresh), `POST` needs `write` **and `deploy`**, `DELETE
+  .../registries/{registry}` needs `delete` ([routes/api.php#L209-L212](https://github.com/coollabsio/coolify/blob/v4.7.10/routes/api.php#L209-L212)).
+  POST runs a real `docker login` over SSH (400 on failure; a second login replaces the first) on a
+  functional server; GET reads `~/.docker/config.json` (password never returned; `error` when the
+  server is not reachable: the provider keeps the state and warns). The registry is normalized
+  (lower case, no scheme/path, Docker Hub aliases become `docker.io`): the provider refuses other
+  forms. Import ID `<server_uuid>/<registry>`. Tests skip unless `COOLIFY_TEST_REGISTRY*` and
+  `COOLIFY_TEST_DEPLOY=1` are set.
+- `coolify_application_destination` (`internal/application`): `GET/POST /applications/{uuid}/destinations`,
+  `DELETE .../{destination_uuid}` ([ApplicationsController.php#L6792](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L6792)).
+  An attachment (RequiresReplace). Coolify refuses a destination on the **same server** as the
+  primary one (422), compose apps, apps with persistent storage and mixed Traefik/Caddy proxies:
+  the tests validate a second server at `COOLIFY_TEST_SSH_HOST` (slow, up to 3 minutes each).
+- `coolify_service_application` / `coolify_service_database` (`internal/service`): settings of the
+  containers Coolify makes from the compose file, `GET/PATCH /services/{uuid}/applications|databases/{sub_uuid}`;
+  settings pattern (Delete only removes state), identity `service_uuid` + `name` (the compose key).
+  Every PATCH rewrites the service's compose (`updateCompose()`); nothing restarts. A changed
+  database `is_public` needs `deploy`. `url`/`noindex_domains` are left out: `coolify_service.urls`
+  owns them.
+
+## Lookups
+
+- `coolify_team`, `coolify_team_members` (`internal/team`), `coolify_destinations`,
+  `coolify_server_domains`, `coolify_server_resources` (`internal/server`), `coolify_resources`
+  (`internal/project`), `coolify_github_app_repositories`, `coolify_github_app_branches`
+  (`internal/gitapp`). All need only `read`.
+- Team routes show only the token's team (`/teams/{id}` answers 404 for others); member lists
+  hide the role (`pivot`), so members are `{id, name, email}` (emails are personal data in the
+  state, [TeamController.php#L331-L346](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/TeamController.php#L331)).
+- `/servers/{uuid}/domains` groups hosts (without scheme/port/path) by IP; localhost uses the
+  instance's `public_ipv4`/`public_ipv6` or `host.docker.internal`; it covers applications whose
+  primary destination is on the server and service containers
+  ([ServersController.php#L368-L478](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L368)). `/resources` and
+  `/servers/{uuid}/resources` add `status` and `type` (`application`, `service`,
+  `standalone-<engine>`).
+- GitHub repositories and branches: Coolify makes an installation token and asks GitHub on
+  **every read** (500 on failure); only apps of the token's team; branches are GitHub's first page
+  (30). Tests skip without `COOLIFY_TEST_GITHUB_APP` (the app name) and `COOLIFY_TEST_GITHUB_REPOSITORY`.
+- The nginx in the Coolify container answers its own 403 (HTML) to any path with a segment that
+  starts with a dot, before Coolify sees the request (found in CI with `acme/.github`): every
+  user value that goes into a URL path must refuse a leading dot at plan time.

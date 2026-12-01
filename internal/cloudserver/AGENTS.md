@@ -1,0 +1,29 @@
+# Cloud servers: facts for agents
+
+`internal/cloudserver` holds the servers that Coolify buys at a cloud and the catalogs of the clouds
+as data sources.
+
+## Cloud servers
+
+- `internal/cloudserver`: `coolify_{hetzner,digitalocean,vultr,hostinger}_server` (one implementation,
+  a `cloudKind` per cloud) and 19 catalog data sources (`coolify_hetzner_locations`, ...). Routes
+  `POST /servers/{hetzner,vultr,digitalocean,hostinger}` and the catalogs `GET /<cloud>/<list>`
+  ([routes/api.php#L228-L253](https://github.com/coollabsio/coolify/blob/v4.7.10/routes/api.php#L228-L253)); afterwards a normal server
+  (`GET/PATCH/DELETE /servers/{uuid}`).
+- Create **buys a machine** with the cloud token (201 `{uuid, <machine id>, ip}`; 502 when the cloud
+  refuses; Hostinger 202 without uuid while an order waits for payment). `deploy` is needed for
+  `cloud_init_script`, extra SSH key ids, Hostinger's post-install script and `instant_validate`
+  (which defaults to whether the token has `deploy`). The create takes no description, role or
+  proxy: the provider PATCHes them right after, and a failure after the machine exists is a
+  **warning, not an error** (an error would taint the server and buy a second machine).
+- PATCH cannot change the cloud token, and a new token value replaces the `coolify_cloud_token`:
+  `cloud_token_uuid` therefore changes only the state (no replace cascade). Machine fields
+  replace, except right after an import. GET returns the token only as an integer id.
+- DELETE `?delete_from_provider=true` (default here, needs `deploy`) deletes the machine for
+  Hetzner, DigitalOcean and Vultr; Hostinger cannot be cancelled through Coolify (422), so the
+  provider only removes it from Coolify and warns. DO, Vultr and Hostinger store the placeholder IP
+  `1.2.3.4` until the cloud has one: `ip` is null then. The DO/Vultr/Hostinger creates wait for the
+  IP inside the request: the client gives them 5 minutes (`slowRequestTimeout`), other requests 60 s.
+- Tests: server tests buy machines and skip unless `COOLIFY_TEST_CLOUD_PROVIDER`,
+  `COOLIFY_TEST_CLOUD_TOKEN` and `COOLIFY_TEST_CLOUD_SERVERS=1` are set (Hostinger server tests
+  always skip: no cancel); catalog tests need only the cloud token.
