@@ -80,6 +80,16 @@ func NameRules(extra ...validator.String) []validator.String {
 	}, extra...)
 }
 
+// NotZero refuses the string "0" for a field that Coolify checks with PHP's `! $request->field`:
+// PHP treats "0" as empty, so Coolify replaces it with its default (or refuses it), and the
+// apply would fail with an inconsistent result.
+func NotZero() validator.String {
+	return stringvalidator.RegexMatches(notZeroPattern, `must not be "0": Coolify treats "0" as empty and replaces it`)
+}
+
+// notZeroPattern is any value but "0" (and ""): one character that is not 0, or two or more.
+var notZeroPattern = regexp.MustCompile(`^(?s:[^0]|..+)$`)
+
 // DescriptionRules checks a description like ValidationPatterns::descriptionRules(): up to 255
 // characters, letters, numbers, spaces and - _ . , ! ? ( ) ' " + = * @ / &. "" is refused too:
 // Coolify stores it as null.

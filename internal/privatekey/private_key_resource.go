@@ -78,7 +78,7 @@ func (r *privateKeyResource) Schema(ctx context.Context, req resource.SchemaRequ
 					"Without it, Coolify sets \"Created by Coolify via API\". Removing it from the configuration keeps the current description.",
 				Optional:   true,
 				Computed:   true,
-				Validators: common.DescriptionRules(),
+				Validators: append(common.DescriptionRules(), common.NotZero()),
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},

@@ -75,3 +75,13 @@ func TestValidators_trimmed(t *testing.T) {
 		}
 	}
 }
+
+// TestValidators_notZero: only the string "0" is refused (PHP's `! $value` is true for it);
+// "00", "0.0", " 0" and "10" are not empty in PHP.
+func TestValidators_notZero(t *testing.T) {
+	for value, want := range map[string]bool{"0": false, "00": true, "0.0": true, "10": true, "a": true, "root": true} {
+		if got := validString(NotZero(), value); got != want {
+			t.Errorf("NotZero(%q) = %v, want %v", value, got, want)
+		}
+	}
+}

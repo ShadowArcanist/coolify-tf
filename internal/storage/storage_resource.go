@@ -176,7 +176,7 @@ func (r *storageResource) schema() schema.Schema {
 				"letter or number. Coolify names the Docker volume `<" + k.parent + ">-<name>`. A new name is a new, empty Docker volume " +
 				"after the next deployment.",
 			Optional:   true,
-			Validators: []validator.String{stringvalidator.RegexMatches(volumeNamePattern, "must contain only letters, numbers, ., _ and -, and start with a letter or number")},
+			Validators: []validator.String{common.NotZero(), stringvalidator.RegexMatches(volumeNamePattern, "must contain only letters, numbers, ., _ and -, and start with a letter or number")},
 		},
 		"mount_path": schema.StringAttribute{
 			MarkdownDescription: "Absolute path in the container, e.g. `/data`.",

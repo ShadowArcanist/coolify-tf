@@ -102,6 +102,7 @@ func (r *serverResource) Schema(ctx context.Context, req resource.SchemaRequest,
 				Computed:            true,
 				Default:             stringdefault.StaticString("root"),
 				Validators: []validator.String{
+					common.NotZero(),
 					stringvalidator.RegexMatches(serverUserPattern, "must contain only letters, numbers and . _ - (and not start with -)"),
 				},
 			},
