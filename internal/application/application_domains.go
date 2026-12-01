@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -33,15 +32,14 @@ var applicationDomainPattern = regexp.MustCompile(`^(https?://)(` + domainLabel 
 
 const domainLabel = `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`
 
-// splitPort returns the domain without its port, and the port ("" without one).
+// splitPort returns the domain without its port, and the port ("" without one), as
+// DomainPortOverrides::withoutPort does: the path, query and fragment stay as they are.
 func splitPort(domain string) (string, string) {
-	u, err := url.Parse(domain)
-	if err != nil || u.Port() == "" {
+	m := applicationDomainPattern.FindStringSubmatch(domain)
+	if m == nil || m[3] == "" {
 		return domain, ""
 	}
-	port := u.Port()
-	u.Host = u.Hostname()
-	return u.String(), port
+	return m[1] + m[2] + m[4], m[3][1:]
 }
 
 // domainsValidator checks each domain and that no two are the same without their port.
