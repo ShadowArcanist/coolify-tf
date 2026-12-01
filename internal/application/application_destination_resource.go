@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -146,4 +147,14 @@ func (r *applicationDestinationResource) ImportState(ctx context.Context, req re
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("application_uuid"), applicationUUID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("destination_uuid"), destinationUUID)...)
+}
+
+var _ resource.ResourceWithMoveState = &applicationDestinationResource{}
+
+// MoveState takes the additional destination from the community providers (`moved {}` blocks).
+func (r *applicationDestinationResource) MoveState(ctx context.Context) []resource.StateMover {
+	return common.MoveFrom(common.MoveSource{
+		Provider: common.CoolifyTerraformProvider, Type: "coolify_application_destination",
+		Copy: map[string]string{"application_uuid": "application_uuid", "destination_uuid": "destination_uuid"},
+	})
 }

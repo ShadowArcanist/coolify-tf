@@ -1109,3 +1109,19 @@ func (staticPort) PlanModifyString(ctx context.Context, req planmodifier.StringR
 		resp.PlanValue = types.StringValue("80")
 	}
 }
+
+var _ resource.ResourceWithMoveState = &applicationResource{}
+
+// MoveState takes the application from the community providers (`moved {}` blocks,
+// todo/13-migration.md). coolify-terraform has one type per source; the source block comes from
+// the configuration, like after an import.
+func (r *applicationResource) MoveState(ctx context.Context) []resource.StateMover {
+	placement := map[string]string{"uuid": "uuid", "project_uuid": "project_uuid", "environment_uuid": "environment_uuid", "server_uuid": "server_uuid"}
+	destination := map[string]string{"destination_uuid": "destination_uuid"}
+	var sources []common.MoveSource
+	for _, typ := range []string{"coolify_application", "coolify_application_docker_image", "coolify_application_dockerfile",
+		"coolify_application_private_git", "coolify_application_github_app", "coolify_application_gitea_app"} {
+		sources = append(sources, common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: typ, Copy: placement, Optional: destination})
+	}
+	return common.MoveFrom(sources...)
+}
