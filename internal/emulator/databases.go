@@ -144,7 +144,10 @@ func (f *Emulator) createDatabase(w http.ResponseWriter, r *http.Request, dbType
 	d := &emulatedDatabase{UUID: uuid, Type: dbType, ServerUUID: srv.UUID, Hidden: map[string]any{}, Fields: map[string]any{
 		"description": nil, "is_public": false, "public_port": nil, "status": "exited:unhealthy",
 		"limits_memory": "0", "limits_memory_swap": "0", "limits_memory_swappiness": 60, "limits_memory_reservation": "0",
-		"limits_cpus": "0", "limits_cpuset": nil, "limits_cpu_shares": 1024,
+		"limits_cpus": "0", "limits_cpuset": nil, "limits_cpu_shares": 1024, "public_port_timeout": 3600,
+		"health_check_enabled": true, "health_check_interval": 15, "health_check_timeout": 5, "health_check_retries": 5,
+		"health_check_start_period": 5, "redact_all_env_values_in_logs": true, "include_coolify_default_variables": false,
+		"is_log_drain_enabled": false,
 	}}
 	d.Fields["name"] = dbType + "-database-" + uuid
 	for k, v := range emulatorDatabaseDefaults[dbType] {
@@ -153,6 +156,7 @@ func (f *Emulator) createDatabase(w http.ResponseWriter, r *http.Request, dbType
 	if dbType == "sqlite" {
 		delete(d.Fields, "is_public")
 		delete(d.Fields, "public_port")
+		delete(d.Fields, "public_port_timeout")
 	}
 	for _, field := range emulatorDatabaseTypeFields[dbType] {
 		if slices.Contains(emulatorDatabaseHidden, field) && !strings.HasSuffix(field, "_conf") {
@@ -163,6 +167,7 @@ func (f *Emulator) createDatabase(w http.ResponseWriter, r *http.Request, dbType
 		return
 	}
 	f.databases[uuid] = d
+	f.setEnvironment(uuid, env.UUID)
 	f.attachTags(uuid, tags)
 	f.justCreated = uuid
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": uuid})
@@ -177,7 +182,7 @@ func (f *Emulator) getDatabase(w http.ResponseWriter, uuid string) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Database not found."})
 		return
 	}
-	writeJSON(w, http.StatusOK, d.answer())
+	writeJSON(w, http.StatusOK, d.answer(f.readSensitiveAbility))
 }
 
 // listDatabases copies databases(): the databases of every type in the team, each as GET answers
@@ -185,18 +190,33 @@ func (f *Emulator) getDatabase(w http.ResponseWriter, uuid string) {
 func (f *Emulator) listDatabases(w http.ResponseWriter) {
 	out := []map[string]any{}
 	for _, uuid := range sortedKeys(f.databases) {
-		d := f.databases[uuid].answer()
+		d := f.databases[uuid].answer(f.readSensitiveAbility)
 		d["backup_configs"] = []any{}
 		out = append(out, d)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-// answer is the database as the API returns it to a token without read:sensitive.
-func (d *emulatedDatabase) answer() map[string]any {
+// answer is the database as the API returns it. A token with read:sensitive also gets the
+// passwords, the configuration files and the connection URLs (removeSensitiveData); the Redis
+// password is not a column (it is the env var REDIS_PASSWORD), so it is never in the answer. SQLite
+// has no URLs.
+func (d *emulatedDatabase) answer(readSensitive bool) map[string]any {
 	out := map[string]any{"uuid": d.UUID, "database_type": "standalone-" + d.Type, "environment_id": 1, "destination_id": 1}
 	for k, v := range d.Fields {
 		out[k] = v
+	}
+	if readSensitive && d.Type != "sqlite" {
+		for k, v := range d.Hidden {
+			if k != "redis_password" {
+				out[k] = v
+			}
+		}
+		out["internal_db_url"] = d.Type + "://user:secret@" + d.UUID + ":5432/db"
+		out["external_db_url"] = nil
+		if d.Fields["is_public"] == true && d.Fields["public_port"] != nil {
+			out["external_db_url"] = d.Type + "://user:secret@203.0.113.10:" + fmt.Sprint(d.Fields["public_port"]) + "/db"
+		}
 	}
 	return out
 }
@@ -213,9 +233,29 @@ func (f *Emulator) updateDatabase(w http.ResponseWriter, r *http.Request, uuid s
 	}
 	errs := validationErrors{}
 	errs.checkNameDescription(input, false, true)
+	// redact_all_env_values_in_logs, include_coolify_default_variables and is_log_drain_enabled are
+	// taken out of the request (removeUnnecessaryFieldsFromRequest) before the allowed-fields check.
+	shared := emulatorDatabaseSharedFields
+	if d.Type == "sqlite" {
+		shared = slices.DeleteFunc(slices.Clone(shared), func(f string) bool { return strings.HasPrefix(f, "public_port") || f == "is_public" })
+	}
 	errs.checkAllowed(input, append(append([]string{"health_check_enabled", "health_check_interval", "health_check_timeout",
-		"health_check_retries", "health_check_start_period"}, emulatorDatabaseSharedFields...), emulatorDatabaseTypeFields[d.Type]...)...)
+		"health_check_retries", "health_check_start_period", "redact_all_env_values_in_logs", "include_coolify_default_variables",
+		"is_log_drain_enabled"}, shared...), emulatorDatabaseTypeFields[d.Type]...)...)
+	for field, minimum := range map[string]float64{"health_check_interval": 1, "health_check_timeout": 1, "health_check_retries": 1,
+		"health_check_start_period": 0, "public_port_timeout": 1} {
+		if v, sent := input[field]; sent && v != nil {
+			if n, ok := v.(float64); !ok || n < minimum || n != float64(int64(n)) {
+				errs.add(field, fmt.Sprintf("The %s field must be at least %v.", strings.ReplaceAll(field, "_", " "), minimum))
+			}
+		}
+	}
 	if errs.reject(w) {
+		return
+	}
+	if enable, _ := input["is_log_drain_enabled"].(bool); enable && !f.logDrainEnabled(d.ServerUUID) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+			"errors": map[string]any{"is_log_drain_enabled": []string{"Log drain is not enabled on the server. Enable it on the server first."}}})
 		return
 	}
 	if public, sent := input["is_public"].(bool); sent && public != d.Fields["is_public"] && !f.deployAbility {
@@ -230,6 +270,16 @@ func (f *Emulator) updateDatabase(w http.ResponseWriter, r *http.Request, uuid s
 	if storeDatabaseInput(w, d, input) {
 		writeJSON(w, http.StatusOK, map[string]any{"message": "Database updated."})
 	}
+}
+
+// logDrainEnabled copies Server::isLogDrainEnabled(): one of the log drains of the server is on.
+func (f *Emulator) logDrainEnabled(serverUUID string) bool {
+	for k, v := range f.serverSettingValues[serverUUID] {
+		if strings.HasPrefix(k, "is_logdrain_") && v == true {
+			return true
+		}
+	}
+	return false
 }
 
 func (f *Emulator) deleteDatabase(w http.ResponseWriter, uuid string) {

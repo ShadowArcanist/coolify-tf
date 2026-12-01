@@ -96,13 +96,15 @@ type Emulator struct {
 	cloudServers       map[string]*emulatedCloudServer       // by server uuid; the server is in servers too
 	cloudMachines      map[string][]any                      // ids of the machines at each cloud
 
-	deployments        map[string]*emulatedDeployment // by deployment uuid
-	deploymentOrder    []string                       // deployment uuids, oldest first
-	deploymentEnd      string                         // final status of deployments ("" is finished)
-	running            map[string]bool                // services and databases that run, by uuid
-	acceptedS3Keys     []string                       // S3 storages with these keys validate
-	operations         []string                       // what the actions did, see Operations
-	applicationDeletes map[string]url.Values          // the query options of each DELETE /applications/{uuid}, by uuid
+	deployments          map[string]*emulatedDeployment // by deployment uuid
+	deploymentOrder      []string                       // deployment uuids, oldest first
+	deploymentEnd        string                         // final status of deployments ("" is finished)
+	running              map[string]bool                // services and databases that run, by uuid
+	acceptedS3Keys       []string                       // S3 storages with these keys validate
+	operations           []string                       // what the actions did, see Operations
+	applicationDeletes   map[string]url.Values          // the query options of each DELETE /applications/{uuid}, by uuid
+	resourceEnvironments map[string]string              // environment uuid of each database and service
+	deleteOptions        map[string]map[string]bool     // delete options of each deleted database and service
 }
 
 type emulatedProject struct {
@@ -328,6 +330,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 		f.routeServiceContainers,
 		f.routeSecretManager,
 		f.routeApplications,
+		f.routeMoveAndDelete,
 	} {
 		if route(w, r, path, body) {
 			return
