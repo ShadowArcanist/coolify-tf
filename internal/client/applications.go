@@ -61,7 +61,7 @@ var ApplicationExtraFields = []string{
 	"manual_webhook_secret_github", "manual_webhook_secret_gitlab", "manual_webhook_secret_bitbucket", "manual_webhook_secret_gitea",
 	"health_check_type", "health_check_command", "health_check_response_text", "noindex_domains",
 	"dockerfile_location", "dockerfile_target_build", "docker_compose_location", "docker_compose_custom_start_command",
-	"docker_compose_custom_build_command",
+	"docker_compose_custom_build_command", "docker_compose_domains", "force_domain_override",
 	// APPLICATION_SETTING_FIELDS
 	"is_git_submodules_enabled", "is_git_lfs_enabled", "is_git_shallow_clone_enabled", "is_auto_cancel_queued_deployments_enabled",
 	"is_auto_cancel_building_deployments_enabled", "disable_build_cache", "inject_build_args_to_dockerfile",
