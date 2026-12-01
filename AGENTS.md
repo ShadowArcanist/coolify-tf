@@ -164,6 +164,30 @@ Every resource must pass these checks. The devkit shows them per resource.
   TF_ACC=1 go test ./internal/... -run TestAccProject -count=1 -v      # real Coolify
   ```
 
+### Random and fuzz tests
+
+- `Test<Name>_random` / `TestAcc<Name>_random` (`random_test.go` in project, tag, privatekey,
+  env, application, scheduledtask, server) send `acctest.StrangeTexts`, length edges and random
+  texts (`acctest.RandomText`) through `acctest.RandomSteps`. A text that the attribute's
+  validators accept must apply, give an empty plan and come back unchanged in the state and
+  from the API; a text that they refuse must fail at plan time. Emulator: all strange texts and
+  20 random ones; real Coolify: 8 strange and 3 random. `COOLIFY_TEST_RANDOM=<n>` sets the
+  random count (and uses all strange texts). A new free-text attribute gets a field there.
+- Repeat a failure: copy `COOLIFY_TEST_SEED=<n>` from the log and run
+  `COOLIFY_TEST_SEED=<n> go test ./internal/<pkg>/ -run '^Test<Name>_random$' -v` (add `TF_ACC=1`
+  and `TestAcc` for a real Coolify).
+- Quote configuration values with `acctest.HCLString`, never `%q` (HCL needs `$${`, `%%{` and
+  `\u` escapes). Terraform normalizes every string to NFC, so generated texts are NFC.
+- Fuzz tests: `func FuzzX` in `fuzz_test.go`; `go test ./...` runs only their seed corpus,
+  `make fuzz FUZZTIME=30s` fuzzes every target (CI job `fuzz`). A failing input lands in
+  `internal/<pkg>/testdata/fuzz/FuzzX/<hash>`: commit it as a regression seed with the fix and
+  repeat it with `go test ./internal/<pkg>/ -run 'FuzzX/<hash>'`.
+- Rules the random tests found: `common.Trimmed()` follows Laravel's `Str::trim` (more than Go's
+  `\s`: no-break and other Unicode spaces, `\v`, NUL, invisible characters); domains need a host
+  with a dot and only the ASCII characters that FILTER_VALIDATE_URL keeps, without
+  `` ` $ ; & | < > ( ) \ ``; a varchar(255) column needs `common.Characters(1, 255)` even where
+  the controller checks only `string` (Coolify answers 500).
+
 ## Coolify API quirks (v4.7.10)
 
 Links point to the Coolify source at the tag. Check them again when the tag changes.
