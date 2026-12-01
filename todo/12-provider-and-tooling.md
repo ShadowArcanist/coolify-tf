@@ -71,6 +71,28 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
 
 ## Devkit (`~/Developer/coolify/terraform-devkit`)
 
+**Next (agreed with the user 2026-12-01, do on 2026-12-02):**
+
+1. **The devkit page says that a lot is missing** (the user's screenshot of 2026-12-01 20:26; ask
+   the user for it). `aube run devkit missing` on the command line says v4.7.10: 34 of 35
+   resources (only `coolify_application_preview`, left out on purpose), 16 of 16 settings, 34 of
+   52 data sources. Probable cause: since 2026-12-01 `spec/versions.json` has `current` =
+   v4.8.0-rc.1 (the pull script sets the newest spec as current), so the page compares the provider
+   with the rc. Check with the user, then: compare with the provider's target (`api/README.md`,
+   v4.7.10) by default and show the rc as a separate "coming version" list; check that the
+   mapping knows the per-domain packages (`internal/<pkg>`), the actions and the data source
+   names; and list the 18 data sources that are not in the provider (logs, executions,
+   deployments, ...) with the decision for each (left out on purpose, or to add).
+2. **Scenarios.** The devkit runs scenarios (`scenarios/<name>/main.tf` + `scenario.json`, real
+   Terraform on the active instance), but has only `project-basic` and `project-minimal`. Add
+   scenarios that a real user would write, each with checks: an application with a domain,
+   environment variables, a storage, a scheduled task and a deploy action; databases with S3
+   backups; a service from a compose file; a second server with settings and destinations; team,
+   notifications and instance email; a cloud token with catalog lookups; migration from the
+   community provider (`moved {}`); import of existing objects; drift (a change in the Coolify UI,
+   then plan). Every name starts with `tfacc-`, and each scenario cleans up after itself. The
+   user's test VM (ask the user for its URL and a token) or a throwaway Coolify runs them.
+
 - **The "missing" list is stale after provider changes.** `aube run devkit missing` reads the
   schema of the last good build: on 2026-11-30 it still listed `coolify_private_key` as
   missing. Run `aube run devkit build` first, or make `missing` rebuild (or warn) when the

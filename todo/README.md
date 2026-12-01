@@ -26,7 +26,7 @@ deployments are left out on purpose. Next: the release candidate.
 | Coolify versions | v4.5 to v4.7 done (CI matrix, plan-time checks); v4.8 and rc builds open | [14-coolify-versions.md](14-coolify-versions.md) |
 | Stronger tests (races, outside changes, `not-covered.txt` gaps) | in progress | `not-covered.txt` |
 | Production ready, then the move to coollabsio (which publishes it: Registry, GPG, rulesets) | next | [11-release.md](11-release.md) |
-| Provider and tooling gaps (devkit, emulator, upgrades) | open | [12-provider-and-tooling.md](12-provider-and-tooling.md) |
+| Provider and tooling gaps (devkit "missing" page, devkit scenarios: next, see 12) | open | [12-provider-and-tooling.md](12-provider-and-tooling.md) |
 
 ## Order and why
 
