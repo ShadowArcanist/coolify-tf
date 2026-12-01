@@ -14,6 +14,13 @@ func text(name, description string) common.SettingsField {
 		Hidden: true, String: []validator.String{common.Characters(1, 255)}}
 }
 
+// v47 marks a field that Coolify v4.7 added: older versions ignore it without an error
+// (InstanceEmailSettingsController at v4.6.0 saves only the fields it validates).
+func v47(f common.SettingsField) common.SettingsField {
+	f.Minimum = "4.7.0"
+	return f
+}
+
 // address is a hidden email address.
 func address(name, description string) common.SettingsField {
 	return common.SettingsField{Name: name, Kind: common.SettingsString, Description: description + ".",
@@ -41,8 +48,8 @@ var NewEmailResource = common.NewSettingsResource(common.SettingsSpec{
 		{Name: "smtp_enabled", Kind: common.SettingsBool, Description: "Whether Coolify sends emails with the SMTP server of this resource."},
 		address("smtp_from_address", "Sender address of the emails sent by SMTP"),
 		text("smtp_from_name", "Sender name of the emails sent by SMTP"),
-		address("notification_from_address", "Sender address of the notification emails"),
-		text("notification_from_name", "Sender name of the notification emails"),
+		v47(address("notification_from_address", "Sender address of the notification emails")),
+		v47(text("notification_from_name", "Sender name of the notification emails")),
 		text("smtp_host", "Host name or IP address of the SMTP server"),
 		{Name: "smtp_port", Kind: common.SettingsInt64, Description: "Port of the SMTP server, 1 to 65535.",
 			Int64: []validator.Int64{int64validator.Between(1, 65535)}},
@@ -56,8 +63,8 @@ var NewEmailResource = common.NewSettingsResource(common.SettingsSpec{
 			"up to 253 characters. Coolify uses the system's when it is not set.", String: []validator.String{common.Hostname()}},
 		{Name: "resend_enabled", Kind: common.SettingsBool, Description: "Whether Coolify sends emails with Resend."},
 		secret("resend_api_key", "API key of Resend"),
-		address("resend_from_address", "Sender address of the emails sent by Resend"),
-		text("resend_from_name", "Sender name of the emails sent by Resend"),
+		v47(address("resend_from_address", "Sender address of the emails sent by Resend")),
+		v47(text("resend_from_name", "Sender name of the emails sent by Resend")),
 	},
 	Get:    (*client.Client).GetInstanceEmailSettings,
 	Update: (*client.Client).UpdateInstanceEmailSettings,

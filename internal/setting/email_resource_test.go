@@ -50,6 +50,7 @@ func TestAccSettingEmail_import(t *testing.T) { tfresource.Test(t, testSettingEm
 
 func TestAccSettingEmail_update(t *testing.T) {
 	requireWriteSensitive(t)
+	acctest.SkipBelow(t, "4.7.0") // notification_from_address
 	tfresource.Test(t, testSettingEmailUpdate(t))
 }
 
