@@ -89,6 +89,9 @@ type Emulator struct {
 	applicationDestinations map[string][]string // additional destination uuids by application uuid
 
 	serviceContainers map[string]map[string]any // settings of the containers of services, by container uuid
+
+	secretManagerLinks map[string]*emulatedSecretManagerLink // by parent, e.g. applications/<uuid>
+	secretManagerKeys  map[string][]string                   // remote keys by token secret
 }
 
 type emulatedProject struct {
@@ -310,6 +313,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 		f.routeServerRegistries,
 		f.routeApplicationDestinations,
 		f.routeServiceContainers,
+		f.routeSecretManager,
 	} {
 		if route(w, r, path, body) {
 			return

@@ -107,7 +107,12 @@ func (f *Emulator) routeIntegrationTokens(w http.ResponseWriter, r *http.Request
 			notFound()
 			return true
 		}
-		// deletionBlocker(): a token that manages DNS records cannot be deleted.
+		// deletionBlocker(): a token that a secret manager source uses or that manages DNS records
+		// cannot be deleted.
+		if f.tokenHasSecretManagerLinks(uuid) {
+			writeJSON(w, http.StatusConflict, map[string]any{"message": "This token is used by one or more resources as a secret manager source. Remove those links first."})
+			return true
+		}
 		f.releaseStaleDNSRecords()
 		for _, rec := range f.dnsRecords {
 			if rec.TokenUUID == uuid {
