@@ -39,6 +39,10 @@ type Emulator struct {
 	t     *testing.T
 	token string
 
+	// version is the Coolify version that GET /version answers (SetVersion); client.TestedVersion
+	// when empty.
+	version string
+
 	// ExpectRejections lets a test that provokes an API error skip the accepted check.
 	ExpectRejections bool
 	// failReadAfterCreate answers 500 to the first GET of a project or private key that
@@ -202,6 +206,14 @@ func New(t *testing.T) *Emulator {
 		f.checkRequests()
 	})
 	return f
+}
+
+// SetVersion makes the emulator answer GET /version with v, to test the version checks of items
+// that need a newer Coolify. The routes stay those of client.TestedVersion.
+func (f *Emulator) SetVersion(v string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.version = v
 }
 
 // FailNextReadBack answers 500 to the first GET of the next object that is created, to test a
@@ -399,7 +411,11 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 	case path == "/version" && r.Method == http.MethodGet:
 		// OtherController::version() answers the version as plain text.
 		w.Header().Set("Content-Type", "text/html; charset=UTF-8")
-		_, _ = w.Write([]byte(client.TestedVersion))
+		version := f.version
+		if version == "" {
+			version = client.TestedVersion
+		}
+		_, _ = w.Write([]byte(version))
 	case path == "/projects" && r.Method == http.MethodPost:
 		f.createProject(w, r, body)
 	case path == "/projects" && r.Method == http.MethodGet:

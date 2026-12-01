@@ -54,6 +54,19 @@ func PreCheck(t *testing.T) {
 	}
 }
 
+// SkipBelow skips the test when the Coolify under test runs a version older than minimum, the first
+// version that has what the test needs. The emulator answers client.TestedVersion.
+func SkipBelow(t *testing.T, minimum string) {
+	t.Helper()
+	v, err := Client(t).Version(t.Context())
+	if err != nil {
+		t.Fatalf("reading the Coolify version: %v", err)
+	}
+	if client.VersionOlder(v, minimum) {
+		t.Skipf("needs Coolify v%s or newer; the instance runs v%s", minimum, v)
+	}
+}
+
 // Client talks to the same API as the provider under test.
 func Client(t *testing.T) *client.Client {
 	t.Helper()
