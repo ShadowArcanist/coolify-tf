@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Environment variables copy create_env, envs, update_env_by_uuid and delete_env_by_uuid of the
@@ -249,7 +250,7 @@ func validateEnvInput(w http.ResponseWriter, input map[string]any, kind string, 
 			errs.add("key", "The key field format is invalid.")
 		}
 	}
-	if c, ok := input["comment"].(string); ok && len(c) > 256 {
+	if c, ok := input["comment"].(string); ok && utf8.RuneCountInString(c) > 256 {
 		errs.add("comment", "The comment field must not be greater than 256 characters.")
 	}
 	switch kind {
