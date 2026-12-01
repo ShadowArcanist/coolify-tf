@@ -130,13 +130,44 @@ func (c *Client) doWithTimeout(ctx context.Context, timeout time.Duration, metho
 	if err != nil {
 		return err
 	}
-	if out == nil || len(respBody) == 0 {
+	if err := checkJSON(respBody, out != nil); err != nil {
+		return fmt.Errorf("%s %s: %w", method, path, err)
+	}
+	if out == nil {
 		return nil
 	}
 	if err := json.Unmarshal(respBody, out); err != nil {
 		return fmt.Errorf("%s %s: decoding response: %w", method, path, err)
 	}
 	return nil
+}
+
+// checkJSON returns an error when a 2xx answer is not JSON. Coolify's API answers every call
+// with JSON (a message for a change without data), so anything else comes from something in
+// front of it: the page of a proxy or a login portal. Taking that as success would set an empty
+// ID, or remove a resource from the state that still exists. An empty answer is an error only
+// when the caller expects data.
+func checkJSON(body []byte, wantData bool) error {
+	trimmed := bytes.TrimSpace(body)
+	switch {
+	case len(trimmed) == 0:
+		if wantData {
+			return errors.New("the answer is empty, expected JSON: check that the endpoint is the Coolify API")
+		}
+		return nil
+	case json.Valid(trimmed):
+		return nil
+	case trimmed[0] == '{' || trimmed[0] == '[':
+		// Not quoted: a cut answer can hold secrets.
+		var v any
+		return fmt.Errorf("the answer is not valid JSON: %w", json.Unmarshal(trimmed, &v))
+	}
+	const show = 80
+	start := string(trimmed[:min(len(trimmed), show)])
+	if len(trimmed) > show {
+		start += "..."
+	}
+	return fmt.Errorf("the answer is not JSON, it starts with %q: check that the endpoint is the Coolify API", start)
 }
 
 // roundTrip sends the request, sends it again after a 429, and returns the body of a 2xx answer.
