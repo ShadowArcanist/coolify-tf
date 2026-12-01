@@ -308,3 +308,53 @@ func projectConfigured(name, description string) []statecheck.StateCheck {
 		statecheck.ExpectKnownValue(projectAddr, tfjsonpath.New("description"), knownvalue.StringExact(description)),
 	}
 }
+
+// A user keeps changing the description in the Coolify UI while Terraform updates the project
+// (acctest.ChangingUI, a few seconds). Who wins is open; the apply either succeeds with the
+// configuration or fails with the clear error, and the next apply sets the configuration.
+
+func TestAccProject_raceChangingUI(t *testing.T) {
+	tfresource.Test(t, testProjectRaceChangingUI(t, acctest.RaceProxy(t)))
+}
+func TestProject_raceChangingUI(t *testing.T) {
+	tfresource.UnitTest(t, testProjectRaceChangingUI(t, emulator.New(t).Hooks()))
+}
+
+func testProjectRaceChangingUI(t *testing.T, hooks *emulator.Hooks) tfresource.TestCase {
+	name := tfacctest.RandomWithPrefix("tfacc-race")
+	item := acctest.RaceRequest{Method: "PATCH", Path: `/projects/[^/]+`}
+	var running bool
+	return tfresource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		CheckDestroy:             testCheckProjectDestroyed(t),
+		ErrorCheck:               acctest.ChangingUIErrors(t, &running),
+		Steps: []tfresource.TestStep{
+			{Config: acctest.ProjectConfig(name, "first")},
+			{
+				PreConfig: func() {
+					running = true
+					// GET 1 is the refresh of the plan, GET 2 the read-back of the update.
+					acctest.ChangingUI(t, hooks, item, acctest.RaceRequest{Method: "GET", Path: `/projects/[^/]+`}, 2, func(t *testing.T, p string, i int) {
+						c := acctest.Outside(t)
+						got, err := c.GetProject(t.Context(), path.Base(p))
+						if err == nil {
+							ui := fmt.Sprintf("from the ui %d", i)
+							err = c.UpdateProject(t.Context(), got.UUID, client.UpdateProjectRequest{Name: got.Name, Description: &ui})
+						}
+						acctest.Must(t, "description", err)
+					})
+				},
+				Config:            acctest.ProjectConfig(name+"-2", "terraform"),
+				ConfigStateChecks: projectConfigured(name+"-2", "terraform"),
+				Check:             testCheckProjectMatchesAPI(t),
+			},
+			{
+				PreConfig:         func() { running = false },
+				Config:            acctest.ProjectConfig(name+"-2", "terraform"),
+				ConfigStateChecks: projectConfigured(name+"-2", "terraform"),
+				Check:             testCheckProjectMatchesAPI(t),
+			},
+		},
+	}
+}
