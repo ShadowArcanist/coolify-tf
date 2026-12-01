@@ -30,14 +30,16 @@ import (
 
 // channelTest describes a channel for the shared cases.
 type channelTest struct {
-	name    string                   // "discord"
-	enabled string                   // the on/off attribute
-	secret  string                   // the secret of the write-only case
-	create  map[string]any           // values of the create step (string, bool or int)
-	update  map[string]any           // values that the update step changes
-	invalid [][2]string              // HCL that is refused at plan time, and the error
-	refused [2]string                // HCL that Coolify refuses, and its message
-	new     func() resource.Resource // the resource
+	name    string         // "discord"
+	enabled string         // the on/off attribute
+	secret  string         // the secret of the write-only case
+	create  map[string]any // values of the create step (string, bool or int)
+	update  map[string]any // values that the update step changes
+	invalid [][2]string    // HCL that is refused at plan time, and the error
+	refused [2]string      // HCL that Coolify refuses, and its message
+	// refusedSince is the first Coolify version that refuses it ("" for all).
+	refusedSince string
+	new          func() resource.Resource // the resource
 }
 
 func (c channelTest) addr() string { return "coolify_notification_" + c.name + ".test" }
@@ -92,6 +94,8 @@ var (
 			{`smtp_from_name = " tfacc"`, `must not start or end with whitespace`},
 		},
 		refused: [2]string{`smtp_host = "localhost"`, `The SMTP host points to a local or private address`},
+		// Coolify before v4.7 does not check the SMTP host (versions research, todo/14).
+		refusedSince: "4.7.0",
 	}
 	discordChannel = newWebhookChannel("discord", "discord_enabled", "discord_webhook_url",
 		map[string]any{"discord_ping_enabled": false}, notification.NewDiscordResource)
@@ -603,10 +607,14 @@ func testNotificationValidation(t *testing.T, c channelTest) tfresource.TestCase
 		},
 	)
 	if c.refused[0] != "" {
-		steps = append(steps, tfresource.TestStep{
+		step := tfresource.TestStep{
 			Config:      notificationConfig(c, c.refused[0]),
 			ExpectError: acctest.ErrorText(c.refused[1]),
-		})
+		}
+		if c.refusedSince != "" {
+			step.SkipFunc = acctest.Below(t, c.refusedSince)
+		}
+		steps = append(steps, step)
 	}
 	return tfresource.TestCase{
 		PreCheck:                 func() { acctest.PreCheck(t) },

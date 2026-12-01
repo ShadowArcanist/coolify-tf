@@ -279,7 +279,8 @@ resource "coolify_server" "test" {
 				ExpectError: regexp.MustCompile(`value must be one of`),
 			},
 			{
-				// Two servers at the same address and port: Coolify stores the first and refuses the second.
+				// Two servers at the same address and port: Coolify stores the first and refuses the second
+				// (before v4.7 without "and SSH port": it refuses the same address on any port).
 				Config: testServerConfig(t, key, name, "") + `
 resource "coolify_server" "same" {
   name             = "tfacc-same-address"
@@ -287,7 +288,7 @@ resource "coolify_server" "same" {
   private_key_uuid = coolify_private_key.test.uuid
 }
 `,
-				ExpectError: regexp.MustCompile(`HTTP 400: A server with this IP/Domain and SSH port is\s+already\s+in\s+use\.`),
+				ExpectError: regexp.MustCompile(`HTTP 400: A server with this IP/Domain (and SSH port )?is\s+already\s+in\s+use\.`),
 			},
 			{
 				// The CI token has no deploy permission, which a proxy change needs.

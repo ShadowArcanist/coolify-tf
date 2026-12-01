@@ -410,7 +410,7 @@ resource "coolify_private_key" "test" {
 			},
 			{
 				Config:      testPrivateKeyConfig(tfacctest.RandomWithPrefix("tfacc"), "", key.Public),
-				ExpectError: regexp.MustCompile(`HTTP 422: The private key is invalid\.`),
+				ExpectError: regexp.MustCompile(`HTTP 422: (The private key is invalid|Invalid private key)\.`),
 			},
 			{
 				// Two resources with the same key: Coolify stores the first and refuses the second.

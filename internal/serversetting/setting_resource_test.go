@@ -549,7 +549,7 @@ func testSettingReplace(t *testing.T, s settingType) tfresource.TestCase {
 	other := `
 resource "coolify_server" "other" {
   name             = "tfacc-server-other"
-  ip               = coolify_server.test.ip
+  ip               = "192.0.2.10" # TEST-NET-1: never reached; Coolify before v4.7 refuses the same IP on another port
   port             = 2222
   private_key_uuid = coolify_private_key.test.uuid
 }

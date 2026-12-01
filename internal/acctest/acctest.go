@@ -71,6 +71,21 @@ func SkipBelow(t *testing.T, minimum string) {
 	}
 }
 
+// Below returns the SkipFunc of a test step that needs Coolify minimum or newer: the step is
+// skipped on an older Coolify. Without TF_ACC (the emulator) it never skips.
+func Below(t *testing.T, minimum string) func() (bool, error) {
+	return func() (bool, error) {
+		if os.Getenv("TF_ACC") == "" {
+			return false, nil
+		}
+		v, err := Client(t).Version(t.Context())
+		if err != nil {
+			return false, err
+		}
+		return client.VersionOlder(v, minimum), nil
+	}
+}
+
 // Client talks to the same API as the provider under test.
 func Client(t *testing.T) *client.Client {
 	t.Helper()

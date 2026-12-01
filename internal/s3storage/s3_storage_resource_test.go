@@ -34,15 +34,27 @@ const (
 	testS3OtherEndpoint = "https://s3.eu-central-1.amazonaws.com"
 )
 
-func TestAccS3Storage_basic(t *testing.T)      { tfresource.Test(t, testS3StorageBasic(t)) }
-func TestAccS3Storage_update(t *testing.T)     { tfresource.Test(t, testS3StorageUpdate(t)) }
-func TestAccS3Storage_replace(t *testing.T)    { tfresource.Test(t, testS3StorageReplace(t)) }
-func TestAccS3Storage_import(t *testing.T)     { tfresource.Test(t, testS3StorageImport(t)) }
+func TestAccS3Storage_basic(t *testing.T) { tfresource.Test(t, testS3StorageBasic(t)) }
+func TestAccS3Storage_update(t *testing.T) {
+	acctest.SkipBelow(t, "4.7.0") // uses type or skip_tls_verification
+	tfresource.Test(t, testS3StorageUpdate(t))
+}
+func TestAccS3Storage_replace(t *testing.T) {
+	acctest.SkipBelow(t, "4.7.0") // uses type or skip_tls_verification
+	tfresource.Test(t, testS3StorageReplace(t))
+}
+func TestAccS3Storage_import(t *testing.T) {
+	acctest.SkipBelow(t, "4.7.0") // uses type or skip_tls_verification
+	tfresource.Test(t, testS3StorageImport(t))
+}
 func TestAccS3Storage_disappears(t *testing.T) { tfresource.Test(t, testS3StorageDisappears(t)) }
 func TestAccS3Storage_validation(t *testing.T) { tfresource.Test(t, testS3StorageValidation(t)) }
 func TestAccS3Storage_writeOnly(t *testing.T)  { tfresource.Test(t, testS3StorageWriteOnly(t, nil)) }
-func TestAccS3Storage_types(t *testing.T)      { tfresource.Test(t, testS3StorageTypes(t)) }
-func TestAccS3Storage_pathStyle(t *testing.T)  { tfresource.Test(t, testS3StoragePathStyle(t)) }
+func TestAccS3Storage_types(t *testing.T) {
+	acctest.SkipBelow(t, "4.7.0") // uses type or skip_tls_verification
+	tfresource.Test(t, testS3StorageTypes(t))
+}
+func TestAccS3Storage_pathStyle(t *testing.T) { tfresource.Test(t, testS3StoragePathStyle(t)) }
 
 func TestS3Storage_basic(t *testing.T) {
 	emulator.New(t)
