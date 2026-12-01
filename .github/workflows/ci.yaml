@@ -369,7 +369,9 @@ jobs:
         env:
           TF_ACC: "1"
           COOLIFY_TEST_MIGRATION: "1"
-        run: go test -v -timeout=15m -run '^TestAccProject_migration$' ./internal/project/
+        run: >-
+          go test -v -timeout=20m -run '^TestAcc[A-Za-z]+_migration$'
+          ./internal/project/ ./internal/application/ ./internal/database/ ./internal/service/
 
       - name: Show the Coolify logs
         if: ${{ failure() }}

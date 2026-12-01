@@ -105,3 +105,12 @@ Also for this package:
 - `status` is `<state>:<health>` for applications and databases (`exited:unhealthy` when new) and
   an aggregate for services (`exited`). Docker image applications store the placeholders
   `coollabsio/coolify` / `main` as git repository and branch: the data source shows null there.
+
+## Secrets: git HTTPS, basic auth, webhooks
+
+`git_https_username` needs `git_https_password` (422 "The git_https_password is required with
+git_https_username.",
+[ApplicationsController.php#L1934-L1939](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L1934));
+an update clears the username when the password is sent empty. With `read:sensitive`, GET returns
+the basic auth password and the webhook secrets, but never `git_https_password`
+([#L130-L152](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L130)).

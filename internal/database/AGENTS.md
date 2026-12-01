@@ -63,3 +63,11 @@ Also for this package:
   answers 409 with `conflicts[].message` (create rolls back; update keeps the other changes).
   `is_container_label_escape_enabled` and `redact_all_env_values_in_logs` work on create and
   update, `include_coolify_default_variables` on update only ([ServicesController.php#L1260](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServicesController.php#L1260)).
+
+## Users, names and passwords
+
+Database users and names follow `DB_IDENTIFIER_PATTERN` (`^[A-Za-z_][A-Za-z0-9_]{0,62}$`) and
+passwords follow `DB_PASSWORD_PATTERN` (`^[A-Za-z0-9!@#%^*()_+\-=\[\]{}:,.?/~]+$`, 1 to 128
+characters), the same at v4.5 to v4.7
+([ValidationPatterns.php#L131-L138](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Support/ValidationPatterns.php#L131)).
+The provider checks both at plan time.

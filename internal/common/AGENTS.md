@@ -48,3 +48,7 @@ Also for this package:
   `application_envs`/`service_envs`, and the action-like resources: `removed {}` and import.
   The end-to-end test `TestAccProject_migration` (coolify-terraform 0.1.37 from the Registry)
   runs only with `COOLIFY_TEST_MIGRATION=1`.
+
+End-to-end migration tests: `TestAcc{Project,Application,Postgresql,Service}_migration`
+(`acctest.MigrationSteps`, `acctest.LegacyProviderVersion`); the CI job `migration` runs all of
+them.
