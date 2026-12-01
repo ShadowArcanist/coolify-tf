@@ -18,8 +18,8 @@ import (
 
 // The team tests: TestAccTeam_<case> runs against a real Coolify, TestTeam_<case> against the
 // Coolify emulator. They change the CI team's build server fallback and set it back to Coolify's
-// default (true) at the end. Image scanning on new servers stays off in the acceptance tests: the
-// other tests add servers.
+// default (true) at the end. Image scanning on new servers is in settings_test.go (it only presets
+// the forms of the Coolify UI, so the servers of other tests keep scanning off).
 
 const teamAddr = "coolify_team.test"
 

@@ -3,6 +3,7 @@ package team_test
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
@@ -61,17 +62,36 @@ func testTeamDataSourceBasic(t *testing.T) tfresource.TestCase {
 }
 
 // testTeamMembersDataSourceBasic: the data source lists the users of GET /team/members (a team has
-// at least one: its owner).
+// at least one: its owner). The root team (id 0) has the root user (id 0), whom Coolify creates
+// with the instance (RootUserSeeder). Each user is listed once, with the email in lower case.
 func testTeamMembersDataSourceBasic(t *testing.T) tfresource.TestCase {
 	return acctest.DataSourceCase(t, tfresource.TestStep{
 		Config: `data "coolify_team_members" "test" {}`,
 		Check: func(s *terraform.State) error {
-			members, err := acctest.Client(t).ListTokenTeamMembers(t.Context())
+			c := acctest.Client(t)
+			members, err := c.ListTokenTeamMembers(t.Context())
 			if err != nil {
 				return err
 			}
 			if len(members) == 0 {
 				return fmt.Errorf("the API lists no team members")
+			}
+			team, err := c.GetTokenTeam(t.Context())
+			if err != nil {
+				return err
+			}
+			ids := map[int64]bool{}
+			for _, m := range members {
+				if ids[m.ID] {
+					return fmt.Errorf("user %d is listed twice", m.ID)
+				}
+				ids[m.ID] = true
+				if m.Email != strings.ToLower(m.Email) {
+					return fmt.Errorf("the email of user %d is not in lower case", m.ID)
+				}
+			}
+			if team.ID == 0 && !ids[0] {
+				return fmt.Errorf("the root team does not list the root user (id 0)")
 			}
 			want := map[string]string{"members.#": strconv.Itoa(len(members))}
 			for i, m := range members {
