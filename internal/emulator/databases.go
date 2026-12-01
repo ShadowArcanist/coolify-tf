@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -36,6 +37,35 @@ var (
 		"dragonfly_password", "mysql_root_password", "mysql_password", "mysql_conf", "mariadb_root_password", "mariadb_password", "mariadb_conf",
 		"mongo_initdb_root_password", "mongo_conf", "clickhouse_admin_password"}
 )
+
+// The patterns of databaseIdentifierRules and databasePasswordRules (app/Support/ValidationPatterns.php,
+// the same from v4.5 to v4.7).
+// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Support/ValidationPatterns.php#L131-L138
+var (
+	emulatorDatabaseIdentifier = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,62}$`)
+	emulatorDatabasePassword   = regexp.MustCompile(`^[A-Za-z0-9!@#%^*()_+\-=\[\]{}:,.?/~]{1,128}$`)
+)
+
+// checkDatabaseFields adds the errors of the user, database and password fields of the request.
+func (errs validationErrors) checkDatabaseFields(input map[string]any) {
+	for field, v := range input {
+		s, ok := v.(string)
+		if !ok {
+			continue
+		}
+		re := emulatorDatabasePassword
+		switch {
+		case slices.Contains([]string{"postgres_user", "postgres_db", "mysql_user", "mysql_database", "mariadb_user", "mariadb_database",
+			"mongo_initdb_root_username", "mongo_initdb_database", "clickhouse_admin_user"}, field):
+			re = emulatorDatabaseIdentifier
+		case !strings.HasSuffix(field, "_password"):
+			continue
+		}
+		if !re.MatchString(s) {
+			errs.add(field, "The "+strings.ReplaceAll(field, "_", " ")+" field format is invalid.")
+		}
+	}
+}
 
 func (f *Emulator) publicPortUsed(serverUUID string, port any, exceptUUID string) bool {
 	for _, d := range f.databases {
@@ -132,6 +162,7 @@ func (f *Emulator) createDatabase(w http.ResponseWriter, r *http.Request, dbType
 	}
 	errs.checkAllowed(input, append(append([]string{"project_uuid", "environment_name", "environment_uuid", "server_uuid", "destination_uuid", "tags"},
 		shared...), emulatorDatabaseTypeFields[dbType]...)...)
+	errs.checkDatabaseFields(input)
 	if errs.reject(w) {
 		return
 	}
@@ -242,6 +273,7 @@ func (f *Emulator) updateDatabase(w http.ResponseWriter, r *http.Request, uuid s
 	errs.checkAllowed(input, append(append([]string{"health_check_enabled", "health_check_interval", "health_check_timeout",
 		"health_check_retries", "health_check_start_period", "redact_all_env_values_in_logs", "include_coolify_default_variables",
 		"is_log_drain_enabled"}, shared...), emulatorDatabaseTypeFields[d.Type]...)...)
+	errs.checkDatabaseFields(input)
 	for field, minimum := range map[string]float64{"health_check_interval": 1, "health_check_timeout": 1, "health_check_retries": 1,
 		"health_check_start_period": 0, "public_port_timeout": 1} {
 		if v, sent := input[field]; sent && v != nil {
