@@ -2,7 +2,9 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -348,6 +350,26 @@ func (r *storageResource) volumePrefix(v common.Values) string {
 	return v.Str(r.kind.parent).ValueString() + "-"
 }
 
+// nameTaken explains Coolify's 500 to a persistent volume whose name the parent has already:
+// Coolify does not check the name, its unique index refuses it. It returns "" for other errors.
+func (r *storageResource) nameTaken(ctx context.Context, plan common.Values, err error) string {
+	var apiErr *client.APIError
+	if plan.Str("type").ValueString() != typePersistent || !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusInternalServerError {
+		return ""
+	}
+	list, err := r.client.ListStorages(ctx, r.listPath(plan))
+	if err != nil {
+		return ""
+	}
+	name := plan.Str("name").ValueString()
+	for _, s := range list.Persistent {
+		if s.Name != nil && *s.Name == r.volumePrefix(plan)+name {
+			return common.AlreadyExists("A volume named "+name, plan.Str(r.kind.parent).ValueString()+"/"+s.UUID)
+		}
+	}
+	return ""
+}
+
 // isPlainFile reports whether the storage is a file that Coolify writes (it can have content).
 func isPlainFile(v common.Values) bool {
 	return v.Str("type").ValueString() == typeFile && !v.Bool("is_directory").ValueBool() && !v.Bool("is_host_file").ValueBool()
@@ -467,7 +489,7 @@ func (r *storageResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 	uuid, err := r.client.CreateStorage(ctx, r.listPath(plan), request)
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating storage", err.Error())
+		resp.Diagnostics.AddError("Error creating storage", err.Error()+r.nameTaken(ctx, plan, err))
 		return
 	}
 

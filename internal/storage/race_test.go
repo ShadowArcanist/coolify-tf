@@ -2,6 +2,7 @@ package storage_test
 
 import (
 	"path"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	tfacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // Race tests (acctest.RaceCase): a second side changes or deletes the storage at an exact point of
@@ -116,4 +118,48 @@ func applicationStorageRace(t *testing.T) acctest.RaceTarget {
 		},
 		CheckAPI: func(string) tfresource.TestCheckFunc { return testCheckStorageMatchesAPI(t, s, "test") },
 	}
+}
+
+// testStorageRaceDuplicateName: a volume with the name exists on the application (made in the UI)
+// when Terraform creates it: Coolify's unique index answers 500, and the error names the import
+// ID; after the import the configuration manages it.
+func testStorageRaceDuplicateName(t *testing.T) tfresource.TestCase {
+	prefix := tfacctest.RandomWithPrefix("tfacc-race")
+	s := applicationStorage
+	config := s.config(prefix, s.storage("test", "  type       = \"persistent\"\n  name       = \"tfacc-race\"\n  mount_path = \"/tfacc-race\""))
+	var app string
+	return s.testCase(t,
+		tfresource.TestStep{
+			Config: s.config(prefix),
+			Check: func(st *terraform.State) error {
+				app = st.RootModule().Resources["coolify_application.test"].Primary.Attributes["uuid"]
+				return nil
+			},
+		},
+		tfresource.TestStep{
+			PreConfig: func() {
+				name := "tfacc-race"
+				_, err := acctest.Outside(t).CreateStorage(t.Context(), "/applications/"+app+"/storages",
+					client.CreateStorageRequest{Type: "persistent", Name: &name, MountPath: "/from-the-ui"})
+				acctest.Must(t, "create", err)
+			},
+			Config:      config,
+			ExpectError: regexp.MustCompile(`already\s+exists\s+in\s+Coolify[\s\S]*import\s+it[\s\S]*id\s+=\s+"[a-z0-9]+/[a-z0-9]+"`),
+		},
+		tfresource.TestStep{
+			Config: config, ResourceName: s.addr("test"), ImportState: true, ImportStatePersist: true,
+			ImportStateIdFunc: func(*terraform.State) (string, error) {
+				return app + "/" + outsideVolume(t, "/applications/"+app+"/storages", "tfacc-race"), nil
+			},
+		},
+		tfresource.TestStep{Config: config, Check: testCheckStorageMatchesAPI(t, s, "test")},
+	)
+}
+
+func TestAccApplicationStorage_raceDuplicateName(t *testing.T) {
+	tfresource.Test(t, testStorageRaceDuplicateName(t))
+}
+func TestApplicationStorage_raceDuplicateName(t *testing.T) {
+	acctest.NewDestinationTestEmulator(t).ExpectRejections = true // the 500 of the create
+	tfresource.UnitTest(t, testStorageRaceDuplicateName(t))
 }
