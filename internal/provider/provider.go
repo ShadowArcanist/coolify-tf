@@ -17,6 +17,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/databasebackup"
 	"github.com/coollabsio/coolify-terraform/internal/env"
 	"github.com/coollabsio/coolify-terraform/internal/gitapp"
+	"github.com/coollabsio/coolify-terraform/internal/integration"
 	"github.com/coollabsio/coolify-terraform/internal/privatekey"
 	"github.com/coollabsio/coolify-terraform/internal/project"
 	"github.com/coollabsio/coolify-terraform/internal/s3storage"
@@ -235,6 +236,7 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		cloud.NewCloudTokenResource,
 		cloud.NewCloudInitScriptResource,
 		databasebackup.NewDatabaseBackupResource,
+		integration.NewIntegrationTokenResource,
 	}
 }
 
