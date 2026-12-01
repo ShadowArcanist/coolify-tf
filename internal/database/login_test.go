@@ -89,12 +89,10 @@ var redisLogin = loginProof{
 	refused: regexp.MustCompile(`WRONGPASS|NOAUTH`),
 }
 
-// accLoginTest runs the case against a real Coolify when the token has the deploy permission.
+// accLoginTest runs the case against a real Coolify when the proof tests can run there.
 func accLoginTest(t *testing.T, p loginProof) {
 	t.Helper()
-	if os.Getenv("TF_ACC") != "" && os.Getenv(acctest.EnvTestDeploy) == "" {
-		t.Skipf("starting a database needs a token with the deploy permission: set %s=1 for such a token", acctest.EnvTestDeploy)
-	}
+	acctest.RequireProofs(t)
 	tfresource.Test(t, testDatabaseLogin(t, p, true))
 }
 

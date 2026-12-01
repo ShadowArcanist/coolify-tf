@@ -13,8 +13,21 @@ import (
 
 // The proof tests check that what Terraform set works on the server, not only that the API took
 // it: a deployed application serves a page, a database takes a login. They run only against a real
-// Coolify whose token has the deploy permission (EnvTestDeploy); on the emulator their proof checks
-// do nothing.
+// Coolify with EnvTestProofs set; on the emulator their proof checks do nothing.
+
+// EnvTestProofs says that the proof tests can run: the token has every permission (also
+// EnvTestDeploy), the localhost server of Coolify is this machine, so the tests reach the
+// published ports at the endpoint's host, and the test user can run docker. CI sets it in the
+// group "full".
+const EnvTestProofs = "COOLIFY_TEST_PROOFS"
+
+// RequireProofs skips a proof test against a real Coolify unless EnvTestProofs is set.
+func RequireProofs(t *testing.T) {
+	t.Helper()
+	if os.Getenv("TF_ACC") != "" && os.Getenv(EnvTestProofs) == "" {
+		t.Skipf("a proof test needs a Coolify on this machine, docker and a token with every permission: set %s=1", EnvTestProofs)
+	}
+}
 
 // waitInterval is the time between two tries of WaitFor.
 const waitInterval = 3 * time.Second

@@ -176,7 +176,7 @@ echo "Coolify's container reaches this runner over SSH at $test_host" >&2
 echo "COOLIFY_ENDPOINT=$endpoint"
 echo "COOLIFY_TOKEN=$token"
 case "$mode:$version" in
-full:*) printf 'COOLIFY_TEST_DEPLOY=1\nCOOLIFY_TEST_READ_SENSITIVE=1\nCOOLIFY_TEST_WRITE_SENSITIVE=1\n' ;;
+full:*) printf 'COOLIFY_TEST_DEPLOY=1\nCOOLIFY_TEST_READ_SENSITIVE=1\nCOOLIFY_TEST_WRITE_SENSITIVE=1\nCOOLIFY_TEST_PROOFS=1\n' ;;
 *:v4.5.*) echo "COOLIFY_TEST_DEPLOY=1" ;;
 esac
 echo "COOLIFY_TEST_SSH_HOST=$test_host"

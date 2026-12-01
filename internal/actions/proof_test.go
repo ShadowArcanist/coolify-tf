@@ -26,7 +26,10 @@ import (
 // On the emulator the steps run the same actions, but nothing serves a page: the page checks do
 // nothing there.
 
-func TestAccProof_application(t *testing.T) { accDeployTest(t, testProofApplication) }
+func TestAccProof_application(t *testing.T) {
+	acctest.RequireProofs(t)
+	tfresource.Test(t, testProofApplication(t, nil))
+}
 
 func TestProof_application(t *testing.T) { emulatorTest(t, testProofApplication, true, false) }
 
