@@ -220,3 +220,53 @@ jobs:
       - name: Show the Coolify logs
         if: ${{ failure() }}
         run: sudo docker logs --tail 300 coolify
+
+  # The end-to-end test of `moved {}` from the coolify-terraform provider. It downloads and runs
+  # that third-party provider (an exact Registry version; Terraform checks the Registry
+  # signature), so it runs in a job of its own: a read-only token that is not left on disk (the
+  # repository is public), no secrets, no cache, and its own throwaway Coolify. The only values
+  # the provider can see are those of this Coolify, which is deleted with the runner.
+  migration:
+    name: Migration from the community provider
+    needs: unit
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Start Coolify
+        run: |
+          tag="$(awk -F'`' '/^\| Tag \|/ { print $2 }' api/README.md)"
+          commit="$(awk -F'`' '/^\| Commit \|/ { print $2 }' api/README.md)"
+          output="$(.github/scripts/coolify-up.sh "$tag" "$commit")"
+          for secret in COOLIFY_TOKEN COOLIFY_TEST_SSH_KEY; do
+            echo "::add-mask::$(sed -n "s/^$secret=//p" <<< "$output")"
+          done
+          echo "$output" >> "$GITHUB_ENV"
+
+      - name: Run the migration test
+        env:
+          TF_ACC: "1"
+          COOLIFY_TEST_MIGRATION: "1"
+        run: go test -v -timeout=15m -run '^TestAccProject_migration$' ./internal/project/
+
+      - name: Show the Coolify logs
+        if: ${{ failure() }}
+        run: sudo docker logs --tail 300 coolify
