@@ -69,6 +69,10 @@ FEATURES:
 * **New Resource:** `coolify_application_secret_manager`
 * **New Resource:** `coolify_service_secret_manager`
 * **New Resource:** `coolify_database_secret_manager`
+* **New Resource:** `coolify_hetzner_server`
+* **New Resource:** `coolify_digitalocean_server`
+* **New Resource:** `coolify_vultr_server`
+* **New Resource:** `coolify_hostinger_server`
 * **Tags:** a `tags` set on `coolify_application`, the database resources and `coolify_service`
 * **New Data Source:** `coolify_project`
 * **New Data Source:** `coolify_project_environment`
@@ -88,3 +92,22 @@ FEATURES:
 * **New Data Source:** `coolify_application_secret_manager_keys`
 * **New Data Source:** `coolify_service_secret_manager_keys`
 * **New Data Source:** `coolify_database_secret_manager_keys`
+* **New Data Source:** `coolify_hetzner_locations`
+* **New Data Source:** `coolify_hetzner_server_types`
+* **New Data Source:** `coolify_hetzner_images`
+* **New Data Source:** `coolify_hetzner_ssh_keys`
+* **New Data Source:** `coolify_hetzner_firewalls`
+* **New Data Source:** `coolify_hetzner_networks`
+* **New Data Source:** `coolify_digitalocean_regions`
+* **New Data Source:** `coolify_digitalocean_sizes`
+* **New Data Source:** `coolify_digitalocean_images`
+* **New Data Source:** `coolify_digitalocean_ssh_keys`
+* **New Data Source:** `coolify_vultr_regions`
+* **New Data Source:** `coolify_vultr_plans`
+* **New Data Source:** `coolify_vultr_operating_systems`
+* **New Data Source:** `coolify_vultr_ssh_keys`
+* **New Data Source:** `coolify_hostinger_data_centers`
+* **New Data Source:** `coolify_hostinger_catalog`
+* **New Data Source:** `coolify_hostinger_templates`
+* **New Data Source:** `coolify_hostinger_ssh_keys`
+* **New Data Source:** `coolify_hostinger_post_install_scripts`

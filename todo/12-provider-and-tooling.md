@@ -36,6 +36,9 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
 - **Ephemeral resources.** A `coolify_private_key` ephemeral resource that generates a key
   without storing it is not needed: users can use `tls_private_key` (ephemeral) with
   `private_key_wo`. Do not add one unless asked.
+- **Cloud server create timeout.** The DigitalOcean, Vultr and Hostinger creates wait for the IP
+  inside the request, close to the client's 60 s timeout: a longer create leaves a machine that
+  is not in the state. Give those creates a longer request timeout.
 - **Timeouts.** Long operations (server validation, deploys with `wait`) need configurable
   timeouts (`terraform-plugin-framework-timeouts`, new dependency: tell the user the name
   and version first).
