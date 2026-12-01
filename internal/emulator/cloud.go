@@ -171,8 +171,8 @@ func (f *Emulator) updateCloudToken(w http.ResponseWriter, r *http.Request, uuid
 	writeJSON(w, http.StatusOK, map[string]any{"uuid": k.UUID})
 }
 
-// deleteCloudToken copies CloudProviderTokensController::destroy. The emulator has no cloud
-// servers, so the 400 "Cannot delete token that is used by servers." never happens.
+// deleteCloudToken copies CloudProviderTokensController::destroy. The 400 "Cannot delete token
+// that is used by servers." comes from routeCloudServer, which sees the DELETE first.
 func (f *Emulator) deleteCloudToken(w http.ResponseWriter, uuid string) {
 	if _, ok := f.cloudTokens[uuid]; !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Cloud provider token not found."})
