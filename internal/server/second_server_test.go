@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"fmt"
+	"os"
 	"regexp"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	tfacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
@@ -234,18 +236,18 @@ resource "coolify_server" "build" {
 // marks it unreachable and its delete runs nothing on the test host.
 func testServerBuildServer(t *testing.T) tfresource.TestCase {
 	key, name, network := tfacctest.RandomWithPrefix("tfacc"), tfacctest.RandomWithPrefix("tfacc"), tfacctest.RandomWithPrefix("tfacc")
-	host, _ := acctest.ServerTarget(t)
+	// TEST-NET-1: never reached, and another address than the build server (before v4.7 Coolify
+	// refuses a second server at the same address on any port).
 	deployment := fmt.Sprintf(`
 resource "coolify_server" "deploy" {
   name             = "%[1]s-deploy"
-  ip               = %[2]q
-  port             = 2222
+  ip               = "192.0.2.11"
   private_key_uuid = coolify_private_key.test.uuid
   proxy_type       = "NONE"
   server_role      = "deployment"
   depends_on       = [coolify_server.build]
 }
-`, name, host)
+`, name)
 	destination := fmt.Sprintf(`
 resource "coolify_server_destination" "test" {
   server_uuid = coolify_server.build.uuid
@@ -324,6 +326,57 @@ output "build_destinations" {
 				Config: buildServerConfig(t, key, name, 1, true, ""),
 				Check:  reachable(false),
 			},
+		},
+	}
+}
+
+// TestAccServer_proxyType changes the proxy type, which needs the deploy permission: Coolify
+// starts the new proxy in the background (Server::changeProxy). The server is at a documentation
+// address that Coolify never reaches, so no proxy starts anywhere.
+func TestAccServer_proxyType(t *testing.T) {
+	if os.Getenv(acctest.EnvTestDeploy) == "" {
+		t.Skipf("changing the proxy type needs a token with the deploy permission: set %s=1 for such a token", acctest.EnvTestDeploy)
+	}
+	tfresource.Test(t, testServerProxyType(t))
+}
+
+func TestServer_proxyType(t *testing.T) {
+	acctest.NewServerTestEmulator(t).AllowDeploy()
+	tfresource.UnitTest(t, testServerProxyType(t))
+}
+
+// testServerProxyType: each proxy type in place, as the API has it.
+func testServerProxyType(t *testing.T) tfresource.TestCase {
+	key, name := tfacctest.RandomWithPrefix("tfacc"), tfacctest.RandomWithPrefix("tfacc")
+	step := func(proxy string, action plancheck.ResourceActionType) tfresource.TestStep {
+		return tfresource.TestStep{
+			Config: testServerKeyConfig(t, key) + fmt.Sprintf(`
+resource "coolify_server" "test" {
+  name             = %q
+  ip               = "192.0.2.10" # TEST-NET-1: never reached
+  private_key_uuid = coolify_private_key.test.uuid
+  proxy_type       = %q
+}
+`, name, proxy),
+			ConfigPlanChecks: tfresource.ConfigPlanChecks{
+				PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(serverAddr, action)},
+				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+			},
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue(serverAddr, tfjsonpath.New("proxy_type"), knownvalue.StringExact(proxy)),
+			},
+			Check: testCheckServerMatchesAPI(t),
+		}
+	}
+	return tfresource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		CheckDestroy:             testCheckServerDestroyed(t),
+		Steps: []tfresource.TestStep{
+			step("TRAEFIK", plancheck.ResourceActionCreate),
+			step("CADDY", plancheck.ResourceActionUpdate),
+			step("NONE", plancheck.ResourceActionUpdate),
+			step("TRAEFIK", plancheck.ResourceActionUpdate),
 		},
 	}
 }
