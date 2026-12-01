@@ -31,6 +31,12 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
   that a queued server delete needs. The provider works around it: a cloud token delete waits
   `client.CloudDeleteWait` (30 s) after this run deleted a server of that token. Reported:
   https://github.com/coollabsio/coolify/issues/12752 (remove the wait when it is fixed).
+- **A second persistent storage with the same name gets 500 with an HTML page** (no check before
+  the insert; checked on v4.7.10 2026-12-01): https://github.com/coollabsio/coolify/issues/12753.
+  The provider lists the volumes on that 500 and names the import ID.
+- **Create saves a default instead of "0", update saves "0"** (private key `description`, server
+  `user`; checked on v4.7.10 2026-12-01): https://github.com/coollabsio/coolify/issues/12754. The
+  provider refuses "0" for these fields at plan time (`common.NotZero`); allow it when fixed.
 
 ## Provider
 
