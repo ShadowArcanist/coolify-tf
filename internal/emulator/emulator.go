@@ -70,6 +70,7 @@ type Emulator struct {
 
 	cloudTokens      map[string]*emulatedCloudToken // by uuid
 	cloudInitScripts map[string]*emulatedCloudInitScript
+	databaseBackups  map[string][]*emulatedDatabaseBackup // by database uuid
 }
 
 type emulatedProject struct {
@@ -206,6 +207,12 @@ func (f *Emulator) Count(kind string) int {
 		return len(f.cloudTokens)
 	case "cloud-init scripts":
 		return len(f.cloudInitScripts)
+	case "database backups":
+		n := 0
+		for _, backups := range f.databaseBackups {
+			n += len(backups)
+		}
+		return n
 	}
 	f.t.Fatalf("emulator.Count: unknown kind %q", kind)
 	return 0
@@ -264,7 +271,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 	}
 
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1")
-	if f.routeEnv(w, r, path, body) || f.routeScheduledTask(w, r, path, body) {
+	if f.routeEnv(w, r, path, body) || f.routeScheduledTask(w, r, path, body) || f.routeDatabaseBackup(w, r, path, body) {
 		return
 	}
 	if f.routeStorage(w, r, path, body) {
