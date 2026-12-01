@@ -352,6 +352,10 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"set-application-storage-backup-schedule", StorageBackupRequest{}},
 		{"set-database-storage-backup-schedule", StorageBackupRequest{}},
 		{"set-service-storage-backup-schedule", StorageBackupRequest{}},
+		{"create-cloud-token", CreateCloudTokenRequest{}},
+		{"update-cloud-token-by-uuid", UpdateCloudTokenRequest{}},
+		{"create-cloud-init-script", CreateCloudInitScriptRequest{}},
+		{"update-cloud-init-script-by-uuid", UpdateCloudInitScriptRequest{}},
 	} {
 		allowed := specRequestFields(t, c.opID)
 		for _, field := range jsonFields(reflect.TypeOf(c.req)) {
