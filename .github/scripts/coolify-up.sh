@@ -81,6 +81,9 @@ set_env PUSHER_BACKEND_PORT 6001
 set_env AUTOUPDATE false
 # The acceptance tests send more than the default 200 requests per minute (config/api.php).
 set_env API_RATE_LIMIT 2000
+# The tests that prove a refusal (no deploy ability) get many 403s on purpose; 30 failed requests
+# a minute (the default) would block the token for 1 to 15 minutes (ThrottleFailedApiRequests).
+set_env API_FAILED_REQUEST_RATE_LIMIT 1000
 # The root user (RootUserSeeder): the password needs upper and lower case, a digit and a
 # symbol, and must not be in a known breach list, so it is random.
 # Quoted as install.sh quotes them (dotenv).
