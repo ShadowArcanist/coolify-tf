@@ -563,6 +563,18 @@ func TestDatabaseTypeFieldsMatchSpec(t *testing.T) {
 	}
 }
 
+// TestServerSettingFieldsMatchSpec: the PATCH of every server setting accepts each field.
+func TestServerSettingFieldsMatchSpec(t *testing.T) {
+	for setting, fields := range ServerSettingFields {
+		update := specRequestFields(t, "update-server-"+setting)
+		for _, field := range fields {
+			if !update[field] {
+				t.Errorf("update-server-%s does not accept %q", setting, field)
+			}
+		}
+	}
+}
+
 func TestDatabaseRequestJSON(t *testing.T) {
 	name := "db"
 	b, err := json.Marshal(CreateDatabaseRequest{
