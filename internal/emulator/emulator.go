@@ -61,6 +61,7 @@ type Emulator struct {
 	s3Storages   map[string]*emulatedS3Storage
 	gitApps      map[string]map[int64]*emulatedGitApp // by kind (github, gitlab, gitea) and id
 	gitAppIDs    map[string]int64                     // last id per kind
+	storages     map[string][]*emulatedStorage        // by parent (e.g. applications/<uuid>)
 	// deployAbility gives the token the deploy permission. Off, like the CI token.
 	deployAbility bool
 	requests      []emulatedRequest
@@ -258,6 +259,9 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1")
 	if f.routeEnv(w, r, path, body) || f.routeScheduledTask(w, r, path, body) {
+		return
+	}
+	if f.routeStorage(w, r, path, body) {
 		return
 	}
 	if uuid, ok := strings.CutPrefix(path, "/projects/"); ok && !strings.Contains(uuid, "/") {
