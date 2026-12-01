@@ -105,6 +105,8 @@ type Emulator struct {
 	applicationDeletes   map[string]url.Values          // the query options of each DELETE /applications/{uuid}, by uuid
 	resourceEnvironments map[string]string              // environment uuid of each database and service
 	deleteOptions        map[string]map[string]bool     // delete options of each deleted database and service
+
+	githubInstallations map[int64]map[string][]string // branches by repository full name, by GitHub app id (AddGithubApp)
 }
 
 type emulatedProject struct {
@@ -331,6 +333,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 		f.routeSecretManager,
 		f.routeApplications,
 		f.routeMoveAndDelete,
+		f.routeLookups,
 	} {
 		if route(w, r, path, body) {
 			return
