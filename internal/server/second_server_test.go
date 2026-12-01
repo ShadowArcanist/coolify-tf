@@ -167,7 +167,8 @@ removed {
 					if err := c.DeleteDatabase(t.Context(), redisUUID, client.DeleteOptions{}); err != nil {
 						t.Fatalf("deleting the database: %v", err)
 					}
-					if err := c.DeleteApplication(t.Context(), applicationUUID); err != nil {
+					// Nothing else: the server is the CI runner, and the job of the delete connects to it.
+					if err := c.DeleteApplicationWithOptions(t.Context(), applicationUUID, client.DeleteApplicationOptions{}); err != nil {
 						t.Fatalf("deleting the application: %v", err)
 					}
 					err := acctest.WaitFor(t.Context(), "the deleted application and database", 2*time.Minute, func(ctx context.Context) error {
