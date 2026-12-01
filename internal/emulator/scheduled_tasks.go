@@ -3,6 +3,7 @@ package emulator
 import (
 	"net/http"
 	"regexp"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/coollabsio/coolify-terraform/internal/common"
@@ -19,6 +20,20 @@ type emulatedScheduledTask struct {
 	Container                      *string
 	Timeout                        int64
 	UseShell, Enabled              bool
+}
+
+// ScheduledTaskBodies returns the bodies of the scheduled task creates and updates that the
+// emulator received, to test what the provider sends.
+func (f *Emulator) ScheduledTaskBodies() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, r := range f.requests {
+		if (r.Method == http.MethodPost || r.Method == http.MethodPatch) && strings.Contains(r.Path, "/scheduled-tasks") {
+			out = append(out, r.Body)
+		}
+	}
+	return out
 }
 
 var emulatorScheduledTaskRoute = regexp.MustCompile(`^/(applications|services)/([^/]+)/scheduled-tasks(?:/([^/]+))?$`)
