@@ -595,7 +595,7 @@ func testSettingImport(t *testing.T, s settingType) tfresource.TestCase {
 			ImportStateVerify:                    true,
 			ImportStateVerifyIdentifierAttribute: "server_uuid",
 			ImportStateVerifyIgnore:              ignore,
-			ImportStateIdFunc:                    serverUUID("coolify_server.test"),
+			ImportStateIdFunc:                    serverUUID,
 		},
 	)
 }
@@ -606,7 +606,7 @@ func testSettingDisappears(t *testing.T, s settingType) tfresource.TestCase {
 	return testCase(t, tfresource.TestStep{
 		Config: settingConfig(t, s, s.first),
 		Check: func(st *terraform.State) error {
-			uuid, err := serverUUID("coolify_server.test")(st)
+			uuid, err := serverUUID(st)
 			if err != nil {
 				return err
 			}
@@ -709,14 +709,13 @@ func testSettingWriteOnly(t *testing.T, s settingType) tfresource.TestCase {
 	)
 }
 
-func serverUUID(addr string) func(*terraform.State) (string, error) {
-	return func(st *terraform.State) (string, error) {
-		rs, ok := st.RootModule().Resources[addr]
-		if !ok {
-			return "", fmt.Errorf("%s not in state", addr)
-		}
-		return rs.Primary.Attributes["uuid"], nil
+// serverUUID returns the uuid of the server "test" in the state.
+func serverUUID(st *terraform.State) (string, error) {
+	rs, ok := st.RootModule().Resources["coolify_server.test"]
+	if !ok {
+		return "", fmt.Errorf("coolify_server.test not in state")
 	}
+	return rs.Primary.Attributes["uuid"], nil
 }
 
 // testCheckSettingMatchesAPI compares the state with GET.

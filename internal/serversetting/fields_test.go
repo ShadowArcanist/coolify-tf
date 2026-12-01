@@ -52,7 +52,7 @@ const (
 // with read:sensitive) with what the test sent.
 func checkHiddenWithAPI(t *testing.T, s settingType, want map[string]string) tfresource.TestCheckFunc {
 	return func(st *terraform.State) error {
-		uuid, err := serverUUID("coolify_server.test")(st)
+		uuid, err := serverUUID(st)
 		if err != nil {
 			return err
 		}
@@ -206,8 +206,9 @@ func testDockerCleanupValues(t *testing.T, volumes bool) tfresource.TestCase {
 			"docker_cleanup_frequency": knownvalue.StringExact(frequency), "docker_cleanup_threshold": knownvalue.Int64Exact(int64(threshold)),
 		}
 		for name, v := range values {
-			body += fmt.Sprintf("  %s = %t\n", name, v)
-			checks[name] = knownvalue.Bool(v.(bool))
+			on, _ := v.(bool)
+			body += fmt.Sprintf("  %s = %t\n", name, on)
+			checks[name] = knownvalue.Bool(on)
 		}
 		values["docker_cleanup_frequency"], values["docker_cleanup_threshold"] = cron, float64(threshold)
 		return tfresource.TestStep{
@@ -218,7 +219,7 @@ func testDockerCleanupValues(t *testing.T, volumes bool) tfresource.TestCase {
 			},
 			ConfigStateChecks: settingChecks(s, checks),
 			Check: func(st *terraform.State) error {
-				uuid, err := serverUUID("coolify_server.test")(st)
+				uuid, err := serverUUID(st)
 				if err != nil {
 					return err
 				}
