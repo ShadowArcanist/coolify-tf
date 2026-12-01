@@ -191,6 +191,9 @@ case "$mode:$version" in
 full:*) printf 'COOLIFY_TEST_DEPLOY=1\nCOOLIFY_TEST_READ_SENSITIVE=1\nCOOLIFY_TEST_WRITE_SENSITIVE=1\nCOOLIFY_TEST_PROOFS=1\n' ;;
 *:v4.5.*) echo "COOLIFY_TEST_DEPLOY=1" ;;
 esac
+# Each test runs in one group (acctest.Privileged): "full" runs only the tests that need more than
+# the documented token, the other groups skip them.
+if [ "$mode" = full ]; then echo "COOLIFY_TEST_PRIVILEGED=only"; else echo "COOLIFY_TEST_PRIVILEGED=skip"; fi
 echo "COOLIFY_TEST_SSH_HOST=$test_host"
 echo "COOLIFY_TEST_SSH_KEY=$(base64 -w0 "$test_key_dir/id")"
 "$(dirname "$0")/fake-apis.sh" configure "$version" "$mode"

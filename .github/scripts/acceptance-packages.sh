@@ -6,8 +6,8 @@
 #   .github/scripts/acceptance-packages.sh <group>
 #
 # Groups: databases, apps, env, services, rest; "full" (the job whose token has every
-# permission) runs the packages with tests that need deploy, read:sensitive or write:sensitive
-# (also cloudserver: its server tests buy machines at the fake clouds, and destroy needs deploy).
+# permission) runs every package, and there only the tests that call acctest.Privileged
+# (COOLIFY_TEST_PRIVILEGED=only; the other groups skip them with "skip"), so each test runs once.
 set -euo pipefail
 
 group="${1:?group: databases, apps, env, services, rest or full}"
@@ -18,13 +18,14 @@ packages() {
 	apps) echo "application actions gitapp dns secretmanager integration" ;;
 	env) echo "env storage" ;;
 	services) echo "service scheduledtask project privatekey tag team" ;;
-	full) echo "actions cloudserver database server serversetting setting storage scheduledtask service" ;;
 	*) echo "unknown group: $1" >&2; return 1 ;;
 	esac
 }
 
 all="$(go list ./internal/... | sed 's|.*/internal/||')"
-if [ "$group" = rest ]; then
+if [ "$group" = full ]; then
+	for pkg in $all; do echo "./internal/$pkg/"; done
+elif [ "$group" = rest ]; then
 	named=" $(packages databases) $(packages apps) $(packages env) $(packages services) "
 	for pkg in $all; do
 		case "$named" in *" $pkg "*) ;; *) echo "./internal/$pkg/" ;; esac

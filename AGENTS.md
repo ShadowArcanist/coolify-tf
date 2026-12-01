@@ -449,9 +449,13 @@ release's commit, a token with `read`, `write` and `delete`; on v4.5 `read`, `wr
 and `COOLIFY_TEST_DEPLOY=1`), once for each supported Coolify minor version (the matrix in
 `ci.yaml`: the newest patch and its full commit) and each group of packages
 (`.github/scripts/acceptance-packages.sh`; a new package goes into the group `rest` by itself).
-The group `full` runs the packages whose tests need more permissions with a token that has all
-of them (`COOLIFY_TEST_DEPLOY`, `_READ_SENSITIVE`, `_WRITE_SENSITIVE` set): a test step that
-proves a refusal without `deploy` takes `SkipFunc: acctest.WithDeploy`.
+The group `full` has a token with every permission (`COOLIFY_TEST_DEPLOY`, `_READ_SENSITIVE`,
+`_WRITE_SENSITIVE`, `_PROOFS` set) and runs every package, but there only the tests that call
+`acctest.Privileged(t)` before `tfresource.Test` (`COOLIFY_TEST_PRIVILEGED=only`); the other
+groups skip those tests (`=skip`), so each test runs once per Coolify version. A test that needs
+more than the documented token (read, write, delete) calls `acctest.Privileged` (the deploy,
+sensitive, proof and cloud server helpers do it); a test step that proves a refusal without
+`deploy` takes `SkipFunc: acctest.WithDeploy` and stays a normal test.
 Tests that need an outside service get it on the runner: `.github/scripts/ci-services.sh
 <service>...` (after `coolify-up.sh`; images pinned by digest, credentials made fresh, output
 `KEY=value` for `$GITHUB_ENV`, secrets masked in the workflow step). Group `apps`: `gitea` (a

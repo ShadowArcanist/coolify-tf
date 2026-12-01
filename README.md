@@ -66,6 +66,7 @@ skip unless these optional variables are set (CI sets only the SSH pair):
 |---|---|
 | `COOLIFY_TEST_SSH_HOST`, `COOLIFY_TEST_SSH_KEY` (base64) | servers: a host Coolify can reach over SSH |
 | `COOLIFY_TEST_DEPLOY=1` | tests whose token needs the `deploy` permission (deploys, file content, log drains, ...) |
+| `COOLIFY_TEST_PRIVILEGED=skip` or `only` | CI only: `skip` skips the tests that need more than read, write and delete; `only` runs nothing else (the CI group with every permission) |
 | `COOLIFY_TEST_PROOFS=1` | tests that prove results (a deployed application serves its page, a database takes its login): needs every permission, Coolify's localhost server on this machine and `docker` for the test user |
 | `COOLIFY_TEST_WRITE_SENSITIVE=1` | instance email settings (`write:sensitive`) |
 | `COOLIFY_TEST_CLOUD_PROVIDER`, `COOLIFY_TEST_CLOUD_TOKEN` | cloud tokens and cloud catalogs (a read-only cloud token is enough) |
