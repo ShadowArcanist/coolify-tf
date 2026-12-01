@@ -187,6 +187,10 @@ func (f *Emulator) createStorage(w http.ResponseWriter, r *http.Request, kind, p
 			return
 		}
 		name := owner + "-" + stringOrEmpty(input["name"])
+		if f.volumeNameTaken(kind+"/"+parent, name, "") {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"message": "Server Error"})
+			return
+		}
 		s.Persistent, s.Name, s.MountPath = true, &name, "/"+strings.TrimPrefix(mountPath, "/") // LocalPersistentVolume::mountPath()
 		f.addStorage(w, kind, parent, s)
 		return
@@ -251,6 +255,19 @@ func (f *Emulator) createStorage(w http.ResponseWriter, r *http.Request, kind, p
 		s.Content = stringOrNil(input["content"])
 	}
 	f.addStorage(w, kind, parent, s)
+}
+
+// volumeNameTaken reports whether another persistent volume of the parent has the name. Coolify has
+// a unique index on (name, resource_id, resource_type) and no check before the insert or update,
+// so a second volume with a name answers 500 (2023_04_03_111012_create_local_persistent_volumes_table.php#L23,
+// ApplicationsController.php#L5950-L5959 creates and #L5803-L5818 renames without a check, at v4.7.10).
+func (f *Emulator) volumeNameTaken(list, name, exceptUUID string) bool {
+	for _, other := range f.storages[list] {
+		if other.Persistent && other.UUID != exceptUUID && other.Name != nil && *other.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 func (f *Emulator) addStorage(w http.ResponseWriter, kind, parent string, s *emulatedStorage) {
@@ -331,6 +348,10 @@ func (f *Emulator) updateStorage(w http.ResponseWriter, r *http.Request, kind, l
 			}
 		}
 		if v, sent := input["name"]; sent && s.Persistent {
+			if name := stringOrEmpty(v); f.volumeNameTaken(list, name, s.UUID) {
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"message": "Server Error"})
+				return
+			}
 			s.Name = stringOrNil(v) // as sent: update does not add the uuid
 		}
 		if v, sent := input["content"]; sent && !s.Persistent {
