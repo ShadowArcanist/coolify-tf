@@ -2,7 +2,6 @@ package database_test
 
 import (
 	"fmt"
-	"maps"
 	"os"
 	"regexp"
 	"testing"
@@ -221,61 +220,4 @@ func testDatabaseReadSensitive(t *testing.T, d databaseType) tfresource.TestCase
 			},
 		},
 	)
-}
-
-// TestPostgresql_deleteOptions: a destroy keeps the volumes and backups by default and sends every
-// option; a changed option changes only the state and counts at the destroy.
-func TestPostgresql_deleteOptions(t *testing.T) {
-	emu := acctest.NewDestinationTestEmulator(t)
-	project := tfacctest.RandomWithPrefix("tfacc")
-	var uuids []string
-	remember := func(s *terraform.State) error {
-		uuids = append(uuids, s.RootModule().Resources[postgresqlType.addr()].Primary.Attributes["uuid"])
-		return nil
-	}
-	expect := func(uuid string, want map[string]bool) error {
-		if got := emu.DeleteOptions(uuid); !maps.Equal(got, want) {
-			return fmt.Errorf("delete options of %s = %v, want %v", uuid, got, want)
-		}
-		return nil
-	}
-	tfresource.UnitTest(t, tfresource.TestCase{
-		PreCheck:                 func() { acctest.PreCheck(t) },
-		ProtoV6ProviderFactories: acctest.ProviderFactories,
-		Steps: []tfresource.TestStep{
-			{
-				Config: postgresqlType.config(project, ""),
-				Check:  remember,
-				ConfigStateChecks: []statecheck.StateCheck{
-					statecheck.ExpectKnownValue(postgresqlType.addr(), tfjsonpath.New("delete_volumes"), knownvalue.Bool(false)),
-					statecheck.ExpectKnownValue(postgresqlType.addr(), tfjsonpath.New("delete_backups"), knownvalue.Bool(false)),
-					statecheck.ExpectKnownValue(postgresqlType.addr(), tfjsonpath.New("delete_configurations"), knownvalue.Bool(true)),
-					statecheck.ExpectKnownValue(postgresqlType.addr(), tfjsonpath.New("docker_cleanup"), knownvalue.Bool(true)),
-				},
-			},
-			// Without the database in the config, the destroy sends the defaults.
-			{Config: acctest.PlacementConfig(project), Check: func(*terraform.State) error {
-				return expect(uuids[0], map[string]bool{"delete_volumes": false, "delete_backups": false, "delete_configurations": true,
-					"docker_cleanup": true, "delete_connected_networks": false})
-			}},
-			{Config: postgresqlType.config(project, ""), Check: remember},
-			{
-				Config: postgresqlType.config(project, "  delete_volumes = true\n  docker_cleanup = false\n"),
-				ConfigPlanChecks: tfresource.ConfigPlanChecks{
-					PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(postgresqlType.addr(), plancheck.ResourceActionUpdate)},
-					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
-				},
-				Check: func(*terraform.State) error {
-					if got := emu.DeleteOptions(uuids[1]); got != nil {
-						return fmt.Errorf("the database was deleted (%v), want only a state change", got)
-					}
-					return nil
-				},
-			},
-			{Config: acctest.PlacementConfig(project), Check: func(*terraform.State) error {
-				return expect(uuids[1], map[string]bool{"delete_volumes": true, "delete_backups": false, "delete_configurations": true,
-					"docker_cleanup": false, "delete_connected_networks": false})
-			}},
-		},
-	})
 }

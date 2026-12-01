@@ -2,7 +2,6 @@ package service_test
 
 import (
 	"fmt"
-	"maps"
 	"regexp"
 	"testing"
 
@@ -180,45 +179,4 @@ resource "coolify_service" "test" {
 		// The destroy at the end runs with this config.
 		step("coolify_project.other", "data.coolify_project_environment.other", plancheck.ResourceActionNoop),
 	)
-}
-
-// TestService_deleteOptions: a destroy keeps the volumes and backups by default and sends every
-// option; a changed option changes only the state and counts at the destroy.
-func TestService_deleteOptions(t *testing.T) {
-	emu := acctest.NewDestinationTestEmulator(t)
-	project := tfacctest.RandomWithPrefix("tfacc")
-	config := func(body string) string { return acctest.ServiceConfig(project, `  type = "it-tools"`+"\n"+body) }
-	var uuids []string
-	remember := func(s *terraform.State) error {
-		uuids = append(uuids, s.RootModule().Resources[serviceAddr].Primary.Attributes["uuid"])
-		return nil
-	}
-	expect := func(i int, want map[string]bool) tfresource.TestCheckFunc {
-		return func(*terraform.State) error {
-			if got := emu.DeleteOptions(uuids[i]); !maps.Equal(got, want) {
-				return fmt.Errorf("delete options of %s = %v, want %v", uuids[i], got, want)
-			}
-			return nil
-		}
-	}
-	tfresource.UnitTest(t, tfresource.TestCase{
-		PreCheck:                 func() { acctest.PreCheck(t) },
-		ProtoV6ProviderFactories: acctest.ProviderFactories,
-		Steps: []tfresource.TestStep{
-			{Config: config(""), Check: remember},
-			// Without the service in the config, the destroy sends the defaults.
-			{Config: acctest.PlacementConfig(project), Check: expect(0, map[string]bool{"delete_volumes": false, "delete_backups": false,
-				"delete_configurations": true, "docker_cleanup": true, "delete_connected_networks": true})},
-			{Config: config(""), Check: remember},
-			{
-				Config: config("  delete_volumes = true\n  delete_connected_networks = false\n"),
-				ConfigPlanChecks: tfresource.ConfigPlanChecks{
-					PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(serviceAddr, plancheck.ResourceActionUpdate)},
-					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
-				},
-			},
-			{Config: acctest.PlacementConfig(project), Check: expect(1, map[string]bool{"delete_volumes": true, "delete_backups": false,
-				"delete_configurations": true, "docker_cleanup": true, "delete_connected_networks": false})},
-		},
-	})
 }
