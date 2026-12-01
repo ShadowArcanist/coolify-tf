@@ -55,7 +55,7 @@ func (a *deployAction) Schema(ctx context.Context, req action.SchemaRequest, res
 	attributes := map[string]schema.Attribute{
 		"uuids": schema.ListAttribute{
 			MarkdownDescription: "UUIDs of applications, services and databases to deploy. " +
-				"An application gets a new deployment; a service or a database is started (pulling the latest images for a service). " +
+				"An application gets a new deployment; a service or a database is started (Coolify v4.7 and newer pull the latest images of a service first). " +
 				"The action fails when Coolify does not find one of them.",
 			ElementType: types.StringType,
 			Optional:    true,
