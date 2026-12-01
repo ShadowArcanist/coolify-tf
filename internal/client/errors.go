@@ -55,6 +55,13 @@ func IsNotFound(err error) bool {
 		apiErr.Message != "" && !strings.HasPrefix(apiErr.Message, "The route ")
 }
 
+// IsConflict reports whether err is Coolify's 409 answer, e.g. "Environment variable already
+// exists." or "Tag with this name already exists.".
+func IsConflict(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusConflict
+}
+
 func newAPIError(method, path string, status int, body []byte) *APIError {
 	e := &APIError{Method: method, Path: path, StatusCode: status, Raw: body}
 	var payload struct {
