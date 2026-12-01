@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math/rand/v2"
 	"net"
+	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
@@ -466,4 +467,21 @@ func emulatorDomainErrors(domains string) []string {
 		}
 	}
 	return errs
+}
+
+// rejectArgon2id copies validateDataApplications: argon2id needs a server that runs Caddy 2.11 or
+// newer (the same at v4.5.3 and v4.7.10,
+// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L5465-L5473).
+// The emulator's servers have no proxy version: Caddy counts as new enough.
+func (f *Emulator) rejectArgon2id(w http.ResponseWriter, input map[string]any, serverUUID string) bool {
+	if input["http_basic_auth_hash_algorithm"] != "argon2id" {
+		return false
+	}
+	if srv, ok := f.servers[serverUUID]; ok && strings.EqualFold(srv.ProxyType, "CADDY") {
+		return false
+	}
+	writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.", "errors": map[string]any{
+		"http_basic_auth_hash_algorithm": "Argon2id needs a server that runs the Caddy proxy, version 2.11 or newer.",
+	}})
+	return true
 }

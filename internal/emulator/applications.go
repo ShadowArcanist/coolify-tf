@@ -81,6 +81,9 @@ func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, var
 	if errs := applicationFieldErrors(input, buildPack, nil); errs.reject(w) {
 		return
 	}
+	if f.rejectArgon2id(w, input, stringOrEmpty(input["server_uuid"])) {
+		return
+	}
 	tags, ok := createTags(w, input)
 	if !ok {
 		return
@@ -349,6 +352,9 @@ func (f *Emulator) updateApplication(w http.ResponseWriter, r *http.Request, uui
 		buildPack = stringOrEmpty(v)
 	}
 	if errs := applicationFieldErrors(input, buildPack, a.Fields); errs.reject(w) {
+		return
+	}
+	if d, ok := f.destinations[a.DestinationUUID]; ok && f.rejectArgon2id(w, input, d.ServerUUID) {
 		return
 	}
 	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L3822-L3827

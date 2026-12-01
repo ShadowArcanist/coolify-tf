@@ -2,6 +2,8 @@ package application_test
 
 import (
 	"fmt"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
@@ -32,7 +34,9 @@ func TestAccApplication_gitHTTPS(t *testing.T) {
 }
 
 func TestApplication_basicAuth(t *testing.T) {
-	acctest.NewDestinationTestEmulator(t).AllowReadSensitive()
+	emu := acctest.NewDestinationTestEmulator(t)
+	emu.AllowReadSensitive()
+	emu.ExpectRejections = true // argon2id without Caddy
 	tfresource.UnitTest(t, testApplicationBasicAuth(t))
 }
 
@@ -72,7 +76,8 @@ func testCheckApplicationSecretsMatchAPI(t *testing.T, secrets map[string]string
 	}
 }
 
-// testApplicationBasicAuth: the basic auth with bcrypt, then argon2id with a new user and password,
+// testApplicationBasicAuth: the basic auth with bcrypt, then new costs with a new user and password
+// (argon2id needs a server with Caddy 2.11 or newer; the test server runs Traefik),
 // then the password moves to the write-only attribute (out of the state) and changes with its
 // version.
 func testApplicationBasicAuth(t *testing.T) tfresource.TestCase {
@@ -91,7 +96,7 @@ func testApplicationBasicAuth(t *testing.T) tfresource.TestCase {
   http_basic_auth_username            = "tfacc-admin-2"
   http_basic_auth_password_wo         = "tfacc-basic-auth-wo-%[1]d"
   http_basic_auth_password_wo_version = %[1]d
-  http_basic_auth_hash_algorithm      = "argon2id"
+  http_basic_auth_hash_algorithm      = "bcrypt"
 `, version)
 	}
 	return applicationCase(t,
@@ -112,14 +117,14 @@ func testApplicationBasicAuth(t *testing.T) tfresource.TestCase {
   is_http_basic_auth_enabled           = true
   http_basic_auth_username             = "tfacc-admin-2"
   http_basic_auth_password             = "tfacc-basic-auth-2"
-  http_basic_auth_hash_algorithm       = "argon2id"
+  http_basic_auth_hash_algorithm       = "bcrypt"
   http_basic_auth_bcrypt_cost          = 4
   http_basic_auth_argon2id_memory_cost = 16384
   http_basic_auth_argon2id_time_cost   = 2
 `), plancheck.ResourceActionUpdate, sameUUID.AddStateValue(applicationAddr, tfjsonpath.New("uuid")),
 			map[string]knownvalue.Check{
 				"http_basic_auth_username": knownvalue.StringExact("tfacc-admin-2"), "http_basic_auth_password": knownvalue.StringExact("tfacc-basic-auth-2"),
-				"http_basic_auth_hash_algorithm": knownvalue.StringExact("argon2id"), "http_basic_auth_bcrypt_cost": knownvalue.Int64Exact(4),
+				"http_basic_auth_hash_algorithm": knownvalue.StringExact("bcrypt"), "http_basic_auth_bcrypt_cost": knownvalue.Int64Exact(4),
 				"http_basic_auth_argon2id_memory_cost": knownvalue.Int64Exact(16384), "http_basic_auth_argon2id_time_cost": knownvalue.Int64Exact(2),
 			},
 			api, map[string]string{"http_basic_auth_password": "tfacc-basic-auth-2"}),
@@ -135,6 +140,11 @@ func testApplicationBasicAuth(t *testing.T) tfresource.TestCase {
 			sameUUID.AddStateValue(applicationAddr, tfjsonpath.New("uuid")),
 			map[string]knownvalue.Check{"http_basic_auth_password": knownvalue.Null(), "http_basic_auth_password_wo_version": knownvalue.Int64Exact(2)},
 			api, map[string]string{"http_basic_auth_password": "tfacc-basic-auth-wo-2"}),
+		// argon2id needs a server that runs Caddy 2.11 or newer; the test server runs Traefik.
+		tfresource.TestStep{
+			Config:      acctest.ApplicationConfig(project, image+strings.Replace(writeOnly(2), `"bcrypt"`, `"argon2id"`, 1)),
+			ExpectError: regexp.MustCompile(`Argon2id needs a server that runs the Caddy proxy`),
+		},
 	)
 }
 
