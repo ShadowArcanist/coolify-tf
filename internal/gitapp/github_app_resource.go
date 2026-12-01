@@ -282,6 +282,15 @@ func (r *githubAppResource) ImportState(ctx context.Context, req resource.Import
 	importByID(ctx, req, resp, "GitHub app")
 }
 
+var _ resource.ResourceWithMoveState = &githubAppResource{}
+
+// MoveState takes the app from coolify-terraform's coolify_github_app (`moved {}` blocks,
+// todo/13-migration.md): the numeric id, and the private key uuid that Coolify does not return.
+func (r *githubAppResource) MoveState(ctx context.Context) []resource.StateMover {
+	return common.MoveFrom(common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_github_app",
+		Copy: map[string]string{"id": "id"}, Optional: map[string]string{"private_key_uuid": "private_key_uuid"}})
+}
+
 // githubAppState maps the app in the list to the state. The secrets and the private key are not
 // in the answer, so they come from prior (the plan or the state).
 func githubAppState(a *client.GithubApp, prior githubAppModel) githubAppModel {

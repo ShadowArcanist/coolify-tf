@@ -254,6 +254,15 @@ func (r *gitlabAppResource) ImportState(ctx context.Context, req resource.Import
 	importByID(ctx, req, resp, "GitLab app")
 }
 
+var _ resource.ResourceWithMoveState = &gitlabAppResource{}
+
+// MoveState takes the app from coolify-terraform's coolify_gitlab_app (`moved {}` blocks,
+// todo/13-migration.md): the numeric id.
+func (r *gitlabAppResource) MoveState(ctx context.Context) []resource.StateMover {
+	return common.MoveFrom(common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_gitlab_app",
+		Copy: map[string]string{"id": "id"}})
+}
+
 // noTrailingSlash refuses a URL that ends with /: Coolify removes it (GitLab apps).
 func noTrailingSlash() validator.String {
 	return stringvalidator.RegexMatches(regexp.MustCompile(`[^/]$`), "must not end with /, because Coolify removes it")
