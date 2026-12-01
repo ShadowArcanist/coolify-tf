@@ -1,6 +1,7 @@
 package project_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,8 +71,10 @@ func testProjectEnvironmentRandom(t *testing.T) tfresource.TestCase {
 	r := acctest.Rand(t)
 	res := project.NewProjectEnvironmentResource()
 	names := acctest.RandomTexts(t, r, acctest.NameText, 255)
-	for i := len(acctest.StrangeTexts); i < len(names); i++ {
-		names[i] = strings.ToLower(names[i])
+	for i, name := range names {
+		if !slices.Contains(acctest.StrangeTexts, name) {
+			names[i] = strings.ToLower(name)
+		}
 	}
 	fields := []acctest.RandomField{
 		{Name: "name", Validators: acctest.StringValidators(t, res, "name"), Initial: "tfacc-staging", Texts: names},

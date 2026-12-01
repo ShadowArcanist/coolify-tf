@@ -2,6 +2,7 @@ package tag_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,9 +29,9 @@ func testTagRandom(t *testing.T) tfresource.TestCase {
 	r := acctest.Rand(t)
 	names := acctest.RandomTexts(t, r, acctest.AnyText, 255-len("tfacc-"))
 	// Most random names are lower case: upper case is refused, and StrangeTexts have some.
-	for i := len(acctest.StrangeTexts); i < len(names); i++ {
-		if r.IntN(4) > 0 {
-			names[i] = strings.ToLower(names[i])
+	for i, name := range names {
+		if !slices.Contains(acctest.StrangeTexts, name) && r.IntN(4) > 0 {
+			names[i] = strings.ToLower(name)
 		}
 	}
 	fields := []acctest.RandomField{{Name: "name", Validators: acctest.StringValidators(t, tag.NewTagResource(), "name"),

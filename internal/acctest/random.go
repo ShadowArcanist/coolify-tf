@@ -35,7 +35,8 @@ const (
 	// EnvTestSeed repeats a random test run: each random test logs the seed it used.
 	EnvTestSeed = "COOLIFY_TEST_SEED"
 	// EnvTestRandom sets how many random texts each random test tries per attribute (default 20
-	// against the emulator, 3 against a real Coolify), besides StrangeTexts.
+	// against the emulator, 3 against a real Coolify), besides StrangeTexts (all of them when it is
+	// set; else 8 against a real Coolify).
 	EnvTestRandom = "COOLIFY_TEST_RANDOM"
 )
 
@@ -235,12 +236,21 @@ func edgeRune(r *rand.Rand) rune {
 	}
 }
 
-// RandomTexts returns the texts that a random test tries for an attribute: StrangeTexts, a text
-// of maxRunes and one of maxRunes+1 characters (multi-byte, so a limit in bytes shows), and
-// RandomCount random texts of the kind.
+// strangeSample is the number of StrangeTexts that a random test tries against a real Coolify
+// (each is an apply of seconds); the seed picks them, so many runs try them all.
+const strangeSample = 8
+
+// RandomTexts returns the texts that a random test tries for an attribute: StrangeTexts (against a
+// real Coolify without COOLIFY_TEST_RANDOM a random sample of 8), a text of maxRunes and one of
+// maxRunes+1 characters (multi-byte, so a limit in bytes shows), and RandomCount random texts of
+// the kind.
 func RandomTexts(t *testing.T, r *rand.Rand, kind TextKind, maxRunes int) []string {
 	t.Helper()
 	texts := append([]string{}, StrangeTexts...)
+	if os.Getenv(EnvTestRandom) == "" && os.Getenv(provider.EnvDevkitRun) != emulator.DevkitRun {
+		r.Shuffle(len(texts), func(i, j int) { texts[i], texts[j] = texts[j], texts[i] })
+		texts = texts[:strangeSample]
+	}
 	texts = append(texts, strings.Repeat("é", maxRunes), strings.Repeat("日", maxRunes+1))
 	for range RandomCount(t) {
 		texts = append(texts, RandomText(r, kind, maxRunes))
