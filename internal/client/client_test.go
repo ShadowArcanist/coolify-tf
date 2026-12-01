@@ -368,6 +368,7 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"add-application-destination", AddApplicationDestinationRequest{}},
 		{"patch-service-application-by-service-and-app-uuid", UpdateServiceApplicationRequest{}},
 		{"patch-service-database-by-service-and-database-uuid", UpdateServiceDatabaseRequest{}},
+		{"set-secret-manager-source", SetSecretManagerSourceRequest{}},
 	} {
 		allowed := specRequestFields(t, c.opID)
 		for _, field := range jsonFields(reflect.TypeOf(c.req)) {
