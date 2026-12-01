@@ -12,6 +12,7 @@ import (
 
 	"github.com/coollabsio/coolify-terraform/internal/application"
 	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/coollabsio/coolify-terraform/internal/cloud"
 	"github.com/coollabsio/coolify-terraform/internal/database"
 	"github.com/coollabsio/coolify-terraform/internal/env"
 	"github.com/coollabsio/coolify-terraform/internal/gitapp"
@@ -230,6 +231,8 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		storage.NewApplicationStorageBackupResource,
 		storage.NewDatabaseStorageBackupResource,
 		storage.NewServiceStorageBackupResource,
+		cloud.NewCloudTokenResource,
+		cloud.NewCloudInitScriptResource,
 	}
 }
 
@@ -247,6 +250,8 @@ func (p *CoolifyProvider) DataSources(ctx context.Context) []func() datasource.D
 		gitapp.NewGithubAppDataSource,
 		gitapp.NewGitlabAppDataSource,
 		gitapp.NewGiteaAppDataSource,
+		cloud.NewCloudTokenDataSource,
+		cloud.NewCloudInitScriptDataSource,
 	}
 }
 
