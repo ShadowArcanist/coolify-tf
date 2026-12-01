@@ -53,7 +53,13 @@ file. First version: PostgreSQL and Redis; the other 7 follow the same pattern.
 implementation (`internal/database`); 110 acceptance tests green. Facts in AGENTS.md
 "Databases".
 
-## Next steps
+## Done: the whole API (2026-12-01)
+
+Health checks, log and variable flags, `public_port_timeout`, connection URLs, generated
+passwords with `read:sensitive`, moves in place, destroy options. Facts in AGENTS.md "Databases
+and services: the whole API".
+
+## Next steps (as written before)
 
 1. `health_check_*` (update only: set with a PATCH after the create).
 2. `internal_db_url` / `external_db_url` as Sensitive outputs, only for tokens with

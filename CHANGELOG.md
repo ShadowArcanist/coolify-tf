@@ -4,6 +4,11 @@ NOTES:
 
 * Built for the Coolify API of v4.7.10. The API token needs the `read`, `write` and `delete` permissions.
 
+NOTES:
+
+* A destroy (or a replace) of an application, a database or a service keeps its Docker volumes:
+  `delete_volumes` defaults to `false`. Set it to `true` to delete the data with the resource.
+
 FEATURES:
 
 * **Provider:** `endpoint`, `token` and `allow_insecure` settings with `COOLIFY_ENDPOINT`, `COOLIFY_TOKEN` and `COOLIFY_ALLOW_INSECURE` fallbacks
@@ -22,7 +27,7 @@ FEATURES:
 * **New Resource:** `coolify_dragonfly`
 * **New Resource:** `coolify_clickhouse`
 * **New Resource:** `coolify_sqlite`
-* **New Resource:** `coolify_service` (one-click template or Docker Compose file)
+* **New Resource:** `coolify_service` (one-click template or Docker Compose file; flags, `force_domain_override`, moves between environments in place, destroy options)
 * **New Resource:** `coolify_application_env`
 * **New Resource:** `coolify_database_env`
 * **New Resource:** `coolify_service_env`

@@ -510,6 +510,28 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
   `sqlite_databases` is a comma-separated list of file names. Every password is random (64
   characters) when it is not set ([databases.php](https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/databases.php)).
 
+### Databases and services: the whole API (2026-12-01)
+
+- Update-only database fields (`health_check_*`, `redact_all_env_values_in_logs`,
+  `include_coolify_default_variables`, `is_log_drain_enabled`) are sent with a PATCH right after
+  the create ([DatabasesController.php#L926-L943](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L926)). `redact_*`/`include_*` need
+  `manageEnvironment` (team admin); `is_log_drain_enabled = true` answers 422 without a log drain
+  on the server. `custom_docker_run_options` cannot be set through the API.
+- `internal_db_url`/`external_db_url` and the generated passwords are visible only with
+  `read:sensitive` ([#L233-L262](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L233)): Sensitive, null otherwise; with a `_wo` secret the
+  state stays null. SQLite has no URLs.
+- `POST /databases|services/{uuid}/move` (`environment_uuid` only; any environment of the team)
+  replaces the replace for project/environment changes (`common.MovablePlacementAttributes`,
+  `common.Move`); the uuid stays.
+- Destroy options (`common.DeleteOptionAttributes`) are always sent: `delete_volumes` and
+  `delete_backups` default to **false** (Coolify: volumes true), `delete_configurations`,
+  `docker_cleanup` true; `delete_connected_networks` (true) only for services and applications
+  ([DeleteResourceJob.php#L107](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Jobs/DeleteResourceJob.php#L107)).
+- Services: `force_domain_override` is only sent with `urls` (not stored); a domain conflict
+  answers 409 with `conflicts[].message` (create rolls back; update keeps the other changes).
+  `is_container_label_escape_enabled` and `redact_all_env_values_in_logs` work on create and
+  update, `include_coolify_default_variables` on update only ([ServicesController.php#L1260](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServicesController.php#L1260)).
+
 ### Services
 
 - Routes: `POST /services`, `GET`/`PATCH`/`DELETE /services/{uuid}`

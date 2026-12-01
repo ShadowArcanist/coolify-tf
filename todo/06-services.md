@@ -2,10 +2,8 @@
 
 **Done (2026-11-30):** templates (`type`) and Compose files (`docker_compose`), name,
 description, `connect_to_docker_network`, `urls`, the containers as `applications` and
-`databases`. Facts in AGENTS.md "Services". Open: `force_domain_override` (409 conflicts),
-`is_container_label_escape_enabled`, `redact_all_env_values_in_logs`,
-`include_coolify_default_variables`, the settings of the sub-applications and sub-databases
-(`/services/{uuid}/applications/{app_uuid}`), and moving with `/move`.
+`databases`. Facts in AGENTS.md "Services". **Whole API done (2026-12-01):** the flags, `force_domain_override`, moves,
+destroy options, and the container settings (`coolify_service_application`, `coolify_service_database`).
 
 The rest of this file is the plan as written before; keep it for the open points.
 

@@ -20,8 +20,8 @@ it. The spec is not exact (AGENTS.md, quirk 12): the controller is the truth.
 | `coolify_server_destination` | done (facts in AGENTS.md "Destinations"; open server points in [02](02-servers-and-destinations.md)) | - |
 | Data sources: project, environment, private key, server, destination, application, database, service, S3 storage, GitHub/GitLab/Gitea apps | done | [03-data-sources.md](03-data-sources.md) |
 | `coolify_application` | whole API done; open: compose raw/domains, force_domain_override | [04-applications.md](04-applications.md) |
-| Databases (9 types) | done; backups, health checks, URLs open | [05-databases.md](05-databases.md) |
-| `coolify_service` | done (templates, Compose files, URLs) | [06-services.md](06-services.md) |
+| Databases (9 types) | whole API done (backups: `coolify_database_backup`) | [05-databases.md](05-databases.md) |
+| `coolify_service` | whole API done | [06-services.md](06-services.md) |
 | Environment variables (resource and shared) | done | [07-environment-variables.md](07-environment-variables.md) |
 | Other resources (tags, S3, git apps, tokens, storages, tasks, settings) | tags done; **next**: S3 storages | [08-other-resources.md](08-other-resources.md) |
 | Operations that are not resources (deploy, start, logs) | done: 14 actions | [09-actions-and-out-of-scope.md](09-actions-and-out-of-scope.md) |
