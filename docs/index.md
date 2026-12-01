@@ -4,6 +4,8 @@ page_title: "coolify Provider"
 description: |-
   Manage Coolify https://coolify.io resources through the Coolify API.
   The provider is written and tested for Coolify v4.7.10 and warns when the instance runs an older version.
+  Token permissions. read, write and delete cover most resources. Some need more:
+  deploy: the actions that deploy, start, stop or restart, enabled scheduled tasks, file content of storages, log drains, Sentinel, public databases, registry logins, deleting cloud server machines and instant_validate.read:sensitive: reading secrets Coolify generated (database passwords and connection URLs) and registry logins. Without it the provider keeps secrets from the configuration and shows generated ones as null.write:sensitive and a root-team token: the instance email settings (coolify_setting_email).A team admin or owner: S3 storages, cloud tokens, integration tokens, notification settings and some application, database and service flags.
   Coolify allows 200 API requests per minute per token by default. When Coolify answers 429, the provider waits and tries again (up to 5 times), so a large configuration gets slower instead of failing. To raise the limit, set API_RATE_LIMIT in Coolify's .env (/data/coolify/source/.env) and restart Coolify.
 ---
 
@@ -12,6 +14,13 @@ description: |-
 Manage [Coolify](https://coolify.io) resources through the Coolify API.
 
 The provider is written and tested for Coolify v4.7.10 and warns when the instance runs an older version.
+
+**Token permissions.** `read`, `write` and `delete` cover most resources. Some need more:
+
+- `deploy`: the actions that deploy, start, stop or restart, enabled scheduled tasks, file content of storages, log drains, Sentinel, public databases, registry logins, deleting cloud server machines and `instant_validate`.
+- `read:sensitive`: reading secrets Coolify generated (database passwords and connection URLs) and registry logins. Without it the provider keeps secrets from the configuration and shows generated ones as null.
+- `write:sensitive` and a root-team token: the instance email settings (`coolify_setting_email`).
+- A team admin or owner: S3 storages, cloud tokens, integration tokens, notification settings and some application, database and service flags.
 
 Coolify allows 200 API requests per minute per token by default. When Coolify answers 429, the provider waits and tries again (up to 5 times), so a large configuration gets slower instead of failing. To raise the limit, set `API_RATE_LIMIT` in Coolify's `.env` (`/data/coolify/source/.env`) and restart Coolify.
 
