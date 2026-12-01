@@ -27,5 +27,7 @@ resource "coolify_service" "this" {
   type = "it-tools"
 }
 `, p.Attributes(), name)
-	tfresource.Test(t, serviceCase(t, acctest.MigrationSteps("coolify_service.legacy", legacy, "coolify_service.this", ours)...))
+	tc := serviceCase(t, acctest.MigrationSteps("coolify_service.legacy", legacy, "coolify_service.this", ours)...)
+	tc.ProtoV6ProviderFactories = nil // each step names its providers (the legacy one from the Registry)
+	tfresource.Test(t, tc)
 }

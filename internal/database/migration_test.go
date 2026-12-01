@@ -29,5 +29,7 @@ resource "coolify_postgresql" "this" {
   postgres_db   = "tfacc_db"
 }
 `, p.Attributes(), name)
-	tfresource.Test(t, postgresqlType.testCase(t, acctest.MigrationSteps("coolify_database_postgresql.legacy", legacy, "coolify_postgresql.this", ours)...))
+	tc := postgresqlType.testCase(t, acctest.MigrationSteps("coolify_database_postgresql.legacy", legacy, "coolify_postgresql.this", ours)...)
+	tc.ProtoV6ProviderFactories = nil // each step names its providers (the legacy one from the Registry)
+	tfresource.Test(t, tc)
 }

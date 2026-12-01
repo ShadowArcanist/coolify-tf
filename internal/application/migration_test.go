@@ -32,5 +32,7 @@ resource "coolify_application" "this" {
   }
 }
 `, p.Attributes(), name)
-	tfresource.Test(t, applicationCase(t, acctest.MigrationSteps("coolify_application_docker_image.legacy", legacy, "coolify_application.this", ours)...))
+	tc := applicationCase(t, acctest.MigrationSteps("coolify_application_docker_image.legacy", legacy, "coolify_application.this", ours)...)
+	tc.ProtoV6ProviderFactories = nil // each step names its providers (the legacy one from the Registry)
+	tfresource.Test(t, tc)
 }
