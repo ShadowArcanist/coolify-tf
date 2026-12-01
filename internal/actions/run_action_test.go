@@ -10,8 +10,8 @@ import (
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
-// The run-now actions need the deploy permission (except sync_dns_zones and
-// import_secret_manager_keys, which need a real Cloudflare token or secret manager). Docker cleanup
+// The run-now actions need the deploy permission (except sync_dns_zones, which needs a real
+// Cloudflare token; import_secret_manager_keys is in import_secret_manager_keys_test.go). Docker cleanup
 // and the proxy restart use a server at the test host that is never validated, so Coolify runs
 // nothing on a real server.
 
@@ -253,46 +253,4 @@ resource "terraform_data" "test" {
 `,
 		Check: checkOperations(emu, op("sync integration-tokens/%s", "coolify_integration_token.test.uuid")),
 	})
-}
-
-// TestImportSecretManagerKeys_basic: the keys of a Vault source become environment variables; a
-// key that is no variable name is skipped. Only the emulator runs it: a real run needs a secret
-// manager (see the secretmanager tests).
-func TestImportSecretManagerKeys_basic(t *testing.T) {
-	emu := acctest.NewDestinationTestEmulator(t)
-	emu.AcceptIntegrationToken("tfacc-vault-token")
-	emu.SetSecretManagerKeys("tfacc-vault-token", "DB_PASSWORD", "API_KEY", "db-password")
-	prefix := tfacctest.RandomWithPrefix("tfacc")
-	tfresource.UnitTest(t, actionTestCase(t, tfresource.TestStep{
-		Config: acctest.ApplicationConfig(prefix, acctest.NginxBlock("")+"  depends_on = [coolify_integration_token.test]\n") + fmt.Sprintf(`
-resource "coolify_integration_token" "test" {
-  type     = "vault"
-  name     = "%s-vault"
-  token    = "tfacc-vault-token"
-  base_url = "https://vault.example.com"
-}
-
-resource "coolify_application_secret_manager" "test" {
-  application_uuid       = coolify_application.test.uuid
-  integration_token_uuid = coolify_integration_token.test.uuid
-  vault = {
-    mount = "secret"
-    path  = "tfacc/web"
-  }
-  lifecycle {
-    action_trigger {
-      events  = [after_create]
-      actions = [action.coolify_import_secret_manager_keys.test]
-    }
-  }
-}
-
-action "coolify_import_secret_manager_keys" "test" {
-  config {
-    application_uuid = coolify_application.test.uuid
-  }
-}
-`, prefix),
-		Check: checkOperations(emu, op("import secret-manager/%s API_KEY DB_PASSWORD", "coolify_application.test.uuid")),
-	}))
 }

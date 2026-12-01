@@ -1,4 +1,3 @@
-action.coolify_import_secret_manager_keys
 coolify_application.connect_to_docker_network
 coolify_application.docker_compose_custom_build_command
 coolify_application.docker_compose_custom_start_command
