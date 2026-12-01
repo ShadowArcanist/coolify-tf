@@ -459,9 +459,13 @@ func serviceState(ctx context.Context, s *client.Service, prior serviceModel, di
 		m.ForceDomainOverride = types.BoolValue(false)
 	}
 	options := common.DeleteOptionsState(prior.deleteOptions(), true)
-	m.DeleteVolumes, m.DeleteBackups = options["delete_volumes"].(types.Bool), options["delete_backups"].(types.Bool)
-	m.DeleteConfigurations, m.DockerCleanup = options["delete_configurations"].(types.Bool), options["docker_cleanup"].(types.Bool)
-	m.DeleteConnectedNetworks = options["delete_connected_networks"].(types.Bool)
+	option := func(name string) types.Bool {
+		v, _ := options[name].(types.Bool)
+		return v
+	}
+	m.DeleteVolumes, m.DeleteBackups = option("delete_volumes"), option("delete_backups")
+	m.DeleteConfigurations, m.DockerCleanup = option("delete_configurations"), option("docker_cleanup")
+	m.DeleteConnectedNetworks = option("delete_connected_networks")
 	if s.Description != nil && *s.Description != "" {
 		m.Description = types.StringValue(*s.Description)
 	}
