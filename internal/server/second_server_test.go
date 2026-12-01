@@ -335,6 +335,7 @@ output "build_destinations" {
 // starts the new proxy in the background (Server::changeProxy). The server is at a documentation
 // address that Coolify never reaches, so no proxy starts anywhere.
 func TestAccServer_proxyType(t *testing.T) {
+	acctest.Privileged(t)
 	if os.Getenv(acctest.EnvTestDeploy) == "" {
 		t.Skipf("changing the proxy type needs a token with the deploy permission: set %s=1 for such a token", acctest.EnvTestDeploy)
 	}

@@ -184,6 +184,7 @@ func testSentinelFields(t *testing.T, s settingType) tfresource.TestCase {
 // expression), the threshold at both ends and every flag on and off. Turning on
 // delete_unused_volumes needs the deploy permission: without it the case leaves it out.
 func TestAccServerDockerCleanup_values(t *testing.T) {
+	acctest.Privileged(t) // with deploy it also sets delete_unused_volumes: the full group runs it
 	tfresource.Test(t, testDockerCleanupValues(t, os.Getenv(acctest.EnvTestDeploy) != ""))
 }
 

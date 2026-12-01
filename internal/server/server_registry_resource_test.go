@@ -116,6 +116,7 @@ func TestServerRegistry_schema(t *testing.T) {
 // registryTarget returns the registry account of the tests and skips without one.
 func registryTarget(t *testing.T) (registry, username, password string) {
 	t.Helper()
+	acctest.Privileged(t)
 	registry, username, password = os.Getenv(EnvTestRegistry), os.Getenv(EnvTestRegistryUsername), os.Getenv(EnvTestRegistryPassword)
 	if os.Getenv(provider.EnvDevkitRun) == emulator.DevkitRun || (registry != "" && username != "" && password != "" && os.Getenv(acctest.EnvTestDeploy) != "") {
 		return registry, username, password

@@ -33,6 +33,7 @@ func TestAccPostgresql_move(t *testing.T) {
 	tfresource.Test(t, testDatabaseMove(t, postgresqlType, nil))
 }
 func TestAccPostgresql_readSensitive(t *testing.T) {
+	acctest.Privileged(t)
 	if os.Getenv(envTestReadSensitive) == "" {
 		t.Skipf("the CI token cannot read secrets: set %s=1 for a token with read:sensitive", envTestReadSensitive)
 	}

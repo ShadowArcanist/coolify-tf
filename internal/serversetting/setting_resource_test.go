@@ -246,6 +246,9 @@ func testCase(t *testing.T, steps ...tfresource.TestStep) tfresource.TestCase {
 // COOLIFY_TEST_DEPLOY=1.
 func accTest(t *testing.T, s settingType, testCase func(*testing.T, settingType) tfresource.TestCase) {
 	t.Helper()
+	if s.deploy {
+		acctest.Privileged(t)
+	}
 	if s.deploy && os.Getenv("TF_ACC") != "" && os.Getenv(acctest.EnvTestDeploy) == "" {
 		t.Skipf("every change of %s needs a token with the deploy permission: set %s=1 for such a token", s.path, acctest.EnvTestDeploy)
 	}

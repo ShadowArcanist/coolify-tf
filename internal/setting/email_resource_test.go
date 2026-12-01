@@ -31,6 +31,7 @@ const emailAddr = "coolify_setting_email.test"
 
 func requireWriteSensitive(t *testing.T) {
 	t.Helper()
+	acctest.Privileged(t)
 	if os.Getenv(EnvTestWriteSensitive) == "" {
 		t.Skipf("Changing the instance email settings needs write:sensitive: set %s=1 when the token has it", EnvTestWriteSensitive)
 	}

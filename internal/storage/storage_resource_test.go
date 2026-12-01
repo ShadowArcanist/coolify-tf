@@ -110,6 +110,7 @@ func deployTest(t *testing.T, s storageType, testCase func(*testing.T, storageTy
 		tfresource.UnitTest(t, testCase(t, s))
 		return
 	}
+	acctest.Privileged(t)
 	if os.Getenv("TF_ACC") != "" && os.Getenv(acctest.EnvTestDeploy) == "" {
 		t.Skipf("Coolify writes file content at once, which needs a token with the deploy permission: set %s=1 for such a token", acctest.EnvTestDeploy)
 	}
