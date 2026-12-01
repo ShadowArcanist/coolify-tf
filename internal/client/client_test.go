@@ -358,6 +358,12 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"update-cloud-init-script-by-uuid", UpdateCloudInitScriptRequest{}},
 		{"create-database-backup", DatabaseBackupRequest{}},
 		{"update-database-backup", DatabaseBackupRequest{}},
+		{"create-secret-manager-integration-token", CreateIntegrationTokenRequest{}},
+		{"update-integration-token-by-uuid", UpdateIntegrationTokenRequest{}},
+		{"create-application-dns-record", DNSRecordRequest{}},
+		{"create-service-dns-record", DNSRecordRequest{}},
+		{"replace-application-dns-record", ReplaceDNSRecordRequest{}},
+		{"replace-service-dns-record", ReplaceDNSRecordRequest{}},
 	} {
 		allowed := specRequestFields(t, c.opID)
 		for _, field := range jsonFields(reflect.TypeOf(c.req)) {
