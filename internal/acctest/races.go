@@ -153,7 +153,7 @@ func raceTestCase(t *testing.T, r RaceTarget, c RaceCase, hooks *emulator.Hooks)
 
 // ChangedInCoolify matches the error of a create or update whose read-back found another writer's
 // change (provider.appliedServer).
-var ChangedInCoolify = regexp.MustCompile(`changed in Coolify during the apply`)
+var ChangedInCoolify = regexp.MustCompile(`changed\s+in\s+Coolify\s+during\s+the\s+apply`)
 
 // raceConverged is the last step of every case: the configuration applies, the state and Coolify
 // have it, the next plan is empty.
@@ -198,7 +198,7 @@ var RacePlanApplyDeleted = RaceCase{rejects: true, build: func(t *testing.T, r R
 				hooks.Before(m, p, 1, func(path string) { r.Remove(t, path) })
 			},
 			Config:      r.Config(r.Values[1]),
-			ExpectError: regexp.MustCompile(`(?i)not found`),
+			ExpectError: regexp.MustCompile(`(?i)not\s+found`),
 		},
 		raceConverged(r, r.Values[1], plancheck.ExpectResourceAction(r.Addr, plancheck.ResourceActionCreate)),
 	}
@@ -236,7 +236,7 @@ var RaceCreateDeleted = RaceCase{build: func(t *testing.T, r RaceTarget, hooks *
 				hooks.Before(m, p, 1, func(path string) { r.Remove(t, path) })
 			},
 			Config:      r.Config(r.Values[0]),
-			ExpectError: regexp.MustCompile(`(?i)after create`),
+			ExpectError: regexp.MustCompile(`(?i)after\s+create`),
 		},
 		raceConverged(r, r.Values[0], plancheck.ExpectResourceAction(r.Addr, plancheck.ResourceActionCreate)),
 	}
@@ -276,7 +276,7 @@ var RaceUpdateDeleted = RaceCase{build: func(t *testing.T, r RaceTarget, hooks *
 		Config: r.Config(r.Values[1]),
 	}
 	if r.UpdateReadsBack {
-		step.ExpectError = regexp.MustCompile(`(?i)after update`)
+		step.ExpectError = regexp.MustCompile(`(?i)after\s+update`)
 	} else {
 		step.ExpectNonEmptyPlan = true
 		step.ConfigPlanChecks.PostApplyPostRefresh = []plancheck.PlanCheck{plancheck.ExpectResourceAction(r.Addr, plancheck.ResourceActionCreate)}
