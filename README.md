@@ -3,11 +3,15 @@
 The official [Terraform](https://www.terraform.io) provider for [Coolify](https://coolify.io).
 It manages Coolify resources through the [Coolify API](https://coolify.io/docs/api-reference/authorization).
 
-Status: early development. Targets the Coolify API of v4.7.10 (see [`api/`](api/)).
+Status: release candidate. Supports Coolify v4.5.1 to v4.7.10 (the API spec of the newest is in
+[`api/`](api/)); items that need a newer Coolify than the instance runs fail at plan time.
 
 ## Requirements
 
-- [Terraform](https://developer.hashicorp.com/terraform/downloads) >= 1.14 or [OpenTofu](https://opentofu.org/docs/intro/install/) >= 1.13
+- [Terraform](https://developer.hashicorp.com/terraform/downloads) >= 1.14 or [OpenTofu](https://opentofu.org/docs/intro/install/) >= 1.13.
+  OpenTofu has no `action` blocks yet: with OpenTofu the provider's actions (deploy, start, stop,
+  restart, validate, run a backup or a task) do not work, so resources are created but not
+  deployed. Use Terraform for them, or run them in Coolify.
 - [Go](https://go.dev/doc/install) >= 1.26 (only to build the provider)
 - A Coolify instance with the API enabled and an API token
 
@@ -17,7 +21,7 @@ Status: early development. Targets the Coolify API of v4.7.10 (see [`api/`](api/
 terraform {
   required_providers {
     coolify = {
-      source = "coollabsio/coolify"
+      source = "shadowarcanist/coolify"
     }
   }
 }

@@ -4,7 +4,16 @@
 the Registry name. Do this only when the user asks for a release (roadmap: after
 applications, databases and env vars work).
 
-## Decide first (ask the user): name and owner
+## Decided (2026-12-01): name and owner
+
+The user decided "for now use mine": the provider publishes as `shadowarcanist/coolify`
+(`main.go` serves `registry.terraform.io/shadowarcanist/coolify`, README and guide use that
+source). The Registry needs a public repository named `terraform-provider-coolify` under
+`ShadowArcanist`: the repository `ShadowArcanist/coolify-tf` must be renamed to it (the user does
+that, or asks for it). When the Coolify organization takes the provider over, the address moves
+to `coollabsio/coolify` and users change `source` (the Registry has no redirects).
+
+## Background: name and owner
 
 - `main.go` serves the provider as `registry.terraform.io/coollabsio/coolify`, the Go module
   is `github.com/coollabsio/coolify-terraform`, and the README says "the official provider".

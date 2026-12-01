@@ -24,7 +24,10 @@ func main() {
 	flag.Parse()
 
 	opts := providerserver.ServeOpts{
-		Address: "registry.terraform.io/coollabsio/coolify",
+		// The Registry address of the first releases, under the maintainer's namespace (decided
+		// 2026-12-01, todo/11-release.md). It moves to coollabsio when the Coolify organization
+		// publishes the provider.
+		Address: "registry.terraform.io/shadowarcanist/coolify",
 		Debug:   debug,
 	}
 
