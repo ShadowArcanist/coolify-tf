@@ -874,6 +874,25 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
 - CI sets `API_FAILED_REQUEST_RATE_LIMIT=1000`: the refusal tests send many 403s on purpose, and
   Coolify blocks a token after 30 failed requests a minute (1, 5, then 15 minutes).
 
+### Lookups
+
+- `coolify_team`, `coolify_team_members` (`internal/team`), `coolify_destinations`,
+  `coolify_server_domains`, `coolify_server_resources` (`internal/server`), `coolify_resources`
+  (`internal/project`), `coolify_github_app_repositories`, `coolify_github_app_branches`
+  (`internal/gitapp`). All need only `read`.
+- Team routes show only the token's team (`/teams/{id}` answers 404 for others); member lists
+  hide the role (`pivot`), so members are `{id, name, email}` (emails are personal data in the
+  state, [TeamController.php#L331-L346](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/TeamController.php#L331)).
+- `/servers/{uuid}/domains` groups hosts (without scheme/port/path) by IP; localhost uses the
+  instance's `public_ipv4`/`public_ipv6` or `host.docker.internal`; it covers applications whose
+  primary destination is on the server and service containers
+  ([ServersController.php#L368-L478](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L368)). `/resources` and
+  `/servers/{uuid}/resources` add `status` and `type` (`application`, `service`,
+  `standalone-<engine>`).
+- GitHub repositories and branches: Coolify makes an installation token and asks GitHub on
+  **every read** (500 on failure); only apps of the token's team; branches are GitHub's first page
+  (30). Tests skip without `COOLIFY_TEST_GITHUB_APP` (numeric id) and `COOLIFY_TEST_GITHUB_REPOSITORY`.
+
 ### Scheduled tasks
 
 - `internal/scheduledtask`: one implementation for `coolify_application_scheduled_task` and

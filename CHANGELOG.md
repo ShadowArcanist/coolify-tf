@@ -116,6 +116,14 @@ FEATURES:
 * **New Data Source:** `coolify_hostinger_templates`
 * **New Data Source:** `coolify_hostinger_ssh_keys`
 * **New Data Source:** `coolify_hostinger_post_install_scripts`
+* **New Data Source:** `coolify_team`
+* **New Data Source:** `coolify_team_members`
+* **New Data Source:** `coolify_destinations`
+* **New Data Source:** `coolify_server_domains`
+* **New Data Source:** `coolify_server_resources`
+* **New Data Source:** `coolify_resources`
+* **New Data Source:** `coolify_github_app_repositories`
+* **New Data Source:** `coolify_github_app_branches`
 * **New Action:** `coolify_deploy`
 * **New Action:** `coolify_start`
 * **New Action:** `coolify_stop`
