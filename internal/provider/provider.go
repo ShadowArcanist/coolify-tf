@@ -16,6 +16,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/env"
 	"github.com/coollabsio/coolify-terraform/internal/privatekey"
 	"github.com/coollabsio/coolify-terraform/internal/project"
+	"github.com/coollabsio/coolify-terraform/internal/scheduledtask"
 	"github.com/coollabsio/coolify-terraform/internal/server"
 	"github.com/coollabsio/coolify-terraform/internal/service"
 	"github.com/coollabsio/coolify-terraform/internal/tag"
@@ -215,6 +216,8 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		env.NewProjectEnvironmentEnvResource,
 		env.NewServerEnvResource,
 		tag.NewTagResource,
+		scheduledtask.NewApplicationScheduledTaskResource,
+		scheduledtask.NewServiceScheduledTaskResource,
 	}
 }
 
