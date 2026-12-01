@@ -6,7 +6,8 @@
 #   .github/scripts/acceptance-packages.sh <group>
 #
 # Groups: databases, apps, env, services, rest; "full" (the job whose token has every
-# permission) runs the packages with tests that need deploy, read:sensitive or write:sensitive.
+# permission) runs the packages with tests that need deploy, read:sensitive or write:sensitive
+# (also cloudserver: its server tests buy machines at the fake clouds, and destroy needs deploy).
 set -euo pipefail
 
 group="${1:?group: databases, apps, env, services, rest or full}"
@@ -17,7 +18,7 @@ packages() {
 	apps) echo "application actions gitapp dns secretmanager integration" ;;
 	env) echo "env storage" ;;
 	services) echo "service scheduledtask project privatekey tag team" ;;
-	full) echo "actions database server serversetting setting storage scheduledtask service" ;;
+	full) echo "actions cloudserver database server serversetting setting storage scheduledtask service" ;;
 	*) echo "unknown group: $1" >&2; return 1 ;;
 	esac
 }
