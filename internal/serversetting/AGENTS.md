@@ -23,3 +23,10 @@ Sentinel, image scanning, Cloudflare Tunnel, proxy).
 - Secrets (log drain keys and custom config, sentinel token, MaxMind key) are hidden without
   `read:sensitive`: kept from state, with `_wo` pairs. Tests use a server at
   `COOLIFY_TEST_SSH_HOST` that is never validated, so Coolify runs nothing on it.
+- `logdrain_custom_config` and `_parser` go through `ValidFluentBitConfig`: no `lua`, `wasm`,
+  `exec`, `exec_wasi`, `file` plugins, no `@INCLUDE` (only `@SET`), no `plugins_file`; the parser only
+  `[PARSER]`/`[MULTILINE_PARSER]`; since v4.7.7 the config also needs `[INPUT]` with `Name forward`
+  ([ValidFluentBitConfig.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Rules/ValidFluentBitConfig.php)).
+  422 "The logdrain custom config is not allowed: line N ...".
+- `docker_cleanup_frequency`: the model's accessor stores and returns the cron of a name
+  (`hourly`, `@weekly`, ...; [ServerSetting.php#L532-L542](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/ServerSetting.php#L532)).

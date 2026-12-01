@@ -26,8 +26,29 @@ their data sources and the lookups `coolify_destinations`, `coolify_server_domai
   deploy. ..."); setting it on create does not.
 - `instant_validate` starts `ValidateServer` in the background; create and update answer before
   it ends. `is_reachable`/`is_usable` show the result on a later GET.
-- Delete: 400 while the server has resources (unless `force`, which needs `deploy`) and always
-  for the localhost server (id 0). The delete job runs `docker rm -f coolify-sentinel` on the server.
+- Delete: 400 "Server has resources. Use ?force=true ..." while the server has applications (primary
+  destination), databases or services (unless `force`, which needs `deploy`; [ServersController.php#L1086-L1089](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L1086-L1089))
+  and always for the localhost server (id 0). The provider never sends `force` and adds a hint to
+  the error. The delete job runs `docker rm -f coolify-sentinel` on the server when it is
+  functional and Sentinel is on (the default since 2025): on the CI runner that is the localhost
+  server's Sentinel, so the tests leave a validated second server unreachable before they delete it.
+- Every new server gets the destination `coolify` (network `coolify`) from the model's created hook
+  ([Server.php#L211-L238](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/Server.php#L211-L238)),
+  without connecting: applications and databases can be placed on a server that was never validated.
+- `server_role = "deployment"` needs a build server of the team that is reachable and usable
+  (`Server::buildServers`, [Server.php#L1422](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/Server.php#L1422)):
+  422 "Add a usable build server before you set this server to deployments only.".
+- Validation (`instant_validate`, `POST /servers/{uuid}/validate`) is the queued `ValidateServer`
+  job ([ValidateServer.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Actions/Server/ValidateServer.php)): it clears
+  `validation_logs`, connects once over SSH (failure: `is_reachable` false, `validation_logs` =
+  "Server is not reachable. ..." with the ssh error, HTML for the UI), checks the OS, the
+  prerequisites and Docker (then `is_usable` true). A server that was usable shows no change when a
+  new validation works. GET returns `validation_logs` and `updated_at` to every token.
+- Before v4.7 a second server at the same address is refused on any port: tests put a second
+  server at a TEST-NET address (`192.0.2.10`, `192.0.2.11`), never at the SSH test host.
+- Never restart or change the proxy of a server at `COOLIFY_TEST_SSH_HOST` (`proxy_type = "NONE"`
+  there): it is the CI runner, and `StopProxy` runs `docker rm -f coolify-proxy`, the localhost
+  server's proxy. `TestAccServer_proxyType` changes the type of a server at `192.0.2.10`.
 - The localhost server (id 0, `host.docker.internal`, user from the key file name) and its
   destination `coolify` are created when Coolify starts, from `/data/coolify/ssh/keys/id.<user>@host.docker.internal`
   ([ProductionSeeder.php#L84-L160](https://github.com/coollabsio/coolify/blob/v4.7.10/database/seeders/ProductionSeeder.php#L84-L160)).

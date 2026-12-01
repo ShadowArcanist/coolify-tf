@@ -27,3 +27,15 @@ run now).
   validation answer at once `{valid, message}` (S3 saves `is_usable`).
 - CI sets `API_FAILED_REQUEST_RATE_LIMIT=1000`: the refusal tests send many 403s on purpose, and
   Coolify blocks a token after 30 failed requests a minute (1, 5, then 15 minutes).
+- `coolify_validate_server` with `wait`: reads the server before the POST, then polls GET until
+  the server is reachable and usable with no `validation_logs` (success), or new
+  `validation_logs` show (an error with the logs as plain text), or `timeout` (default 300 s). A
+  server that was reachable and usable before gives no sign when the new validation works: the
+  action waits at most a minute (`validationGrace`) for a failure and then ends.
+  `TestAccValidateServer_wait` rotates the key of a second server at the SSH test host to one the
+  host does not know ("Permission denied") and back, and moves it to port 1.
+- Shared variables: an application gets one only where its value names the scope
+  (`{{team.KEY}}`, `{{project.KEY}}`, `{{environment.KEY}}`, `{{server.KEY}}`); the same key in
+  every scope is fine, and a name that the named scope lacks stays literal (no fallback to another
+  scope; [EnvironmentVariable.php#L845-L890](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/EnvironmentVariable.php#L845)).
+  `TestAccProof_sharedVariables` (port 18481) deploys this.
