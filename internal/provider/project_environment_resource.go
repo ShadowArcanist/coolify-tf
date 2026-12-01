@@ -13,7 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -72,19 +71,15 @@ func (r *projectEnvironmentResource) Schema(ctx context.Context, req resource.Sc
 				MarkdownDescription: "Name of the environment, unique in the project. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . @ & ( ) # , : +`. " +
 					"It must be lower case and must not contain `/`, because Coolify stores names in lower case with `-` for `/`.",
 				Required: true,
-				Validators: []validator.String{
-					trimmed(),
+				Validators: coolifyName(
 					stringvalidator.RegexMatches(environmentNamePattern, "must be lower case and must not contain /, because Coolify changes it"),
-				},
+				),
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "Description of the environment, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' \" + = * / @ &`. " +
 					"Omit it for no description (`\"\"` is not allowed).",
-				Optional: true,
-				Validators: []validator.String{
-					stringvalidator.LengthAtLeast(1),
-					trimmed(),
-				},
+				Optional:   true,
+				Validators: coolifyDescription(),
 			},
 		},
 	}

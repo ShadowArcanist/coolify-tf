@@ -405,7 +405,7 @@ resource "coolify_private_key" "test" {
   private_key = %q
 }
 `, key.private),
-				ExpectError: regexp.MustCompile(`string length must be at least 1`),
+				ExpectError: regexp.MustCompile(`must be 1 to 255 characters`),
 			},
 			{
 				Config: fmt.Sprintf(`

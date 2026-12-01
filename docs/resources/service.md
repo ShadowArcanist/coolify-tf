@@ -55,7 +55,7 @@ resource "coolify_service" "whoami" {
 ### Optional
 
 - `connect_to_docker_network` (Boolean) Whether the containers join the destination's network, so other resources can reach them by name.
-- `description` (String) Description of the service. Omit it for no description (`""` is not allowed).
+- `description` (String) Description of the service, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' " + = * / @ &`. Omit it for no description (`""` is not allowed).
 - `destination_uuid` (String) UUID of the destination (Docker network) on the server. Needed when the server has more than one; Coolify ignores it when the server has only one. Changing it creates a new service. Coolify does not return it, so after an import the first apply only stores it.
 - `docker_compose` (String) Your own Docker Compose file. Set this or `type`. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan.
 - `name` (String) Name of the service. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. Default: a name that Coolify makes from the template.

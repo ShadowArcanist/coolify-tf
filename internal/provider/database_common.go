@@ -45,11 +45,12 @@ func databaseAttributes(kind string) map[string]schema.Attribute {
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 		},
 		"name": computedString("Name. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. "+
-			"Default: a name that Coolify makes from the type and the uuid.", trimmed()),
+			"Default: a name that Coolify makes from the type and the uuid.", coolifyName()...),
 		"description": schema.StringAttribute{
-			MarkdownDescription: "Description. Omit it for no description (`\"\"` is not allowed).",
-			Optional:            true,
-			Validators:          []validator.String{stringvalidator.LengthAtLeast(1), trimmed()},
+			MarkdownDescription: "Description, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' \" + = * / @ &`. " +
+				"Omit it for no description (`\"\"` is not allowed).",
+			Optional:   true,
+			Validators: coolifyDescription(),
 		},
 		"image": computedString("Docker image with tag. Default: Coolify's image for the type.", trimmed()),
 		"is_public": schema.BoolAttribute{

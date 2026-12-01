@@ -5,13 +5,11 @@ import (
 	"fmt"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -56,16 +54,13 @@ func (r *projectResource) Schema(ctx context.Context, req resource.SchemaRequest
 			"name": schema.StringAttribute{
 				MarkdownDescription: "Name of the project. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`.",
 				Required:            true,
-				Validators:          []validator.String{trimmed()},
+				Validators:          coolifyName(),
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "Description of the project, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' \" + = * / @ &`. " +
 					"Omit it for no description (Coolify stores an empty description and a missing one the same way, so `\"\"` is not allowed).",
-				Optional: true,
-				Validators: []validator.String{
-					stringvalidator.LengthAtLeast(1),
-					trimmed(),
-				},
+				Optional:   true,
+				Validators: coolifyDescription(),
 			},
 		},
 	}

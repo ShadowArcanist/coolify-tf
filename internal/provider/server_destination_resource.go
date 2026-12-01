@@ -87,7 +87,7 @@ func (r *serverDestinationResource) Schema(ctx context.Context, req resource.Sch
 				Optional:            true,
 				Computed:            true,
 				Validators: []validator.String{
-					stringvalidator.LengthBetween(1, 255),
+					characters(1, 255),
 					trimmed(),
 				},
 				PlanModifiers: []planmodifier.String{

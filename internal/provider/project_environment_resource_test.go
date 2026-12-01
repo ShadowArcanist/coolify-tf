@@ -317,7 +317,7 @@ resource "coolify_project_environment" "test" {
   description  = ""
 }
 `, project),
-				ExpectError: regexp.MustCompile(`string length must be at least 1`),
+				ExpectError: regexp.MustCompile(`must be 1 to 255 characters`),
 			},
 			{
 				// Every project has a production environment already.

@@ -34,7 +34,7 @@ resource "coolify_sqlite" "main" {
 
 ### Optional
 
-- `description` (String) Description. Omit it for no description (`""` is not allowed).
+- `description` (String) Description, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' " + = * / @ &`. Omit it for no description (`""` is not allowed).
 - `destination_uuid` (String) UUID of the destination (Docker network) on the server. Needed when the server has more than one; Coolify ignores it when the server has only one. Changing it creates a new database. Coolify does not return it, so after an import the first apply only stores it.
 - `image` (String) Docker image with tag. Default: Coolify's image for the type.
 - `limits` (Attributes) Resource limits of the container, as Docker takes them. `0` means no limit. Values that are not set keep Coolify's values. (see [below for nested schema](#nestedatt--limits))

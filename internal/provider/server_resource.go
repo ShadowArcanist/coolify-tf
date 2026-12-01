@@ -73,16 +73,14 @@ func (r *serverResource) Schema(ctx context.Context, req resource.SchemaRequest,
 			"name": schema.StringAttribute{
 				MarkdownDescription: "Name of the server. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`.",
 				Required:            true,
-				Validators:          []validator.String{trimmed()},
+				Validators: coolifyName(stringvalidator.RegexMatches(regexp.MustCompile(`^[^\x00-\x1F\x7F]*$`),
+					"must not contain control characters such as tabs or line breaks")),
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "Description of the server, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' \" + = * / @ &`. " +
 					"Omit it for no description (`\"\"` is not allowed).",
-				Optional: true,
-				Validators: []validator.String{
-					stringvalidator.LengthAtLeast(1),
-					trimmed(),
-				},
+				Optional:   true,
+				Validators: coolifyDescription(),
 			},
 			"ip": schema.StringAttribute{
 				MarkdownDescription: "IP address or host name that Coolify connects to over SSH. An IPv6 address must be in its short lower-case form without brackets " +

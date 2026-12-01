@@ -53,7 +53,7 @@ func TestTag_validation(t *testing.T) {
 		Steps: []tfresource.TestStep{
 			step("Prod", "must be lower case"),
 			step("a<b>c", "must not contain <"),
-			step("x", "string length must be between 2 and 255"),
+			step("x", "must be 2 to 255 characters"),
 			step(" prod", "must not start or end with whitespace"),
 			// A valid tag, so the emulator gets a request.
 			{Config: testTagConfig(acctest.RandomWithPrefix("tfacc"))},

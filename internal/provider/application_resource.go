@@ -194,11 +194,12 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"name": computedString("Name of the application. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. "+
-				"Default: a name that Coolify makes from the image or the repository.", trimmed()),
+				"Default: a name that Coolify makes from the image or the repository.", coolifyName()...),
 			"description": schema.StringAttribute{
-				MarkdownDescription: "Description of the application. Omit it for no description (`\"\"` is not allowed).",
-				Optional:            true,
-				Validators:          []validator.String{stringvalidator.LengthAtLeast(1), trimmed()},
+				MarkdownDescription: "Description of the application, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' \" + = * / @ &`. " +
+					"Omit it for no description (`\"\"` is not allowed).",
+				Optional:   true,
+				Validators: coolifyDescription(),
 			},
 			"domains": schema.ListAttribute{
 				MarkdownDescription: "URLs that the proxy routes to the application, e.g. `https://app.example.com`, in the form Coolify stores them: " +

@@ -49,7 +49,7 @@ resource "coolify_clickhouse" "main" {
 - `clickhouse_admin_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `clickhouse_admin_password`, but write-only: Terraform never stores it. Needs `clickhouse_admin_password_wo_version`; change the version to send a new value.
 - `clickhouse_admin_password_wo_version` (Number) Any number that you change together with `clickhouse_admin_password_wo`: a new version sends the value.
 - `clickhouse_admin_user` (String) Name of the admin user.
-- `description` (String) Description. Omit it for no description (`""` is not allowed).
+- `description` (String) Description, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' " + = * / @ &`. Omit it for no description (`""` is not allowed).
 - `destination_uuid` (String) UUID of the destination (Docker network) on the server. Needed when the server has more than one; Coolify ignores it when the server has only one. Changing it creates a new database. Coolify does not return it, so after an import the first apply only stores it.
 - `image` (String) Docker image with tag. Default: Coolify's image for the type.
 - `is_public` (Boolean) Whether Coolify makes the database reachable from outside the server on `public_port`. Changing it later starts or stops a proxy on the server, so the API token then needs the `deploy` permission.

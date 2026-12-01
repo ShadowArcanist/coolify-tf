@@ -67,14 +67,14 @@ func TestProject_disappears(t *testing.T) {
 	tfresource.UnitTest(t, testProjectDisappears(t))
 }
 
-// TestProject_validation checks that plan-time validation catches an empty
-// description and whitespace around values, and that a 422 from the API reaches the user verbatim.
+// TestProject_validation checks that plan-time validation catches what Coolify's nameRules() and
+// descriptionRules() refuse: an empty description, whitespace around values, a short name.
 func TestProject_validation(t *testing.T) {
-	emulator := newCoolifyEmulator(t)
-	emulator.expectRejections = true
+	newCoolifyEmulator(t)
 	tfresource.UnitTest(t, tfresource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testCheckProjectDestroyed(t),
 		Steps: []tfresource.TestStep{
 			{
 				Config: `
@@ -83,7 +83,7 @@ resource "coolify_project" "test" {
   description = ""
 }
 `,
-				ExpectError: regexp.MustCompile(`string length must be at least 1`),
+				ExpectError: regexp.MustCompile(`must be 1 to 255 characters`),
 			},
 			{
 				// Coolify trims strings, so the state would not match the configuration.
@@ -96,8 +96,17 @@ resource "coolify_project" "test" {
 			},
 			{
 				Config:      testProjectConfig("ab", ""),
-				ExpectError: regexp.MustCompile(`HTTP 422: Validation failed\.\s+name: The name must be at least 3 characters\.`),
+				ExpectError: regexp.MustCompile(`must be 3 to 255 characters`),
 			},
+			{
+				Config:      testProjectConfig("tfacc;valid", ""),
+				ExpectError: regexp.MustCompile(`may only contain letters, numbers, spaces`),
+			},
+			{
+				Config:      testProjectConfig("tfacc-valid", "50% off"),
+				ExpectError: regexp.MustCompile(`may only contain letters, numbers, spaces`),
+			},
+			{Config: testProjectConfig(acctest.RandomWithPrefix("tfacc"), "Ünïcode names and descriptions are fine")},
 		},
 	})
 }

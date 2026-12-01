@@ -19,12 +19,47 @@ func trimmed() validator.String {
 		"must not start or end with whitespace, because Coolify removes it")
 }
 
+var (
+	// ValidationPatterns::NAME_PATTERN and DESCRIPTION_PATTERN. Coolify's \s (PCRE with /u) can
+	// match more whitespace than Go's, so \v and \p{Z} are allowed too: never refuse what Coolify takes.
+	coolifyNamePattern        = regexp.MustCompile(`^[\p{L}\p{M}\p{N}\s\v\p{Z}\-_.@/&()#,:+]*$`)
+	coolifyDescriptionPattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N}\s\v\p{Z}\-_.,!?()'"+=*@/&]*$`)
+)
+
+// characters checks the length in characters, as Laravel's min and max rules count them
+// (stringvalidator.LengthBetween counts bytes).
+func characters(minimum, maximum int) validator.String {
+	return stringvalidator.RegexMatches(regexp.MustCompile(fmt.Sprintf(`^(?s:.){%d,%d}$`, minimum, maximum)),
+		fmt.Sprintf("must be %d to %d characters", minimum, maximum))
+}
+
+// coolifyName checks a name like ValidationPatterns::nameRules(): 3 to 255 characters, letters,
+// numbers, spaces and - _ . @ / & ( ) # , : +, without whitespace around it.
+func coolifyName(extra ...validator.String) []validator.String {
+	return append([]validator.String{
+		characters(3, 255),
+		trimmed(),
+		stringvalidator.RegexMatches(coolifyNamePattern, "may only contain letters, numbers, spaces and - _ . @ / & ( ) # , : +"),
+	}, extra...)
+}
+
+// coolifyDescription checks a description like ValidationPatterns::descriptionRules(): up to 255
+// characters, letters, numbers, spaces and - _ . , ! ? ( ) ' " + = * @ / &. "" is refused too:
+// Coolify stores it as null.
+func coolifyDescription() []validator.String {
+	return []validator.String{
+		characters(1, 255),
+		trimmed(),
+		stringvalidator.RegexMatches(coolifyDescriptionPattern, `may only contain letters, numbers, spaces and - _ . , ! ? ( ) ' " + = * @ / &`),
+	}
+}
+
 // tagName checks a tag name like Coolify stores it: trimmed, lower case (strtolower changes only
 // A-Z) and without HTML tags (strip_tags), 2 to 255 characters. Another name would come back
 // changed.
 func tagName() []validator.String {
 	return []validator.String{
-		stringvalidator.LengthBetween(2, 255),
+		characters(2, 255),
 		trimmed(),
 		stringvalidator.RegexMatches(regexp.MustCompile(`^[^A-Z<]*$`),
 			"must be lower case and must not contain <, because Coolify changes the name"),

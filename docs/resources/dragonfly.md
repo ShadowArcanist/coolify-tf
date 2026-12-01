@@ -43,7 +43,7 @@ resource "coolify_dragonfly" "main" {
 
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
-- `description` (String) Description. Omit it for no description (`""` is not allowed).
+- `description` (String) Description, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' " + = * / @ &`. Omit it for no description (`""` is not allowed).
 - `destination_uuid` (String) UUID of the destination (Docker network) on the server. Needed when the server has more than one; Coolify ignores it when the server has only one. Changing it creates a new database. Coolify does not return it, so after an import the first apply only stores it.
 - `dragonfly_password` (String, Sensitive) Password, 1 to 128 characters. Terraform stores it in the state; use `dragonfly_password_wo` to keep it out. Without either, Coolify sets a random one, which only a token with `read:sensitive` can read. Coolify does not return it, so a change made outside Terraform does not show in the plan.
 - `dragonfly_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `dragonfly_password`, but write-only: Terraform never stores it. Needs `dragonfly_password_wo_version`; change the version to send a new value.

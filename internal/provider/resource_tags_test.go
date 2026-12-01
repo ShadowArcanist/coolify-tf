@@ -74,7 +74,7 @@ func TestApplication_tagsValidation(t *testing.T) {
 		Steps: []tfresource.TestStep{
 			step(`[]`, "set must contain at least 1 elements"),
 			step(`["Web"]`, "must be lower case"),
-			step(`["x"]`, "string length must be between 2 and 255"),
+			step(`["x"]`, "must be 2 to 255 characters"),
 			{Config: testApplicationPlacement(project)}, // so the emulator gets a request
 		},
 	})

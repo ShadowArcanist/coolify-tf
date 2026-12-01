@@ -91,11 +91,12 @@ func (r *serviceResource) Schema(ctx context.Context, req resource.SchemaRequest
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 		},
 		"name": computedString("Name of the service. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. "+
-			"Default: a name that Coolify makes from the template.", trimmed()),
+			"Default: a name that Coolify makes from the template.", coolifyName()...),
 		"description": schema.StringAttribute{
-			MarkdownDescription: "Description of the service. Omit it for no description (`\"\"` is not allowed).",
-			Optional:            true,
-			Validators:          []validator.String{stringvalidator.LengthAtLeast(1), trimmed()},
+			MarkdownDescription: "Description of the service, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' \" + = * / @ &`. " +
+				"Omit it for no description (`\"\"` is not allowed).",
+			Optional:   true,
+			Validators: coolifyDescription(),
 		},
 		"type": schema.StringAttribute{
 			MarkdownDescription: "One-click template of Coolify, e.g. `plausible` or `it-tools`. Set this or `docker_compose`. " +
