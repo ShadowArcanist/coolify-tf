@@ -11,3 +11,9 @@ func FastPolling(t *testing.T) {
 	pollInterval = 10 * time.Millisecond
 	t.Cleanup(func() { pollInterval = old })
 }
+
+// Deploy decisions, for unit tests.
+var (
+	UnsavedDeployment = unsavedDeployment
+	DetailMessages    = detailMessages
+)

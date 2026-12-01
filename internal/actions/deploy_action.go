@@ -78,7 +78,10 @@ func (a *deployAction) Schema(ctx context.Context, req action.SchemaRequest, res
 		MarkdownDescription: "Deploys applications, services and databases, like the **Deploy** button in Coolify (`POST /deploy`). " +
 			"Run it with `terraform apply -invoke=action.coolify_deploy.<name>`, or after a change with an `action_trigger` " +
 			"in the `lifecycle` block of a resource. Resources never deploy on their own.\n\n" +
-			"Needs an API token with the **deploy** permission (or root). With `wait`, the action also reads the deployments (`read`).",
+			"Needs an API token with the **deploy** permission (or root). With `wait`, the action also reads the deployments (`read`).\n\n" +
+			"Coolify skips the deploy of an application when a deployment of the same commit is already queued or in progress. " +
+			"Coolify v4.7 and newer answer with that deployment, and `wait` waits for it; older versions do not, " +
+			"so the action warns and does not wait for it.",
 		Attributes: attributes,
 	}
 }
@@ -143,6 +146,10 @@ func (a *deployAction) deployUUIDs(ctx context.Context, uuids []string, force bo
 			resp.Diagnostics.AddError("Error deploying", fmt.Sprintf("Coolify did not deploy %s: %s", uuid, r.Message))
 			continue
 		}
+		if version, ok := a.unsavedDeployment(ctx, r.Message); ok {
+			skippedDeploy(resp, uuid, version)
+			continue
+		}
 		if r.DeploymentUUID != "" {
 			deployments = append(deployments, r.DeploymentUUID)
 			progress(resp, "%s: %s (deployment %s)", uuid, r.Message, r.DeploymentUUID)
@@ -179,9 +186,65 @@ func (a *deployAction) deployTags(ctx context.Context, tags []string, force bool
 		}
 	}
 	deployments := make([]string, 0, len(result.Details))
-	for _, d := range result.Details {
+	messages := detailMessages(result.Messages, len(result.Details))
+	for i, d := range result.Details {
+		if messages != nil {
+			if version, ok := a.unsavedDeployment(ctx, messages[i]); ok {
+				skippedDeploy(resp, d.ResourceUUID, version)
+				continue
+			}
+		}
 		progress(resp, "%s: deployment %s", d.ResourceUUID, d.DeploymentUUID)
 		deployments = append(deployments, d.DeploymentUUID)
 	}
 	return deployments
+}
+
+// skippedDeployMessage is the message of an application deploy that Coolify skips because a
+// deployment of the same commit is queued or in progress (queue_application_deployment() in
+// bootstrap/helpers/applications.php, the same at v4.5.3, v4.6.0 and v4.7.10).
+const skippedDeployMessage = "Deployment already queued for this commit."
+
+// unsavedDeployment reports whether the deployment uuid that Coolify answered with this message
+// does not exist, and returns the Coolify version. Before v4.7, DeployController::deploy_resource
+// answers a skipped deploy with a new uuid that it never saves, so GET /deployments/{uuid} answers
+// 404; from v4.7 on it answers the uuid of the queued deployment, which the action can wait for.
+func (a *deployAction) unsavedDeployment(ctx context.Context, message string) (string, bool) {
+	if message != skippedDeployMessage {
+		return "", false
+	}
+	version, err := a.client.Version(ctx)
+	return version, err == nil && unsavedDeployment(version, message)
+}
+
+// unsavedDeployment is the decision of (*deployAction).unsavedDeployment for a known version.
+func unsavedDeployment(version, message string) bool {
+	return message == skippedDeployMessage && client.VersionOlder(version, "4.7.0")
+}
+
+// skippedDeploy reports a deploy that Coolify skipped and that the action cannot wait for.
+func skippedDeploy(resp *action.InvokeResponse, uuid, version string) {
+	progress(resp, "%s: %s", uuid, skippedDeployMessage)
+	resp.Diagnostics.AddWarning("Deployment skipped", fmt.Sprintf(
+		"Coolify did not deploy %s: a deployment of the same commit is already queued or in progress. "+
+			"Coolify v%s does not answer with that deployment, so the action does not wait for it. "+
+			"Coolify v4.7 and newer answer with it.", uuid, version))
+}
+
+// detailMessages returns the message of each of the details of a deploy by tag, or nil when the
+// messages do not pair with the details. DeployController::by_tags adds a message for each
+// application and service, and a detail for each application with a deployment uuid, in the same
+// order. The message of such an application is "Application <name> deployment queued." or
+// skippedDeployMessage; an application that Coolify refuses has another message and no detail.
+func detailMessages(messages []string, details int) []string {
+	var deployed []string
+	for _, m := range messages {
+		if m == skippedDeployMessage || (strings.HasPrefix(m, "Application ") && strings.HasSuffix(m, " deployment queued.")) {
+			deployed = append(deployed, m)
+		}
+	}
+	if len(deployed) != details {
+		return nil
+	}
+	return deployed
 }

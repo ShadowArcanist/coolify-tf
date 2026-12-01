@@ -3,6 +3,7 @@ package actions_test
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
@@ -206,4 +207,46 @@ func testDeployValidation(t *testing.T, emu *emulator.Emulator) tfresource.TestC
 		// A valid configuration plans (and configures the provider, which reads the version).
 		tfresource.TestStep{Config: validationConfig("coolify_deploy", `uuids = ["a"]`), PlanOnly: true, ExpectNonEmptyPlan: true},
 	)
+}
+
+// TestUnsavedDeployment: before v4.7, Coolify answers a skipped deploy with a deployment uuid that
+// does not exist; the action must not wait for it. From v4.7 on the uuid is the queued deployment.
+func TestUnsavedDeployment(t *testing.T) {
+	const skipped = "Deployment already queued for this commit."
+	for _, c := range []struct {
+		version, message string
+		want             bool
+	}{
+		{"4.5.3", skipped, true},
+		{"4.6.0", skipped, true},
+		{"4.7.0-beta.1", skipped, true},
+		{"4.7.0", skipped, false},
+		{"4.7.10", skipped, false},
+		{"4.6.0", "Application web deployment queued.", false},
+		{"", skipped, false}, // an unknown version: wait as on the tested version
+	} {
+		if got := actions.UnsavedDeployment(c.version, c.message); got != c.want {
+			t.Errorf("UnsavedDeployment(%q, %q) = %v, want %v", c.version, c.message, got, c.want)
+		}
+	}
+}
+
+// TestDetailMessages: the messages of a deploy by tag pair with its details in order; services,
+// refusals and missing tags have a message but no detail.
+func TestDetailMessages(t *testing.T) {
+	const skipped = "Deployment already queued for this commit."
+	messages := []string{
+		"Application web deployment queued.",
+		"Service db started. It could take a while, be patient.",
+		"Unauthorized to deploy this application.",
+		"No resources found for tag empty.",
+		skipped,
+	}
+	want := []string{"Application web deployment queued.", skipped}
+	if got := actions.DetailMessages(messages, 2); !slices.Equal(got, want) {
+		t.Errorf("DetailMessages() = %q, want %q", got, want)
+	}
+	if got := actions.DetailMessages(messages, 3); got != nil {
+		t.Errorf("DetailMessages() with 3 details = %q, want nil (no pairs)", got)
+	}
 }
