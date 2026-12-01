@@ -202,27 +202,29 @@ func (f *Emulator) deletePrivateKey(w http.ResponseWriter, uuid string) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Private Key not found."})
 		return
 	}
-	// PrivateKey::isInUse(): servers and applications (the emulator has no git apps).
-	inUse := false
-	for _, a := range f.applications {
-		inUse = inUse || a.Fields["private_key_uuid"] == uuid
-	}
-	if inUse {
+	if f.privateKeyInUse(uuid) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 			"message": "Private Key is in use and cannot be deleted.",
 			"details": "This private key is currently being used by servers, applications, or Git integrations.",
 		})
 		return
 	}
-	for _, srv := range f.servers {
-		if srv.PrivateKeyUUID == uuid {
-			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
-				"message": "Private Key is in use and cannot be deleted.",
-				"details": "This private key is currently being used by servers, applications, or Git integrations.",
-			})
-			return
-		}
-	}
 	delete(f.privateKeys, uuid)
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Private Key deleted."})
+}
+
+// privateKeyInUse copies PrivateKey::isInUse() for what the emulator has: servers, applications
+// and GitHub apps.
+func (f *Emulator) privateKeyInUse(uuid string) bool {
+	for _, a := range f.applications {
+		if a.Fields["private_key_uuid"] == uuid {
+			return true
+		}
+	}
+	for _, srv := range f.servers {
+		if srv.PrivateKeyUUID == uuid {
+			return true
+		}
+	}
+	return f.githubAppUsesKey(uuid)
 }

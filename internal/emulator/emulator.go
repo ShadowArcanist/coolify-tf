@@ -59,6 +59,8 @@ type Emulator struct {
 	tags         map[string]*emulatedTag   // by uuid
 	taggings     map[string][]string       // tag uuids by application, database or service uuid
 	s3Storages   map[string]*emulatedS3Storage
+	gitApps      map[string]map[int64]*emulatedGitApp // by kind (github, gitlab, gitea) and id
+	gitAppIDs    map[string]int64                     // last id per kind
 	// deployAbility gives the token the deploy permission. Off, like the CI token.
 	deployAbility bool
 	requests      []emulatedRequest
@@ -171,7 +173,8 @@ func (f *Emulator) FailNextReadBack() {
 }
 
 // Count returns how many objects of a kind the emulator holds: projects, environments,
-// private keys, servers, applications, databases, services or s3 storages.
+// private keys, servers, applications, databases, services, s3 storages, or GitHub or GitLab apps
+// (without the public ones).
 func (f *Emulator) Count(kind string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -192,6 +195,10 @@ func (f *Emulator) Count(kind string) int {
 		return len(f.services)
 	case "s3 storages":
 		return len(f.s3Storages)
+	case "github apps":
+		return f.countGitApps("github")
+	case "gitlab apps":
+		return f.countGitApps("gitlab")
 	}
 	f.t.Fatalf("emulator.Count: unknown kind %q", kind)
 	return 0
@@ -313,6 +320,9 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 		return
 	}
 	if f.routeS3Storages(w, r, path, body) {
+		return
+	}
+	if f.routeGitApps(w, r, path, body) {
 		return
 	}
 	switch {
