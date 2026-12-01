@@ -107,11 +107,7 @@ func (c *Client) ValidateServer(ctx context.Context, uuid string, install bool) 
 	if install {
 		in = ValidateServerRequest{Install: true}
 	}
-	var out OperationResult
-	if err := c.do(ctx, http.MethodPost, "/servers/"+url.PathEscape(uuid)+"/validate", in, &out); err != nil {
-		return "", err
-	}
-	return out.Message, nil
+	return c.operation(ctx, http.MethodPost, "/servers/"+url.PathEscape(uuid)+"/validate", in)
 }
 
 // ValidationResult is the answer of a validation that Coolify runs at once: whether the
@@ -137,4 +133,88 @@ func (c *Client) ValidateCloudToken(ctx context.Context, uuid string) (*Validati
 		return nil, err
 	}
 	return &out, nil
+}
+
+// RunDatabaseBackupRequest is the body of PATCH /databases/{uuid}/backups/{scheduled_backup_uuid}
+// (operationId update-database-backup) that only runs the backup now.
+type RunDatabaseBackupRequest struct {
+	BackupNow bool `json:"backup_now"`
+}
+
+// RunDatabaseBackup runs the scheduled backup now. Coolify has no route for that: an update with
+// backup_now starts DatabaseBackupJob and changes nothing else.
+func (c *Client) RunDatabaseBackup(ctx context.Context, databaseUUID, backupUUID string) (string, error) {
+	return c.operation(ctx, http.MethodPatch, "/databases/"+url.PathEscape(databaseUUID)+"/backups/"+url.PathEscape(backupUUID),
+		RunDatabaseBackupRequest{BackupNow: true})
+}
+
+// ExecuteScheduledTask runs the task of an application or service now (kind applications or
+// services).
+func (c *Client) ExecuteScheduledTask(ctx context.Context, kind, uuid, taskUUID string) (string, error) {
+	return c.operation(ctx, http.MethodPost, "/"+kind+"/"+url.PathEscape(uuid)+"/scheduled-tasks/"+url.PathEscape(taskUUID)+"/execute", nil)
+}
+
+// RunDockerCleanupRequest is the body of POST /servers/{uuid}/docker-cleanup/run (operationId
+// run-server-docker-cleanup). A missing field takes the server's Docker cleanup setting.
+type RunDockerCleanupRequest struct {
+	DeleteUnusedVolumes  *bool `json:"delete_unused_volumes,omitempty"`
+	DeleteUnusedNetworks *bool `json:"delete_unused_networks,omitempty"`
+}
+
+// RunDockerCleanup starts the Docker cleanup of the server.
+func (c *Client) RunDockerCleanup(ctx context.Context, serverUUID string, req RunDockerCleanupRequest) (string, error) {
+	var in any // without options no body: Coolify takes the server's settings
+	if req.DeleteUnusedVolumes != nil || req.DeleteUnusedNetworks != nil {
+		in = req
+	}
+	return c.operation(ctx, http.MethodPost, "/servers/"+url.PathEscape(serverUUID)+"/docker-cleanup/run", in)
+}
+
+// RunStorageBackup runs the backup schedule of a storage now (kind applications, services or
+// databases).
+func (c *Client) RunStorageBackup(ctx context.Context, kind, uuid, storageUUID string) (string, error) {
+	return c.operation(ctx, http.MethodPost, "/"+kind+"/"+url.PathEscape(uuid)+"/storages/"+url.PathEscape(storageUUID)+"/backups/run", nil)
+}
+
+// RestartProxy restarts the proxy of the server in the background.
+func (c *Client) RestartProxy(ctx context.Context, serverUUID string) (string, error) {
+	return c.operation(ctx, http.MethodPost, "/servers/"+url.PathEscape(serverUUID)+"/proxy/restart", nil)
+}
+
+// SyncDNSZones reads the zones of a Cloudflare integration token again and returns how many
+// there are.
+func (c *Client) SyncDNSZones(ctx context.Context, tokenUUID string) (int, error) {
+	var out struct {
+		ZonesCount int `json:"zones_count"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/security/integration-tokens/"+url.PathEscape(tokenUUID)+"/sync-zones", nil, &out); err != nil {
+		return 0, err
+	}
+	return out.ZonesCount, nil
+}
+
+// SecretManagerImport is the answer of POST /{resource_type}/{uuid}/secret-manager/import: the
+// keys that got an environment variable and the keys that are no valid variable names.
+type SecretManagerImport struct {
+	Imported []string `json:"imported"`
+	Skipped  []string `json:"skipped"`
+}
+
+// ImportSecretManagerKeys creates an environment variable KEY={{vault.KEY}} for every key of the
+// resource's secret manager that has none (kind applications, services or databases).
+func (c *Client) ImportSecretManagerKeys(ctx context.Context, kind, uuid string) (*SecretManagerImport, error) {
+	var out SecretManagerImport
+	if err := c.do(ctx, http.MethodPost, "/"+kind+"/"+url.PathEscape(uuid)+"/secret-manager/import", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// operation sends a request whose answer is {"message": ...} and returns the message.
+func (c *Client) operation(ctx context.Context, method, path string, in any) (string, error) {
+	var out OperationResult
+	if err := c.do(ctx, method, path, in, &out); err != nil {
+		return "", err
+	}
+	return out.Message, nil
 }

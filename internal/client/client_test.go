@@ -394,6 +394,8 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"create-hostinger-server", CreateHostingerServerRequest{}},
 		{"update-server-by-uuid", UpdateCloudServerRequest{}},
 		{"validate-server-by-uuid", ValidateServerRequest{}},
+		{"update-database-backup", RunDatabaseBackupRequest{}},
+		{"run-server-docker-cleanup", RunDockerCleanupRequest{}},
 	} {
 		allowed := specRequestFields(t, c.opID)
 		for _, field := range jsonFields(reflect.TypeOf(c.req)) {

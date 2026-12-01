@@ -38,6 +38,18 @@ func TestActionRequests(t *testing.T) {
 		func() error { _, err := c.ValidateServer(ctx, "srv", true); return err },
 		func() error { _, err := c.ValidateS3Storage(ctx, "s3"); return err },
 		func() error { _, err := c.ValidateCloudToken(ctx, "ct"); return err },
+		func() error { _, err := c.RunDatabaseBackup(ctx, "db", "b"); return err },
+		func() error { _, err := c.ExecuteScheduledTask(ctx, "services", "s", "t"); return err },
+		func() error { _, err := c.RunDockerCleanup(ctx, "srv", RunDockerCleanupRequest{}); return err },
+		func() error {
+			no := false
+			_, err := c.RunDockerCleanup(ctx, "srv", RunDockerCleanupRequest{DeleteUnusedVolumes: &no})
+			return err
+		},
+		func() error { _, err := c.RunStorageBackup(ctx, "databases", "db", "st"); return err },
+		func() error { _, err := c.RestartProxy(ctx, "srv"); return err },
+		func() error { _, err := c.SyncDNSZones(ctx, "it"); return err },
+		func() error { _, err := c.ImportSecretManagerKeys(ctx, "applications", "a"); return err },
 	}
 	for _, call := range calls {
 		if err := call(); err != nil {
@@ -54,6 +66,14 @@ func TestActionRequests(t *testing.T) {
 		`POST /api/v1/servers/srv/validate {"install":true}`,
 		"POST /api/v1/s3-storages/s3/validate",
 		"POST /api/v1/cloud-tokens/ct/validate",
+		`PATCH /api/v1/databases/db/backups/b {"backup_now":true}`,
+		"POST /api/v1/services/s/scheduled-tasks/t/execute",
+		"POST /api/v1/servers/srv/docker-cleanup/run",
+		`POST /api/v1/servers/srv/docker-cleanup/run {"delete_unused_volumes":false}`,
+		"POST /api/v1/databases/db/storages/st/backups/run",
+		"POST /api/v1/servers/srv/proxy/restart",
+		"POST /api/v1/security/integration-tokens/it/sync-zones",
+		"POST /api/v1/applications/a/secret-manager/import",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("requests:\n%q\nwant:\n%q", got, want)
