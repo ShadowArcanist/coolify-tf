@@ -22,8 +22,8 @@ spec (v4.7.10) and need **(verify)** against the controller.
 | 12 | Cloud servers | `POST /servers/{hetzner,digitalocean,vultr,hostinger}` | Create variants of `coolify_server` that also buy a machine (costs money). Delete with `delete_from_provider` needs the `deploy` ability. Emulator tests only; never in CI against real clouds. |
 | 13 | `coolify_integration_token` **(done 2026-12-01)** | `GET/POST /security/integration-tokens`, `GET/PATCH/DELETE .../{uuid}`, `sync-zones` | DNS / secret manager providers. `token` is a secret. |
 | 14 | `coolify_application_dns`, `coolify_service_dns` **(done 2026-12-01)** | `POST /<kind>/{uuid}/dns` (`hostname`, `integration_token_uuid`, `address`), `POST .../dns/replace`, `DELETE .../dns/{hostname}` | Identity is the hostname. Needs an integration token. |
-| 15 | `coolify_server_registry` | `GET/POST /servers/{uuid}/registries`, `DELETE .../{registry}` | Docker registry login. `POST` needs `write` **and `deploy`**. `password` is a secret and never readable: write-only pair. |
-| 16 | `coolify_application_destination` | `GET/POST /applications/{uuid}/destinations`, `DELETE .../{destination_uuid}` | Extra destinations of an app (multi-server). Attachment: RequiresReplace. |
+| 15 | `coolify_server_registry` **(done 2026-12-01)** | `GET/POST /servers/{uuid}/registries`, `DELETE .../{registry}` | Docker registry login. `POST` needs `write` **and `deploy`**. `password` is a secret and never readable: write-only pair. |
+| 16 | `coolify_application_destination` **(done 2026-12-01)** | `GET/POST /applications/{uuid}/destinations`, `DELETE .../{destination_uuid}` | Extra destinations of an app (multi-server). Attachment: RequiresReplace. |
 | 17 | Secret manager source | `GET/PATCH/DELETE /{resource_type}/{uuid}/secret-manager` (+ keys, references, import) | Decide later; overlaps with env vars. |
 
 ## Settings (singletons: GET + PATCH, no create or delete)

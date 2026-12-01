@@ -735,6 +735,29 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
   `read:sensitive`: kept from state, with `_wo` pairs. Tests use a server at
   `COOLIFY_TEST_SSH_HOST` that is never validated, so Coolify runs nothing on it.
 
+### Server registries, additional destinations, service containers
+
+- `coolify_server_registry` (`internal/server`): `GET /servers/{uuid}/registries` needs
+  **`read:sensitive`** (also for a refresh), `POST` needs `write` **and `deploy`**, `DELETE
+  .../registries/{registry}` needs `delete` ([routes/api.php#L209-L212](https://github.com/coollabsio/coolify/blob/v4.7.10/routes/api.php#L209-L212)).
+  POST runs a real `docker login` over SSH (400 on failure; a second login replaces the first) on a
+  functional server; GET reads `~/.docker/config.json` (password never returned; `error` when the
+  server is not reachable: the provider keeps the state and warns). The registry is normalized
+  (lower case, no scheme/path, Docker Hub aliases become `docker.io`): the provider refuses other
+  forms. Import ID `<server_uuid>/<registry>`. Tests skip unless `COOLIFY_TEST_REGISTRY*` and
+  `COOLIFY_TEST_DEPLOY=1` are set.
+- `coolify_application_destination` (`internal/application`): `GET/POST /applications/{uuid}/destinations`,
+  `DELETE .../{destination_uuid}` ([ApplicationsController.php#L6792](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L6792)).
+  An attachment (RequiresReplace). Coolify refuses a destination on the **same server** as the
+  primary one (422), compose apps, apps with persistent storage and mixed Traefik/Caddy proxies:
+  the tests validate a second server at `COOLIFY_TEST_SSH_HOST` (slow, up to 3 minutes each).
+- `coolify_service_application` / `coolify_service_database` (`internal/service`): settings of the
+  containers Coolify makes from the compose file, `GET/PATCH /services/{uuid}/applications|databases/{sub_uuid}`;
+  settings pattern (Delete only removes state), identity `service_uuid` + `name` (the compose key).
+  Every PATCH rewrites the service's compose (`updateCompose()`); nothing restarts. A changed
+  database `is_public` needs `deploy`. `url`/`noindex_domains` are left out: `coolify_service.urls`
+  owns them.
+
 ### Scheduled tasks
 
 - `internal/scheduledtask`: one implementation for `coolify_application_scheduled_task` and

@@ -62,6 +62,10 @@ FEATURES:
 * **New Resource:** `coolify_server_image_scanning`
 * **New Resource:** `coolify_server_cloudflare_tunnel`
 * **New Resource:** `coolify_server_proxy`
+* **New Resource:** `coolify_server_registry`
+* **New Resource:** `coolify_application_destination`
+* **New Resource:** `coolify_service_application`
+* **New Resource:** `coolify_service_database`
 * **Tags:** a `tags` set on `coolify_application`, the database resources and `coolify_service`
 * **New Data Source:** `coolify_project`
 * **New Data Source:** `coolify_project_environment`
