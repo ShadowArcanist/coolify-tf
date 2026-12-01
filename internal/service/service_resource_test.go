@@ -253,6 +253,11 @@ func testServiceValidation(t *testing.T) tfresource.TestCase {
 			ExpectError: regexp.MustCompile(`must be a lower-case http or https URL without a port`),
 		},
 		tfresource.TestStep{
+			// Coolify wants a host name with a dot (validateApplicationDomains).
+			Config:      acctest.ServiceConfig(project, composeBody("", "https://localhost")),
+			ExpectError: regexp.MustCompile(`must be a lower-case http or https URL without a port`),
+		},
+		tfresource.TestStep{
 			Config:      acctest.ServiceConfig(project, `  type = "tfacc-no-such-template"`),
 			ExpectError: acctest.ErrorText("HTTP 404: Invalid service type."),
 		},

@@ -115,5 +115,9 @@ func NullValue(ctx context.Context, t attr.Type) attr.Value {
 
 // DomainPattern is a domain in the form Coolify stores it: lower-case http(s) URL without a port.
 // Coolify lower-cases the scheme and host and moves a port into its port overrides
-// (DomainPortOverrides::normalize).
-var DomainPattern = regexp.MustCompile(`^https?://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(/[^\s,]*)?$`)
+// (DomainPortOverrides::normalize). validateApplicationDomains wants a host name with a dot, and
+// refuses the characters that FILTER_VALIDATE_URL drops (spaces, non-ASCII) and ` $ ; & | < > ( ) \
+// (APPLICATION_DOMAIN_FORBIDDEN_PATTERN).
+// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Support/ValidationPatterns.php#L646-L696
+var DomainPattern = regexp.MustCompile(`^https?://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+` +
+	`(?:/[A-Za-z0-9\-_.+!*'{}^~\[\]#%"/?:@=]*)?$`)
