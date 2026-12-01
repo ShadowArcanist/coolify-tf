@@ -19,6 +19,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"golang.org/x/crypto/ssh"
 )
 
 var (
@@ -213,7 +214,7 @@ func (r *privateKeyResource) Create(ctx context.Context, req resource.CreateRequ
 		resp.Diagnostics.AddError("Error reading private key after create", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, privateKeyToModel(key, plan))...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, appliedKey(ctx, req.Config, key, plan))...)
 }
 
 func (r *privateKeyResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -274,7 +275,7 @@ func (r *privateKeyResource) Update(ctx context.Context, req resource.UpdateRequ
 		resp.Diagnostics.AddError("Error reading private key after update", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, privateKeyToModel(key, plan))...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, appliedKey(ctx, req.Config, key, plan))...)
 }
 
 func (r *privateKeyResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -312,6 +313,31 @@ func configuredKey(ctx context.Context, config tfsdk.Config, plan privateKeyReso
 		diags.AddAttributeError(path.Root("private_key"), "Missing private key", "Set private_key or private_key_wo.")
 	}
 	return writeOnly.ValueString(), diags
+}
+
+// appliedKey is the state after a create or update. When the public key that Coolify answers is
+// not the one of the configured key, someone else put another key in after the plan (the update
+// sends the key only when it changed) or between the write and the read-back: the configured key
+// is then not in Coolify, so the state forgets it (as Read does) and the next plan sends it again.
+func appliedKey(ctx context.Context, config tfsdk.Config, k *client.PrivateKey, plan privateKeyResourceModel) privateKeyResourceModel {
+	model := privateKeyToModel(k, plan)
+	if configured, _ := configuredKey(ctx, config, plan); configured != "" && !holdsKey(configured, k.PublicKey) {
+		model.PrivateKey = types.StringNull()
+		model.PrivateKeyWOVersion = types.Int64Null()
+	}
+	return model
+}
+
+// holdsKey reports whether publicKey (OpenSSH format, as Coolify answers it) belongs to
+// privateKey. A key that Go cannot read (e.g. with a passphrase) is not checked.
+func holdsKey(privateKey, publicKey string) bool {
+	signer, err := ssh.ParsePrivateKey([]byte(privateKey))
+	if err != nil {
+		return true
+	}
+	want := strings.Fields(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
+	got := strings.Fields(publicKey)
+	return len(got) >= 2 && got[0] == want[0] && got[1] == want[1]
 }
 
 // privateKeyToModel maps the API answer to the Terraform model. The key is not in the answer
