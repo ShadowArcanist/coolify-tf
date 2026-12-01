@@ -52,8 +52,8 @@ func (d *teamDataSource) Schema(ctx context.Context, req datasource.SchemaReques
 				Computed:            true,
 			},
 			"scan_images_on_new_servers": schema.BoolAttribute{
-				MarkdownDescription: "Whether Coolify turns on image scanning for servers that are added to the team from now on. " +
-					"Null before Coolify v4.7, which does not have the setting.",
+				MarkdownDescription: "Whether the forms that add a server in the Coolify UI start with image scanning on (servers that " +
+					"the API adds keep it off). Null before Coolify v4.7, which does not have the setting.",
 				Computed: true,
 			},
 		},

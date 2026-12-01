@@ -33,7 +33,7 @@ output "team_name" {
 ### Optional
 
 - `is_build_server_fallback_enabled` (Boolean) Whether deployments can fall back to the deployment server when no usable dedicated build server is available. Coolify's default: `true`.
-- `scan_images_on_new_servers` (Boolean) Whether Coolify turns on image scanning for servers that are added to the team from now on. Coolify's default: `false`. Needs Coolify v4.7.0 or newer.
+- `scan_images_on_new_servers` (Boolean) Whether the forms that add a server in the Coolify UI start with image scanning on. Servers that the API adds (`coolify_server`) keep scanning off; `coolify_server_image_scanning` turns it on. Coolify's default: `false`. Needs Coolify v4.7.0 or newer.
 
 ### Read-Only
 
