@@ -227,6 +227,37 @@ Every resource must pass these checks. The devkit shows them per resource.
   certificate is refused; on Linux a copy of the test binary trusts it through `SSL_CERT_FILE`.
   The provider never skips TLS verification: `allow_insecure` only allows `http`.
 
+### Race tests
+
+- `Test<Name>_race<Case>` / `TestAcc<Name>_race<Case>` (`race_test.go` per package) change or
+  delete an object from a second side at an exact point of an apply. `acctest.Outside(t)` is that
+  side (User-Agent `emulator.OutsideUserAgent`, not counted by hooks). Hooks
+  (`internal/emulator/hooks.go`): `Before`/`After` the n-th request of a method and path regexp
+  (counted from the call, so register them in `PreConfig`); the emulator has them
+  (`emu.Hooks()`), `acctest.RaceProxy(t)` puts them in front of a real Coolify. A hook that never
+  runs fails the test.
+- Cases (`acctest.RaceTarget` + `acctest.Race`/`RaceEmulated`): PlanApply, PlanApplyDeleted,
+  CreateReadBack, CreateDeleted, UpdateReadBack, UpdateDeleted, Destroy. Invariants: the apply
+  succeeds, state == config and the next plan is empty; or it fails with a clear error and the
+  state holds only what Coolify has; a deleted object gives "not found" and the next plan creates
+  it. Never "Provider produced inconsistent result": `provider.NewServer` compares plan and new
+  state after every apply and reports "<type>: Coolify has other values than planned"
+  (`acctest.ChangedInCoolify`), naming both causes (someone else changed it, or a provider bug).
+  Updates that send only changed fields end in that error (`PlanApplyFails`).
+- Two writers: a 409 (or the 500 of a duplicate volume name) names the import ID
+  (`common.AlreadyExists`); a second configuration runs in a subtest (`acctest.RunCase`) and ends
+  with a `removed` block (`destroy = false`); `Project_raceConcurrentApply` holds the first apply's
+  PATCH answer while a second apply runs. `_raceMany` tests create, update and delete 10-30
+  objects on one parent in one apply.
+- `_raceChangingUI` (`acctest.ChangingUI`): a bounded goroutine changes the object around the
+  update; `acctest.ChangingUIErrors` accepts only the clear error; the tests never assert who
+  wins.
+- Coolify facts: a new normal application variable gets a preview copy that stays when the
+  normal one is deleted (a preview create of the key answers 409, so `is_preview` cannot flip on
+  one key); v4.7.10 locks env inserts per key (a simultaneous second create answers 500),
+  v4.5/v4.6 can store a key twice; volume names are unique per parent (500, no check); tag
+  creates are race-safe.
+
 ### Random and fuzz tests
 
 - `Test<Name>_random` / `TestAcc<Name>_random` (`random_test.go` in project, tag, privatekey,
