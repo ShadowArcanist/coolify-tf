@@ -26,7 +26,8 @@ import (
 // The server setting tests run the same cases for every setting: TestAcc<Setting>_<case> against a
 // real Coolify, Test<Setting>_<case> against the Coolify emulator. Each config creates a private key
 // and a server at the test host (COOLIFY_TEST_SSH_HOST) that is never validated, so Coolify starts
-// nothing on it (no log drain, Sentinel, scanner or proxy), and deletes both at the end.
+// nothing on it (no log drain, scanner or proxy), and deletes both at the end. The Sentinel tests
+// use a server that Coolify never reaches (serverConfig).
 //
 // log-drains and sentinel need a token with the deploy permission, which the CI token lacks: their
 // acceptance tests run only with COOLIFY_TEST_DEPLOY=1, except _noDeploy, which proves the refusal.
@@ -209,7 +210,27 @@ func (s settingType) setting(server, body string) string {
 
 // settingConfig is a new server with the setting resource.
 func settingConfig(t *testing.T, s settingType, body string) string {
-	return acctest.ServerConfig(t, "tfacc-key-"+s.name, "tfacc-server-"+s.name, "") + s.setting("coolify_server.test.uuid", body)
+	return serverConfig(t, s) + s.setting("coolify_server.test.uuid", body)
+}
+
+// serverConfig is the private key "test" and the server "test" of the setting's tests: at the
+// SSH test host, or for Sentinel at a documentation address that Coolify never reaches. A change
+// of the Sentinel settings restarts Sentinel on any server, also one that was never validated
+// (ServerSetting's updated hook, StartSentinel has no isFunctional check): at the test host (the CI
+// runner) it would replace the localhost server's Sentinel container.
+func serverConfig(t *testing.T, s settingType) string {
+	config := acctest.ServerConfig(t, "tfacc-key-"+s.name, "tfacc-server-"+s.name, "")
+	if s.path != "sentinel" {
+		return config
+	}
+	host, _ := acctest.ServerTarget(t)
+	// 192.0.2.12: TEST-NET-1, and another address than the other test servers (before v4.7
+	// Coolify refuses a second server at the same address on any port).
+	at := fmt.Sprintf("ip               = %q", host)
+	if !strings.Contains(config, at) {
+		t.Fatalf("acctest.ServerConfig has no line %s", at)
+	}
+	return strings.Replace(config, at, `ip               = "192.0.2.12"`, 1)
 }
 
 func testCase(t *testing.T, steps ...tfresource.TestStep) tfresource.TestCase {
@@ -558,7 +579,7 @@ resource "coolify_server" "other" {
   private_key_uuid = coolify_private_key.test.uuid
 }
 `
-	servers := acctest.ServerConfig(t, "tfacc-key-"+s.name, "tfacc-server-"+s.name, "") + other
+	servers := serverConfig(t, s) + other
 	return testCase(t,
 		tfresource.TestStep{Config: servers + s.setting("coolify_server.test.uuid", s.first)},
 		tfresource.TestStep{
@@ -631,7 +652,7 @@ func testSettingDestroy(t *testing.T, s settingType) tfresource.TestCase {
 			},
 		},
 		tfresource.TestStep{
-			Config: acctest.ServerConfig(t, "tfacc-key-"+s.name, "tfacc-server-"+s.name, ""),
+			Config: serverConfig(t, s),
 			Check: func(*terraform.State) error {
 				if err := compareWithAPI(t, s, created); err != nil {
 					return fmt.Errorf("after the destroy: %w", err)

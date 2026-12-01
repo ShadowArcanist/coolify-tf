@@ -22,7 +22,11 @@ Sentinel, image scanning, Cloudflare Tunnel, proxy).
   returned as null; `proxy_type` stays in `coolify_server`.
 - Secrets (log drain keys and custom config, sentinel token, MaxMind key) are hidden without
   `read:sensitive`: kept from state, with `_wo` pairs. Tests use a server at
-  `COOLIFY_TEST_SSH_HOST` that is never validated, so Coolify runs nothing on it.
+  `COOLIFY_TEST_SSH_HOST` that is never validated, so Coolify runs nothing on it, except Sentinel:
+  a change of a Sentinel setting restarts Sentinel when `is_sentinel_enabled` (the default) also on
+  a server that was never validated ([ServerSetting.php#L307-L338](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/ServerSetting.php#L307),
+  `StartSentinel` checks nothing), which on the CI runner replaces the localhost server's
+  Sentinel. The Sentinel tests use a server at `192.0.2.12`, which Coolify never reaches.
 - `logdrain_custom_config` and `_parser` go through `ValidFluentBitConfig`: no `lua`, `wasm`,
   `exec`, `exec_wasi`, `file` plugins, no `@INCLUDE` (only `@SET`), no `plugins_file`; the parser only
   `[PARSER]`/`[MULTILINE_PARSER]`; since v4.7.7 the config also needs `[INPUT]` with `Name forward`
