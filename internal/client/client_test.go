@@ -337,6 +337,8 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"update-scheduled-task-by-application-uuid", ScheduledTaskRequest{}},
 		{"create-scheduled-task-by-service-uuid", ScheduledTaskRequest{}},
 		{"update-scheduled-task-by-service-uuid", ScheduledTaskRequest{}},
+		{"create-s3-storage", CreateS3StorageRequest{}},
+		{"update-s3-storage-by-uuid", UpdateS3StorageRequest{}},
 	} {
 		allowed := specRequestFields(t, c.opID)
 		for _, field := range jsonFields(reflect.TypeOf(c.req)) {
