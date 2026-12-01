@@ -11,9 +11,8 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
 1. **OpenTofu in the emulator matrix.** Needs the `opentofu/setup-opentofu` action (new
    dependency: the user approves the name and version first). Run the tests with
    `TF_ACC_TERRAFORM_PATH` set to `tofu` and `TF_ACC_PROVIDER_HOST=registry.opentofu.org`.
-2. **Split `internal/provider` into packages per domain** (projects, servers, applications,
-   databases, services, envs, tags, ...) before the remaining resources: full coverage brings
-   many more files. Shared helpers and the emulator need a package that every domain imports.
+2. ~~Split `internal/provider` into packages per domain~~ **done (2026-12-01)**: layout in
+   AGENTS.md. New API areas get a new package.
 3. **Data sources** for applications, databases and services.
 4. **`moved {}` support** (`ResourceWithMoveState`) from the community providers' types, with
    a migration guide. Our names stay Coolify-native.
@@ -24,7 +23,7 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
 
 - **Sweepers.** Acceptance tests against a long-lived instance (devkit, local) can leave
   `tfacc-` objects after a failure. Add `resource.AddTestSweepers` per resource and a
-  `TestMain` that calls `resource.TestMain`, so `go test ./internal/provider -sweep=all`
+  `TestMain` that calls `resource.TestMain`, so `go test ./internal/... -sweep=all`
   deletes them. Not needed for CI (fresh Coolify per run).
 - **Request type checks with controller exceptions.** `TestRequestsMatchSpec` compares
   request types with the spec, but the controllers allow fields that the spec lacks (env vars:
@@ -41,12 +40,12 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
   timeouts (`terraform-plugin-framework-timeouts`, new dependency: tell the user the name
   and version first).
 - **Error text.** Terraform wraps long error lines at any space: match API messages with
-  `errorText("...")` (provider_test.go), which allows any whitespace between words.
+  `acctest.ErrorText("...")`, which allows any whitespace between words.
 
-## Coolify emulator (`internal/provider/coolify_emulator_test.go`)
+## Coolify emulator (`internal/emulator`)
 
-- Split per area since 2026-11-30 (`coolify_emulator_<area>_test.go`); the shared parts
-  (`readInput`, `validationErrors`, routing) are in `coolify_emulator_test.go`. Add a new area
+- One file per area (`internal/emulator/<area>.go`); the shared parts (`readInput`,
+  `validationErrors`, routing) are in `emulator.go`. Add a new area
   in its own file.
 - It copies Coolify's behavior; cite the controller lines in a comment for every rule.
 - It runs requests one at a time, so it cannot show races of the real API (example: two

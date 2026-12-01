@@ -50,7 +50,7 @@ file. First version: PostgreSQL and Redis; the other 7 follow the same pattern.
 
 `coolify_postgresql`, `coolify_redis`, `coolify_mysql`, `coolify_mariadb`, `coolify_mongodb`,
 `coolify_keydb`, `coolify_dragonfly`, `coolify_clickhouse`, `coolify_sqlite` on one
-implementation (`database_resource.go`); 110 acceptance tests green. Facts in AGENTS.md
+implementation (`internal/database`); 110 acceptance tests green. Facts in AGENTS.md
 "Databases".
 
 ## Next steps

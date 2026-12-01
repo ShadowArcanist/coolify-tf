@@ -67,8 +67,8 @@ Do not change this order without asking the user.
 
 These come from bugs that were found and fixed; do not repeat them.
 
-- **Trim check.** Every string that Coolify returns gets the `trimmed()` validator
-  (validators.go). Coolify trims all input, so a value with whitespace around it fails the
+- **Trim check.** Every string that Coolify returns gets the `common.Trimmed()` validator
+  (`internal/common/validators.go`). Coolify trims all input, so a value with whitespace around it fails the
   apply with "Provider produced inconsistent result".
 - **Empty string is null.** Map `""` from the API to null and refuse `""` in the config
   (`stringvalidator.LengthAtLeast(1)`).
@@ -80,9 +80,9 @@ These come from bugs that were found and fixed; do not repeat them.
 - **Send only allowed fields.** Request types list exactly the fields of the operation
   (`TestRequestsMatchSpec`). Check `$allowedFields` in the controller too: it can allow more
   or fewer fields than the spec.
-- **Replace check.** Add `Test<Name>_replace` with `checkRequiresReplace(t, schema, <fields>)`.
+- **Replace check.** Add `Test<Name>_replace` with `acctest.CheckRequiresReplace(t, schema, <fields>)`.
   Fields that the update endpoint does not accept need `RequiresReplace`.
 - **404 means gone** in Read (remove from state) and in Delete (success). Nothing else does.
   Use `client.IsNotFound`: it is true only for Coolify's own "... not found." answer.
-- **Plan-time validation.** Copy the controller's rules: `coolifyName()`, `coolifyDescription()`,
-  `characters(min, max)` (validators.go), patterns from `ValidationPatterns`.
+- **Plan-time validation.** Copy the controller's rules: `common.NameRules()`,
+  `common.DescriptionRules()`, `common.Characters(min, max)`, patterns from `ValidationPatterns`.

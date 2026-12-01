@@ -48,14 +48,21 @@ internal/client/             hand-written typed API client
   client.go                  Config, New, do(): auth, JSON, User-Agent, X-Devkit-Run
   errors.go                  APIError (status + message + field errors), IsNotFound
   projects.go                one file per API area: types + methods (private_keys.go, ...)
-internal/provider/
-  provider.go                provider schema and Configure (endpoint, token)
+internal/provider/           provider schema, Configure (endpoint, token, version check), the list of
+                             resources and data sources
+internal/<domain>/           one package per API area: project, privatekey, server, application,
+                             database, service, env, tag (new areas get a new package)
   <name>_resource.go         one file per resource
-  <name>_resource_test.go    test cases, run against real Coolify and the emulator
   <name>_data_source.go      one file per data source (lookups by uuid or name)
-  data_sources_test.go       data source test cases
-  coolify_emulator_test.go   Coolify emulator: in-memory Coolify API for tests (httptest), routing and shared checks
-  coolify_emulator_<area>_test.go   one file per API area (projects, private_keys, servers, applications, databases)
+  *_test.go                  package <domain>_test: test cases, run against real Coolify and the emulator
+  export_test.go             only when the tests need an unexported name: a small test view of it
+  doc.go                     package comment
+internal/common/             shared by several domains: validators (Coolify's rules), placement,
+                             limits, the tags set, value helpers (Known*Pointer, Values, NullValue)
+internal/acctest/            shared test helpers: ProviderFactories, PreCheck, Client, ErrorText,
+                             CheckRequiresReplace, emulator setups, configs that other domains build on
+internal/emulator/           Coolify emulator: in-memory Coolify API for tests (httptest); emulator.go
+                             has routing and shared checks, one file per API area
 examples/                    examples used by the docs
 docs/                        generated, do not edit by hand
 tools/                       pinned tools (tfplugindocs, golangci-lint)
@@ -87,7 +94,9 @@ The client sends `Authorization: Bearer <token>`, `Accept: application/json`,
    - Add the operation ids to `TestRequestsMatchSpec` in `internal/client/client_test.go`.
      If the spec is wrong and the controller accepts a field the spec lacks, say so in the
      PR and handle it explicitly in the test.
-3. Resource (`internal/provider/<name>_resource.go`), copy `project_resource.go`:
+3. Resource (`internal/<domain>/<name>_resource.go`, a new package for a new API area), copy
+   `internal/project/project_resource.go`. Shared parts come from `internal/common`; a test
+   that needs another domain's config uses `internal/acctest` (put it there if it is missing).
    - `uuid`: Computed + `UseStateForUnknown()`.
    - Fields the API cannot change after create: `RequiresReplace()`.
    - Secrets: `Sensitive: true`.
@@ -100,10 +109,11 @@ The client sends `Authorization: Bearer <token>`, `Accept: application/json`,
    - Delete: DELETE; treat 404 as success.
    - Import: `ImportStatePassthroughID` on `uuid`.
    - Normalise what Coolify normalises (see quirks), so the second plan is empty.
-4. Register it in `CoolifyProvider.Resources`.
-5. Coolify emulator: add the endpoints to `coolify_emulator_test.go`, copying the controller
-   (allowed fields, validation messages, status codes, answer shapes).
-6. Tests (`<name>_resource_test.go`), see below.
+4. Register it in `CoolifyProvider.Resources` (`internal/provider/provider.go`).
+5. Coolify emulator: add the endpoints to `internal/emulator/` (a new `<area>.go` and a route in
+   `emulator.go`), copying the controller (allowed fields, validation messages, status codes,
+   answer shapes).
+6. Tests (`<name>_resource_test.go`, `package <domain>_test`), see below.
 7. Example `examples/resources/coolify_<name>/resource.tf`, `import.sh` and `import-by-string-id.tf`
    (an `import` block), then `go generate ./...`.
 8. Run the checks in "Before you commit".
@@ -118,7 +128,7 @@ Every resource must pass these checks. The devkit shows them per resource.
 | read | state equals what the API returns | `ConfigStateChecks` on every attribute, `testCheck…MatchesAPI` |
 | idempotent | second plan is empty | framework plan after apply + `PostApplyPostRefresh: ExpectEmptyPlan()` |
 | update | updatable fields update in place | step with `ExpectResourceAction(..., Update)`, uuid unchanged (`statecheck.CompareValue`) |
-| replace | create-only fields plan a replace, all others update in place | `checkRequiresReplace(t, schema, <create-only fields>)` in `Test<Name>_replace`; with such fields also a step with `ExpectResourceAction(..., DestroyBeforeCreate)` |
+| replace | create-only fields plan a replace, all others update in place | `acctest.CheckRequiresReplace(t, schema, <create-only fields>)` in `Test<Name>_replace`; with such fields also a step with `ExpectResourceAction(..., DestroyBeforeCreate)` |
 | import | import by uuid equals the created state | `ImportState` + `ImportStateVerify` + `ImportStateVerifyIdentifierAttribute: "uuid"` |
 | delete | destroy removes it, GET is 404 after | `CheckDestroy` expects `client.IsNotFound` |
 | disappears | deleted in the UI means plan creates it again | `Check` deletes it via API, `ExpectNonEmptyPlan: true`, plan action Create |
@@ -131,25 +141,27 @@ Every resource must pass these checks. The devkit shows them per resource.
   It runs twice:
   - `TestAcc<Name>_<case>` with `resource.Test`: real Coolify, needs `TF_ACC=1`,
     `COOLIFY_ENDPOINT`, `COOLIFY_TOKEN`. Skipped otherwise.
-  - `Test<Name>_<case>` with `resource.UnitTest` after `newCoolifyEmulator(t)`: the Coolify emulator,
-    always runs with `go test ./...`.
+  - `Test<Name>_<case>` with `resource.UnitTest` after `emulator.New(t)` (or
+    `acctest.NewDestinationTestEmulator(t)` when the case needs the localhost server): the Coolify
+    emulator, always runs with `go test ./...`.
   The case reads endpoint and token from the environment, so the same steps hit both.
 - Case names: `_basic` (create, read, idempotent, delete), `_update`, `_replace`, `_import`,
-  `_disappears`. `_replace` is a schema test (`checkRequiresReplace`) when the resource has no
-  create-only fields. Extra tests: `_validation`, `_schema`, `_readBackFails` (emulator).
+  `_disappears`. `_replace` is a schema test (`acctest.CheckRequiresReplace`) when the resource has no
+  create-only fields. Extra tests: `_validation`, `_schema`, `_readBackFails` (emulator,
+  `emu.FailNextReadBack()` and `emu.Count(kind)`).
 - Data sources: `Test(Acc)<Name>DataSource_basic` (by uuid and by name, equal to the resource)
   and `_notFound` (unknown name, two objects with one name, wrong lookup attributes). Names are
-  not unique in Coolify: a name lookup lists and needs exactly one match (`findByName`). The
+  not unique in Coolify: a name lookup lists and needs exactly one match (`common.FindByName`). The
   destroy at the end of a test runs with the last step's config, so keep a failing data source
   out of the last step.
-- Names of real resources start with `tfacc-` (`acctest.RandomWithPrefix("tfacc")`) so
-  leftovers are easy to find and delete.
-- Checks that call the API use `testClient(t)` (same env as the provider).
+- Names of real resources start with `tfacc-` (`tfacctest.RandomWithPrefix("tfacc")`, HashiCorp's
+  `helper/acctest` imported as `tfacctest`) so leftovers are easy to find and delete.
+- Checks that call the API use `acctest.Client(t)` (same env as the provider).
 - The Coolify emulator copies Coolify: if you change it, cite the controller lines in a comment.
 - Commands:
   ```shell
   go test ./... -count=1                                   # unit + emulator tests
-  TF_ACC=1 go test ./internal/provider -run TestAccProject -count=1 -v   # real Coolify
+  TF_ACC=1 go test ./internal/... -run TestAccProject -count=1 -v      # real Coolify
   ```
 
 ## Coolify API quirks (v4.7.10)
@@ -177,11 +189,11 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
    [HasSafeStringAttribute.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Traits/HasSafeStringAttribute.php).
    So: model "no value" as null in Terraform, map `""` from the API to null, and reject
    `""` in config (`stringvalidator.LengthAtLeast(1)`), otherwise plans never settle. Add
-   `trimmed()` (validators.go) to every string that Coolify returns: a value with whitespace
+   `common.Trimmed()` (`internal/common/validators.go`) to every string that Coolify returns: a value with whitespace
    around it comes back trimmed and the apply fails with "Provider produced inconsistent result".
    Copy Coolify's rules into plan-time validators, so users see the error before any request:
-   `coolifyName()` for fields with `ValidationPatterns::nameRules()`, `coolifyDescription()` for
-   `descriptionRules()`, `characters(min, max)` for Laravel's `min`/`max` (it counts characters;
+   `common.NameRules()` for fields with `ValidationPatterns::nameRules()`, `common.DescriptionRules()`
+   for `descriptionRules()`, `common.Characters(min, max)` for Laravel's `min`/`max` (it counts characters;
    `stringvalidator.LengthBetween` counts bytes).
 5. **Some fields are base64 in the request.** The API rejects plain text with
    422 `"The <field> should be base64 encoded."`:
@@ -463,7 +475,7 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
 - Create answers `{uuid}` (plus the URLs with `read:sensitive`).
 - The resources keep the placement, the passwords and the configuration files from the state;
   `is_public` is sent only when it changes.
-- One implementation serves all 9 types (`database_resource.go`): a `databaseKind` lists the
+- One implementation serves all 9 types (`internal/database`): a `databaseKind` lists the
   readable fields, the secrets (each with a write-only pair) and the configuration file of a type;
   `client.DatabaseTypeFields` lists the request fields, checked against the spec. A new type is a
   new `databaseKinds` entry, a constructor, a `dbType` in the tests and the emulator defaults.
@@ -499,7 +511,7 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
 
 ### Environment variables
 
-- One implementation serves all 7 resources (`env_resource.go`): an `envKind` names the
+- One implementation serves all 7 resources (`internal/env`): an `envKind` names the
   parents, the list path, whether the variable is shared (integer `id`) or a resource variable
   (`uuid`), and whether it has the application flags.
 - Resource variables (`/applications|databases|services/{uuid}/envs`): create answers `{uuid}`,
@@ -525,9 +537,9 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
 - `coolify_tag` ([TagsController.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/TagsController.php)):
   only `name`; Coolify stores `strtolower(trim(strip_tags(name)))`, 2 to 255 characters, so the
   provider refuses upper case (A-Z only: PHP's `strtolower` changes nothing else) and `<`
-  (`tagName()`). Create (201) and update answer the tag; 409 when the name is taken. No GET of
+  (`common.TagName()`). Create (201) and update answer the tag; 409 when the name is taken. No GET of
   one tag: Read lists `/tags`. Delete removes the tag from all resources.
-- The `tags` set of applications, databases and services (`resource_tags.go`): create takes
+- The `tags` set of applications, databases and services (`internal/common/tags.go`): create takes
   `tags` in the body (in `Placement`). Create and update only add tags
   ([HandlesTagsApi.php#L130](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/Concerns/HandlesTagsApi.php#L130),
   `syncWithoutDetaching`), so a change goes through `POST /<kind>/{uuid}/tags` (`tag_names`)
