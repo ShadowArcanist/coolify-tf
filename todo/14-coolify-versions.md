@@ -1,8 +1,8 @@
-# 14 Coolify versions (next phase, decide with the user)
+# 14 Coolify versions
 
-The provider is written and tested for v4.7.10 (`client.TestedVersion`, api/README.md). Configure
-warns when Coolify is older. After full coverage the user wants to support older Coolify
-versions and to follow new ones (2026-12-01). Facts for the decisions:
+The provider supports Coolify v4.5.1 (`client.MinimumVersion`) to v4.7.10 (`client.TestedVersion`,
+api/README.md) and refuses older versions. CI runs the acceptance tests on v4.5.3, v4.6.0 and
+v4.7.10.
 
 ## Newer: v4.8.0-rc.1 (in testing, spec diff 2026-12-01)
 
@@ -25,22 +25,42 @@ changed. What touches the provider:
 
 None of the operations the provider uses is removed.
 
-## Older
+## Older: v4.5 and v4.6 (decided and done 2026-12-01)
 
-Specs in the devkit: v4.4.1, v4.4.6, v4.7.10. Between v4.4.6 and v4.7.10 most of today's
-resources were added or changed (token abilities like `delete`, environment `uuid`s, many
-fields). The community provider `coolify-terraform` claims 4.1 to 4.8 with checks per version.
+The user decided: minimum v4.5, CI tests every minor version (v4.5.3, v4.6.0, v4.7.10). The
+minimum is v4.5.1, because on v4.5.0 an env var update without `value` clears the value (and
+sets `is_literal` of an application variable to false); the provider leaves out an unchanged
+value. Rules and helpers: AGENTS.md "Coolify versions". Facts from the controllers and
+routes/api.php at the three tags (research 2026-12-01):
 
-## Decide with the user
+| Item | Needs |
+|---|---|
+| `coolify_application.gitea_app`, data source `coolify_gitea_app` | 4.7 |
+| `coolify_application.git_https_username`, `git_https_password` (+ `_wo`) | 4.6 |
+| `coolify_application.is_auto_cancel_queued_deployments_enabled`, `is_auto_cancel_building_deployments_enabled`, `include_network_hosts_in_build`, `is_image_scan_enabled` | 4.7 |
+| `coolify_application.ports_mappings` other than `host:container[,...]` (IP, range, `/proto`) | 4.6 |
+| `delete_backups = true` (application, databases, service) | 4.7 (before: ignored; a destroy always deletes the volume backups, never the database dumps) |
+| `coolify_integration_token`, `coolify_<kind>_dns`, `coolify_dns_zone`, `coolify_sync_dns_zones` | 4.6 |
+| `coolify_<kind>_secret_manager`, `coolify_<kind>_secret_manager_keys`, `coolify_import_secret_manager_keys` | 4.6 |
+| `coolify_s3_storage.type` other than s3, `skip_tls_verification = true`, `private_key_uuid` | 4.7 |
+| `coolify_server_image_scanning` | 4.7; `image_scan_memory_mb` 4.7.2; `image_scan_syft_timeout`, `image_scan_grype_timeout`, `image_scan_cpus` 4.7.3 |
+| `coolify_<kind>_scheduled_task.use_shell = false` | 4.7 |
+| `coolify_team.scan_images_on_new_servers`, the `image_vulnerabilities_*` notification attributes, the `resend_from_*` / `notification_from_*` email attributes | 4.7 |
+| everything else | 4.5 |
 
-1. **Minimum version.** Options: only the newest minor (4.7.x, then 4.8.x), or a range (4.4 to
-   newest) with per-version behaviour (fields and resources that refuse older versions with a
-   clear error instead of a 404/422).
-2. **How to follow new versions.** A CI matrix of acceptance tests over the supported versions
-   (one throwaway Coolify per version, `coolify-up.sh` already takes the version from
-   api/README.md), and a scheduled job that diffs the newest release spec.
-3. **Release candidates.** Whether rc versions get their own provider builds (e.g. a `-rc`
-   provider version tested against the rc), and how features of an rc (ntfy, influxdb) are
-   gated until the release.
-4. **Per-version code.** The client knows the instance version (`Client.Version`): attributes
-   that need a newer Coolify can fail at plan time with "needs Coolify >= X".
+Other differences:
+- Token abilities: `delete` exists since v4.6.0 (a migration gives it to every `write` token).
+  On v4.5 every DELETE needs `write`, and deleting an application, database or service needs
+  `deploy`.
+- `API_FAILED_REQUEST_RATE_LIMIT` and the failed-request throttle exist only since v4.7.
+- Before v4.7 the root user seeder checks the email's mail DNS records (`coolify-up.sh` creates
+  the root user itself when the seeder skipped it).
+- Before v4.7 a skipped deploy ("already queued") answers a deployment uuid that does not exist.
+- The default database images changed in v4.7 (valkey for redis, postgres 18, ...).
+- Coolify v4.7 validates more strictly (names, descriptions, health checks, git URLs); the
+  provider copies the v4.7 rules, which are safe on older versions.
+
+## Decide with the user (open)
+
+1. **Release candidates.** Proposal in todo/11-release.md (release branches, provider semver).
+2. **Following new versions.** A scheduled job that diffs the newest release spec (not built).

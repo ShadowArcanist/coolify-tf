@@ -242,7 +242,8 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
 10. **Errors.** Missing token: 401 `"Unauthenticated."`; token of another team: 400
     `"Invalid token."` ([api.php#L41-L44](https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/api.php#L41-L44));
     missing ability: 403 `"Missing required permissions: <ability>"`. Every `DELETE` needs the
-    `delete` ability (since v4.7; before it was `write`), create and update need `write`,
+    `delete` ability (since v4.6.0; on v4.5 every `DELETE` needs `write`, and deleting an
+    application, database or service also `deploy`), create and update need `write`,
     reads need `read`; `root` allows all. A token limited to some projects gets 403 on routes
     outside them. API disabled or IP not allowed: 403
     ([ApiAbility.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Middleware/ApiAbility.php),
@@ -261,12 +262,31 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
     only for Coolify's own answer, a JSON `message` such as "Project not found.": not for a
     proxy's HTML page or Laravel's "The route ... could not be found." (a Coolify without the
     route). The client reads at most 32 MiB of an answer.
-13. **Versions.** `client.TestedVersion` is the tag of `api/README.md` (a test keeps them equal).
-    Configure reads `GET /version` (plain text, `read` ability) and warns when Coolify is older;
-    a newer Coolify gets no warning.
+13. **Versions.** The provider supports Coolify v4.5.1 (`client.MinimumVersion`) to the newest
+    release (`client.TestedVersion`, the tag of `api/README.md`; a test keeps them equal). See
+    "Coolify versions" below.
 12. **The spec is not exact.** It references `#/components/responses/403` without defining
     it, most fields are optional and untyped beyond `string`, and response schemas list
     fewer fields than the API returns. Trust the controller.
+
+### Coolify versions
+
+Decided with the user 2026-12-01: the minimum is v4.5 (from v4.5.1: an env var update on v4.5.0
+clears the value when the request has none), CI tests the newest patch of each minor version.
+Facts from the controllers at v4.5.3, v4.6.0 and v4.7.10 are in todo/14-coolify-versions.md.
+
+- Configure reads `GET /version` once (plain text, `read` ability, cached in the client) and
+  refuses a Coolify older than `client.MinimumVersion`. A version it cannot read is not checked.
+- An item that a later Coolify added calls `common.RequireVersion` in Configure: Terraform stops
+  at plan time with "coolify_x needs Coolify vX or newer; the instance runs vY" instead of a 404
+  at apply. An attribute calls `common.RequireAttributeVersions` in ModifyPlan with a
+  `VersionedAttribute` (`Needs` for only some values, e.g. `delete_backups = true`).
+- Requests must work on every supported version: do not send a field that an older Coolify
+  refuses ("This field is not allowed.") unless the user set it (then it is gated), and read
+  answer fields that an older Coolify lacks as pointers (null, not `false`).
+- Tests: the emulator answers the routes of `TestedVersion`; `SetVersion` changes only its
+  `GET /version`, for the plan-time checks. Acceptance tests of a newer item call
+  `acctest.SkipBelow(t, "4.x.0")`.
 
 ### Projects
 
@@ -966,10 +986,13 @@ jactionlint           # only when .github/ changed (profile in .github/jactionli
 
 `.github/workflows/test.yaml` runs every check above on each pull request and push to main,
 the emulator tests on Terraform 1.14 to 1.17 and OpenTofu 1.13, and the acceptance tests against a throwaway
-Coolify that the job starts on its own runner (`.github/scripts/coolify-up.sh`: the version and
-commit of `api/README.md`, files from that commit, a token with `read`, `write` and `delete`).
-No test job uses a secret, so pull requests from forks get the same checks. Moving to a new
-Coolify version (new `api/openapi.json` and table) also moves the acceptance tests to it.
+Coolify that the job starts on its own runner (`.github/scripts/coolify-up.sh`: files from the
+release's commit, a token with `read`, `write` and `delete`; on v4.5 `read`, `write`, `deploy`
+and `COOLIFY_TEST_DEPLOY=1`), once for each supported Coolify minor version (the matrix in
+`test.yaml`: the newest patch and its full commit). The `migration` job runs the end-to-end
+migration test in a job of its own (it runs a third-party provider). No test job uses a secret,
+so pull requests from forks get the same checks. A new Coolify version: new `api/openapi.json`
+and table, and a new line in the matrix.
 `release.yaml` runs on a version tag: the tests, then GoReleaser with GPG signing and build
 provenance attestations. Rules for every workflow change (`jactionlint` enforces most):
 

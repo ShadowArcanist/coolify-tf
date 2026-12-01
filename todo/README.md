@@ -27,7 +27,7 @@ it. The spec is not exact (AGENTS.md, quirk 12): the controller is the truth.
 | Operations that are not resources (deploy, start, logs) | done: 14 actions | [09-actions-and-out-of-scope.md](09-actions-and-out-of-scope.md) |
 | CI test infrastructure for servers and deploys | todo, blocks 02/04/05/06 acceptance | [10-ci-test-infrastructure.md](10-ci-test-infrastructure.md) |
 | Migration from the community providers (`moved {}`, guide) | done; open: end-to-end test in CI | [13-migration.md](13-migration.md) |
-| Other Coolify versions (older, v4.8, rc) | next: decide with the user | [14-coolify-versions.md](14-coolify-versions.md) |
+| Other Coolify versions (older, v4.8, rc) | v4.5 to v4.7 done (CI matrix); v4.8 and rc open | [14-coolify-versions.md](14-coolify-versions.md) |
 | First release (GPG, environment, rulesets, Registry) | todo | [11-release.md](11-release.md) |
 | Provider and tooling gaps (devkit, emulator, upgrades) | todo | [12-provider-and-tooling.md](12-provider-and-tooling.md) |
 
