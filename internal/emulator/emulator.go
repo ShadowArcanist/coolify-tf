@@ -92,6 +92,8 @@ type Emulator struct {
 
 	secretManagerLinks map[string]*emulatedSecretManagerLink // by parent, e.g. applications/<uuid>
 	secretManagerKeys  map[string][]string                   // remote keys by token secret
+	cloudServers       map[string]*emulatedCloudServer       // by server uuid; the server is in servers too
+	cloudMachines      map[string][]any                      // ids of the machines at each cloud
 }
 
 type emulatedProject struct {
@@ -304,6 +306,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 		f.routeStorage,
 		f.routeDNS,
 		f.routeTags,
+		f.routeCloudServer,
 		f.routeCloud,
 		f.routeS3Storages,
 		f.routeIntegrationTokens,
