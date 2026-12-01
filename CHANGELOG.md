@@ -66,6 +66,9 @@ FEATURES:
 * **New Resource:** `coolify_application_destination`
 * **New Resource:** `coolify_service_application`
 * **New Resource:** `coolify_service_database`
+* **New Resource:** `coolify_application_secret_manager`
+* **New Resource:** `coolify_service_secret_manager`
+* **New Resource:** `coolify_database_secret_manager`
 * **Tags:** a `tags` set on `coolify_application`, the database resources and `coolify_service`
 * **New Data Source:** `coolify_project`
 * **New Data Source:** `coolify_project_environment`
@@ -82,3 +85,6 @@ FEATURES:
 * **New Data Source:** `coolify_cloud_token`
 * **New Data Source:** `coolify_cloud_init_script`
 * **New Data Source:** `coolify_dns_zone`
+* **New Data Source:** `coolify_application_secret_manager_keys`
+* **New Data Source:** `coolify_service_secret_manager_keys`
+* **New Data Source:** `coolify_database_secret_manager_keys`
