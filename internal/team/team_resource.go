@@ -22,7 +22,7 @@ var NewTeamResource = common.NewSettingsResource(common.SettingsSpec{
 		{Name: "is_build_server_fallback_enabled", Kind: common.SettingsBool, Description: "Whether deployments can fall back to " +
 			"the deployment server when no usable dedicated build server is available. Coolify's default: `true`."},
 		{Name: "scan_images_on_new_servers", Kind: common.SettingsBool, Description: "Whether Coolify turns on image scanning " +
-			"for servers that are added to the team from now on. Coolify's default: `false`."},
+			"for servers that are added to the team from now on. Coolify's default: `false`.", Minimum: "4.7.0"},
 	},
 	Get:    (*client.Client).GetTeam,
 	Update: (*client.Client).UpdateTeam,

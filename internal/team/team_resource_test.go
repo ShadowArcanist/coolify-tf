@@ -97,7 +97,6 @@ func testTeamBasic(t *testing.T) tfresource.TestCase {
 					statecheck.ExpectKnownValue(teamAddr, tfjsonpath.New("name"), knownvalue.NotNull()),
 					statecheck.ExpectKnownValue(teamAddr, tfjsonpath.New("personal_team"), knownvalue.NotNull()),
 					statecheck.ExpectKnownValue(teamAddr, tfjsonpath.New("is_build_server_fallback_enabled"), knownvalue.Bool(true)),
-					statecheck.ExpectKnownValue(teamAddr, tfjsonpath.New("scan_images_on_new_servers"), knownvalue.NotNull()),
 				},
 				Check: checkTeamMatchesAPI(t),
 			},
@@ -106,20 +105,26 @@ func testTeamBasic(t *testing.T) tfresource.TestCase {
 }
 
 // testTeamUpdate: the settings change in place; the last step sets Coolify's defaults again.
+// scanImages also manages scan_images_on_new_servers, which needs Coolify v4.7.
 func testTeamUpdate(t *testing.T, scanImages bool) tfresource.TestCase {
 	step := func(fallback, scan bool, action plancheck.ResourceActionType) tfresource.TestStep {
+		config := fmt.Sprintf("is_build_server_fallback_enabled = %t", fallback)
+		checks := []statecheck.StateCheck{
+			statecheck.ExpectKnownValue(teamAddr, tfjsonpath.New("id"), knownvalue.StringExact("team")),
+			statecheck.ExpectKnownValue(teamAddr, tfjsonpath.New("is_build_server_fallback_enabled"), knownvalue.Bool(fallback)),
+		}
+		if scanImages {
+			config += fmt.Sprintf("\n  scan_images_on_new_servers = %t", scan)
+			checks = append(checks, statecheck.ExpectKnownValue(teamAddr, tfjsonpath.New("scan_images_on_new_servers"), knownvalue.Bool(scan)))
+		}
 		return tfresource.TestStep{
-			Config: testTeamConfig(fmt.Sprintf("is_build_server_fallback_enabled = %t\n  scan_images_on_new_servers = %t", fallback, scan)),
+			Config: testTeamConfig(config),
 			ConfigPlanChecks: tfresource.ConfigPlanChecks{
 				PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(teamAddr, action)},
 				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 			},
-			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue(teamAddr, tfjsonpath.New("id"), knownvalue.StringExact("team")),
-				statecheck.ExpectKnownValue(teamAddr, tfjsonpath.New("is_build_server_fallback_enabled"), knownvalue.Bool(fallback)),
-				statecheck.ExpectKnownValue(teamAddr, tfjsonpath.New("scan_images_on_new_servers"), knownvalue.Bool(scan)),
-			},
-			Check: checkTeamMatchesAPI(t),
+			ConfigStateChecks: checks,
+			Check:             checkTeamMatchesAPI(t),
 		}
 	}
 	return tfresource.TestCase{
