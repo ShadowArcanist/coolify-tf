@@ -393,6 +393,7 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"create-vultr-server", CreateVultrServerRequest{}},
 		{"create-hostinger-server", CreateHostingerServerRequest{}},
 		{"update-server-by-uuid", UpdateCloudServerRequest{}},
+		{"validate-server-by-uuid", ValidateServerRequest{}},
 	} {
 		allowed := specRequestFields(t, c.opID)
 		for _, field := range jsonFields(reflect.TypeOf(c.req)) {
