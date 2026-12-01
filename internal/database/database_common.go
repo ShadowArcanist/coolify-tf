@@ -12,7 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -106,7 +105,7 @@ func databaseAttributes(kind string) map[string]schema.Attribute {
 	for name, attribute := range common.MovablePlacementAttributes("database") {
 		attrs[name] = attribute
 	}
-	for name, attribute := range deleteOptionAttributes() {
+	for name, attribute := range common.DeleteOptionAttributes("database", false) {
 		attrs[name] = attribute
 	}
 	return attrs
@@ -124,51 +123,6 @@ func computedInt64(description string, minimum int64) schema.Int64Attribute {
 		MarkdownDescription: description, Optional: true, Computed: true,
 		Validators:    []validator.Int64{int64validator.AtLeast(minimum)},
 		PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
-	}
-}
-
-// deleteOptions are the attributes that only change what a destroy removes, with their defaults:
-// the volumes and backups stay, because they hold the data. They are sent as the query options of
-// DELETE /databases/{uuid}.
-var deleteOptions = []struct {
-	name, description string
-	value             bool
-}{
-	{"delete_volumes", "Whether a destroy (also a replace) deletes the Docker volumes of the database, with its data. Default: `false`: the " +
-		"volumes stay on the server, so a destroy by mistake loses no data, and Coolify forgets them (remove them on the server, or set " +
-		"this to `true` and apply before the destroy). A server whose docker cleanup deletes unused volumes deletes them too.", false},
-	{"delete_backups", "Whether a destroy deletes the backup files of the database, on the server and on S3. Default: `false`.", false},
-	{"delete_configurations", "Whether a destroy deletes the configuration files of the database on the server. Default: `true`.", true},
-	{"docker_cleanup", "Whether a destroy runs a docker cleanup on the server when its disk usage is at or above its cleanup threshold. Default: `true`.", true},
-}
-
-func deleteOptionAttributes() map[string]schema.Attribute {
-	attrs := map[string]schema.Attribute{}
-	for _, o := range deleteOptions {
-		attrs[o.name] = schema.BoolAttribute{
-			MarkdownDescription: o.description + " Only the state changes when you change it; the value in the state at the destroy counts.",
-			Optional:            true,
-			Computed:            true,
-			Default:             booldefault.StaticBool(o.value),
-		}
-	}
-	return attrs
-}
-
-// deleteOptionsFrom returns the delete options of the state; a missing value (a state of an older
-// provider version) is the default.
-func deleteOptionsFrom(v common.Values) client.DeleteOptions {
-	value := func(name string) bool {
-		for _, o := range deleteOptions {
-			if o.name == name && (v.Bool(name).IsNull() || v.Bool(name).IsUnknown()) {
-				return o.value
-			}
-		}
-		return v.Bool(name).ValueBool()
-	}
-	return client.DeleteOptions{
-		DeleteVolumes: value("delete_volumes"), DeleteBackups: value("delete_backups"),
-		DeleteConfigurations: value("delete_configurations"), DockerCleanup: value("docker_cleanup"),
 	}
 }
 

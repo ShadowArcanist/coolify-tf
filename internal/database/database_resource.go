@@ -269,9 +269,9 @@ func (r *databaseResource) stateFrom(ctx context.Context, db *client.Database, p
 		delete(m, "internal_db_url")
 		delete(m, "external_db_url")
 	}
-	options := deleteOptionsFrom(prior)
-	m["delete_volumes"], m["delete_backups"] = types.BoolValue(options.DeleteVolumes), types.BoolValue(options.DeleteBackups)
-	m["delete_configurations"], m["docker_cleanup"] = types.BoolValue(options.DeleteConfigurations), types.BoolValue(options.DockerCleanup)
+	for name, v := range common.DeleteOptionsState(prior, false) {
+		m[name] = v
+	}
 	for _, f := range r.kind.fields {
 		m[f.name] = types.StringNull()
 		if v, ok := db.Extra[f.name]; ok && v != nil {
@@ -425,7 +425,7 @@ func (r *databaseResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.DeleteDatabase(ctx, uuid.ValueString(), deleteOptionsFrom(state)); err != nil && !client.IsNotFound(err) {
+	if err := r.client.DeleteDatabase(ctx, uuid.ValueString(), common.DeleteOptionsFrom(state)); err != nil && !client.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting "+r.kind.title+" database", err.Error())
 	}
 }
