@@ -2,6 +2,7 @@ package serversetting_test
 
 import (
 	"fmt"
+	"os"
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
@@ -176,5 +177,68 @@ func testSentinelFields(t *testing.T, s settingType) tfresource.TestCase {
 	return testCase(t,
 		step(true, 5, 3, 10, 14, 1, plancheck.ResourceActionCreate),
 		step(false, 10, 0, 7, 7, 2, plancheck.ResourceActionUpdate),
+	)
+}
+
+// TestAccServerDockerCleanup_values sets each kind of frequency (a name, an @ name, a cron
+// expression), the threshold at both ends and every flag on and off. Turning on
+// delete_unused_volumes needs the deploy permission: without it the case leaves it out.
+func TestAccServerDockerCleanup_values(t *testing.T) {
+	tfresource.Test(t, testDockerCleanupValues(t, os.Getenv(acctest.EnvTestDeploy) != ""))
+}
+
+func TestServerDockerCleanup_values(t *testing.T) {
+	acctest.NewDestinationTestEmulator(t).AllowDeploy()
+	tfresource.UnitTest(t, testDockerCleanupValues(t, true))
+}
+
+// testDockerCleanupValues: Coolify stores the cron expression of a named frequency; the state
+// keeps the configured form, and the second plan is empty.
+func testDockerCleanupValues(t *testing.T, volumes bool) tfresource.TestCase {
+	s := dockerCleanupType
+	step := func(frequency, cron string, threshold int, on bool, action plancheck.ResourceActionType) tfresource.TestStep {
+		values := map[string]any{"force_docker_cleanup": on, "delete_unused_networks": on, "disable_application_image_retention": on}
+		if volumes {
+			values["delete_unused_volumes"] = on
+		}
+		body := fmt.Sprintf("  docker_cleanup_frequency = %q\n  docker_cleanup_threshold = %d\n", frequency, threshold)
+		checks := map[string]knownvalue.Check{
+			"docker_cleanup_frequency": knownvalue.StringExact(frequency), "docker_cleanup_threshold": knownvalue.Int64Exact(int64(threshold)),
+		}
+		for name, v := range values {
+			body += fmt.Sprintf("  %s = %t\n", name, v)
+			checks[name] = knownvalue.Bool(v.(bool))
+		}
+		values["docker_cleanup_frequency"], values["docker_cleanup_threshold"] = cron, float64(threshold)
+		return tfresource.TestStep{
+			Config: settingConfig(t, s, body),
+			ConfigPlanChecks: tfresource.ConfigPlanChecks{
+				PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(s.addr(), action)},
+				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+			},
+			ConfigStateChecks: settingChecks(s, checks),
+			Check: func(st *terraform.State) error {
+				uuid, err := serverUUID("coolify_server.test")(st)
+				if err != nil {
+					return err
+				}
+				got, err := acctest.Client(t).GetServerSetting(t.Context(), uuid, s.path)
+				if err != nil {
+					return err
+				}
+				for name, want := range values {
+					if got[name] != want {
+						return fmt.Errorf("API %s = %v, want %v", name, got[name], want)
+					}
+				}
+				return nil
+			},
+		}
+	}
+	return testCase(t,
+		step("hourly", "0 * * * *", 1, true, plancheck.ResourceActionCreate),
+		step("@weekly", "0 0 * * 0", 99, false, plancheck.ResourceActionUpdate),
+		step("*/30 2 * * 1-5", "*/30 2 * * 1-5", 50, true, plancheck.ResourceActionUpdate),
+		step("monthly", "0 0 1 * *", 80, false, plancheck.ResourceActionUpdate),
 	)
 }
