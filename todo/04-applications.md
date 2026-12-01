@@ -84,7 +84,8 @@ AGENTS.md "Applications".
 
 GitHub/Gitea app sources, about 70 more attributes, domains with ports, `noindex_domains`,
 `autogenerate_domain`, move in place, destroy options. Facts in AGENTS.md "Applications: the whole
-API". Open: `docker_compose_raw` / `docker_compose_domains` and `force_domain_override`.
+API". Compose domains and `force_domain_override` done too. Open: switching an existing app to
+`dockercompose` (Coolify loads the compose file only on create or deploy).
 
 ## Next steps (as written before)
 

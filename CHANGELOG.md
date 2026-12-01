@@ -17,7 +17,7 @@ FEATURES:
 * **New Resource:** `coolify_project_environment`
 * **New Resource:** `coolify_server`
 * **New Resource:** `coolify_server_destination`
-* **New Resource:** `coolify_application` (Docker image, public git repository, Dockerfile, deploy key, GitHub app and Gitea app sources; about 90 attributes; domains with ports; moves between environments in place; destroy options that keep volumes by default)
+* **New Resource:** `coolify_application` (Docker image, public git repository, Dockerfile, deploy key, GitHub app and Gitea app sources; about 90 attributes; domains with ports; moves between environments in place; destroy options that keep volumes by default; `docker_compose_domains`; `force_domain_override`)
 * **New Resource:** `coolify_postgresql`
 * **New Resource:** `coolify_redis`
 * **New Resource:** `coolify_mysql`

@@ -40,6 +40,9 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
 
 ## Coolify emulator (`internal/emulator`)
 
+- Two domain-conflict checks copy two controller paths: `application_compose.go`
+  (applications) and `serviceURLConflicts` in `services.go`. Share one helper when they change.
+
 - One file per area (`internal/emulator/<area>.go`); the shared parts (`readInput`,
   `validationErrors`, routing) are in `emulator.go`. Add a new area
   in its own file.

@@ -472,8 +472,19 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
   answers 404 outside dev: a server change stays a replace.
 - Destroy options are query options of DELETE: the provider defaults `delete_volumes` to **false**
   (Coolify: true), so a destroy or a replace never deletes data; the rest keep Coolify's
-  defaults. Open: `docker_compose_raw`/`docker_compose_domains` (filled by an async job after
-  create) and `force_domain_override`.
+  defaults.
+- `docker_compose_domains` (`application_compose.go`): create stores it without a compose file and
+  queues `LoadComposeFile`, which clones the repository and writes `docker_compose_raw`; until
+  then an update answers 422 "Cannot set docker_compose_domains without docker_compose_raw" (nothing
+  saved): the provider retries for up to 60 s ([#L3925-L3933](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L3925)). Update keeps only
+  services of the compose file; a missing `redirect` key keeps the old redirect. GET returns it as
+  a JSON string without ports. `docker_compose_raw` is not an attribute: the job overwrites it,
+  update does not take it, GET hides it. A compose app gets 422 for `domains`.
+- Domain conflicts (`checkIfDomainIsAlreadyUsedViaAPI`, [domains.php#L273-L374](https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/domains.php#L273)):
+  other applications, service applications and the instance fqdn, compared without scheme, port
+  and final `/`; 409 "Domain conflicts detected. Use force_domain_override=true to proceed.". For
+  `domains` only while the server's proxy runs, for compose domains always. `force_domain_override`
+  is never stored; the provider sends it only when true.
 
 ### Databases
 
