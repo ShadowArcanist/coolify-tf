@@ -56,6 +56,12 @@ FEATURES:
 * **New Resource:** `coolify_notification_webhook`
 * **New Resource:** `coolify_team`
 * **New Resource:** `coolify_setting_email`
+* **New Resource:** `coolify_server_docker_cleanup`
+* **New Resource:** `coolify_server_log_drain`
+* **New Resource:** `coolify_server_sentinel`
+* **New Resource:** `coolify_server_image_scanning`
+* **New Resource:** `coolify_server_cloudflare_tunnel`
+* **New Resource:** `coolify_server_proxy`
 * **Tags:** a `tags` set on `coolify_application`, the database resources and `coolify_service`
 * **New Data Source:** `coolify_project`
 * **New Data Source:** `coolify_project_environment`

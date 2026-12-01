@@ -33,7 +33,7 @@ spec (v4.7.10) and need **(verify)** against the controller.
 | Team notifications: email, discord, slack, telegram, pushover, webhook **(done 2026-12-01)** | `GET/PATCH /notifications/<channel>` | 6 resources, one per channel, e.g. `coolify_notification_discord`. Many secrets (webhook URLs, tokens, SMTP password). The spec has no request body fields for these: read the controller. |
 | Instance email **(done 2026-12-01)** | `GET/PATCH /settings/email` | Instance-wide; probably needs a root token **(verify)**. |
 | Team **(done 2026-12-01)** | `GET/PATCH /team` | Only `is_build_server_fallback_enabled` and `scan_images_on_new_servers` can change; name and description are read-only. |
-| Server settings | `/servers/{uuid}/docker-cleanup`, `/log-drains`, `/sentinel`, `/image-scanning`, `/cloudflare-tunnel`, `/proxy` | `log-drains` and `sentinel` PATCH need `deploy`. Could be nested blocks of `coolify_server` or own resources: decide with the user. |
+| Server settings **(done 2026-12-01, separate resources)** | `/servers/{uuid}/docker-cleanup`, `/log-drains`, `/sentinel`, `/image-scanning`, `/cloudflare-tunnel`, `/proxy` | `log-drains` and `sentinel` PATCH need `deploy`. Could be nested blocks of `coolify_server` or own resources: decide with the user. |
 
 Pattern for a settings resource:
 
