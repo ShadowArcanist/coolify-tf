@@ -33,15 +33,23 @@ data "coolify_%s_secret_manager_keys" "test" {
 }
 
 func TestAccApplicationSecretManagerKeysDataSource_basic(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testKeysBasic(t, applicationType))
 }
 func TestAccApplicationSecretManagerKeysDataSource_notFound(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testKeysNotFound(t, applicationType))
 }
 func TestAccServiceSecretManagerKeysDataSource_basic(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testKeysBasic(t, serviceType))
 }
 func TestAccDatabaseSecretManagerKeysDataSource_notFound(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testKeysNotFound(t, databaseType))
 }
 

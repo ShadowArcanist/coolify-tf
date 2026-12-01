@@ -43,6 +43,8 @@ func TestAccGitlabAppDataSource_notFound(t *testing.T) {
 }
 
 func TestAccGiteaAppDataSource_basic(t *testing.T) {
+	acctest.SkipBelow(t, "4.7.0")
+
 	name := os.Getenv(EnvTestGiteaApp)
 	if name == "" && os.Getenv("TF_ACC") != "" {
 		t.Skipf("The Coolify API cannot create Gitea apps; set %s to the name of one to run this test.", EnvTestGiteaApp)
@@ -51,6 +53,8 @@ func TestAccGiteaAppDataSource_basic(t *testing.T) {
 }
 
 func TestAccGiteaAppDataSource_notFound(t *testing.T) {
+	acctest.SkipBelow(t, "4.7.0")
+
 	tfresource.Test(t, testGiteaAppDataSourceNotFound(t))
 }
 

@@ -30,16 +30,31 @@ import (
 
 const tokenAddr = "coolify_integration_token.test"
 
-func TestAccIntegrationToken_basic(t *testing.T)  { tfresource.Test(t, testIntegrationTokenBasic(t)) }
-func TestAccIntegrationToken_update(t *testing.T) { tfresource.Test(t, testIntegrationTokenUpdate(t)) }
-func TestAccIntegrationToken_import(t *testing.T) { tfresource.Test(t, testIntegrationTokenImport(t)) }
+func TestAccIntegrationToken_basic(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+	tfresource.Test(t, testIntegrationTokenBasic(t))
+}
+func TestAccIntegrationToken_update(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+	tfresource.Test(t, testIntegrationTokenUpdate(t))
+}
+func TestAccIntegrationToken_import(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+	tfresource.Test(t, testIntegrationTokenImport(t))
+}
 func TestAccIntegrationToken_disappears(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testIntegrationTokenDisappears(t))
 }
 func TestAccIntegrationToken_validation(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testIntegrationTokenValidation(t))
 }
 func TestAccIntegrationToken_writeOnly(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testIntegrationTokenWriteOnly(t, nil))
 }
 

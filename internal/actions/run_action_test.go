@@ -26,7 +26,10 @@ func TestAccRestartProxy_notFunctional(t *testing.T) {
 	accDeployTest(t, testRestartProxyNotFunctional)
 }
 func TestAccRunStorageBackup_basic(t *testing.T) { accDeployTest(t, testRunStorageBackupBasic) }
-func TestAccSyncDNSZones_basic(t *testing.T)     { accTest(t, testSyncDNSZonesBasic) }
+func TestAccSyncDNSZones_basic(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+	accTest(t, testSyncDNSZonesBasic)
+}
 
 func TestRunDatabaseBackup_basic(t *testing.T) {
 	emulatorTest(t, testRunDatabaseBackupBasic, true, false)

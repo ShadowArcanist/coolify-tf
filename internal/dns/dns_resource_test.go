@@ -128,39 +128,71 @@ func emulatorTest(t *testing.T, k dnsType, testCase func(*testing.T, dnsType) tf
 }
 
 func TestAccApplicationDNS_basic(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testDNSBasic(t, applicationDNSType))
 }
 func TestAccApplicationDNS_update(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testDNSUpdate(t, applicationDNSType))
 }
 func TestAccApplicationDNS_replace(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testDNSReplace(t, applicationDNSType))
 }
 func TestAccApplicationDNS_import(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testDNSImport(t, applicationDNSType))
 }
 func TestAccApplicationDNS_disappears(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testDNSDisappears(t, applicationDNSType))
 }
 func TestAccApplicationDNS_validation(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testDNSValidation(t, applicationDNSType))
 }
 func TestAccApplicationDNS_errors(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testDNSErrors(t, applicationDNSType))
 }
-func TestAccServiceDNS_basic(t *testing.T)  { tfresource.Test(t, testDNSBasic(t, serviceDNSType)) }
-func TestAccServiceDNS_update(t *testing.T) { tfresource.Test(t, testDNSUpdate(t, serviceDNSType)) }
+func TestAccServiceDNS_basic(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+	tfresource.Test(t, testDNSBasic(t, serviceDNSType))
+}
+func TestAccServiceDNS_update(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+	tfresource.Test(t, testDNSUpdate(t, serviceDNSType))
+}
 func TestAccServiceDNS_replace(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testDNSReplace(t, serviceDNSType))
 }
-func TestAccServiceDNS_import(t *testing.T) { tfresource.Test(t, testDNSImport(t, serviceDNSType)) }
+func TestAccServiceDNS_import(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+	tfresource.Test(t, testDNSImport(t, serviceDNSType))
+}
 func TestAccServiceDNS_disappears(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testDNSDisappears(t, serviceDNSType))
 }
 func TestAccServiceDNS_validation(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testDNSValidation(t, serviceDNSType))
 }
-func TestAccServiceDNS_errors(t *testing.T) { tfresource.Test(t, testDNSErrors(t, serviceDNSType)) }
+func TestAccServiceDNS_errors(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+	tfresource.Test(t, testDNSErrors(t, serviceDNSType))
+}
 
 func TestApplicationDNS_basic(t *testing.T)  { emulatorTest(t, applicationDNSType, testDNSBasic) }
 func TestApplicationDNS_update(t *testing.T) { emulatorTest(t, applicationDNSType, testDNSUpdate) }

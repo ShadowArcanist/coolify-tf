@@ -213,42 +213,68 @@ func emulatorTest(t *testing.T, k parentType, testCase func(*testing.T, parentTy
 }
 
 func TestAccApplicationSecretManager_basic(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testSourceBasic(t, applicationType))
 }
 func TestAccApplicationSecretManager_update(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testSourceUpdate(t, applicationType))
 }
 func TestAccApplicationSecretManager_replace(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testSourceReplace(t, applicationType))
 }
 func TestAccApplicationSecretManager_import(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testSourceImport(t, applicationType))
 }
 func TestAccApplicationSecretManager_disappears(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testSourceDisappears(t, applicationType))
 }
 func TestAccApplicationSecretManager_validation(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testSourceValidation(t, applicationType))
 }
 func TestAccApplicationSecretManager_errors(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testSourceErrors(t, applicationType))
 }
 func TestAccServiceSecretManager_basic(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testSourceBasic(t, serviceType))
 }
 func TestAccServiceSecretManager_import(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testSourceImport(t, serviceType))
 }
 func TestAccServiceSecretManager_disappears(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testSourceDisappears(t, serviceType))
 }
 func TestAccDatabaseSecretManager_basic(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testSourceBasic(t, databaseType))
 }
 func TestAccDatabaseSecretManager_import(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testSourceImport(t, databaseType))
 }
 func TestAccDatabaseSecretManager_disappears(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testSourceDisappears(t, databaseType))
 }
 

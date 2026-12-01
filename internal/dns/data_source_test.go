@@ -17,8 +17,13 @@ import (
 // The coolify_dns_zone tests need Cloudflare tokens, so the real runs skip without
 // acctest.CloudflareTarget. The zone that no token has is checked in testDNSValidation, which CI runs.
 
-func TestAccDNSZoneDataSource_basic(t *testing.T) { tfresource.Test(t, testDNSZoneDataSourceBasic(t)) }
+func TestAccDNSZoneDataSource_basic(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+	tfresource.Test(t, testDNSZoneDataSourceBasic(t))
+}
 func TestAccDNSZoneDataSource_notFound(t *testing.T) {
+	acctest.SkipBelow(t, "4.6.0")
+
 	tfresource.Test(t, testDNSZoneDataSourceNotFound(t))
 }
 
