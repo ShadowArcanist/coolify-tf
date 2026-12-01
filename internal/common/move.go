@@ -1,6 +1,7 @@
 package common
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -54,8 +55,11 @@ func MoveFrom(sources ...MoveSource) []resource.StateMover {
 					resp.Diagnostics.AddError("Cannot move the resource", "The state of "+src.Type+" is empty.")
 					return
 				}
+				// Numbers as written: a float64 would round ids over 2^53 and turn 1e300 into MinInt64.
 				var raw map[string]any
-				if err := json.Unmarshal(req.SourceRawState.JSON, &raw); err != nil {
+				decoder := json.NewDecoder(bytes.NewReader(req.SourceRawState.JSON))
+				decoder.UseNumber()
+				if err := decoder.Decode(&raw); err != nil {
 					resp.Diagnostics.AddError("Cannot move the resource", "Reading the state of "+src.Type+": "+err.Error())
 					return
 				}
@@ -88,8 +92,8 @@ func MoveFrom(sources ...MoveSource) []resource.StateMover {
 	}}
 }
 
-// moveValue converts a source value (a string or a JSON number) to the type of our attribute.
-// It answers false for a missing or empty value and for one that does not fit.
+// moveValue converts a source value (a string or a JSON number that is an integer) to the type of
+// our attribute. It answers false for a missing or empty value and for one that does not fit.
 func moveValue(ctx context.Context, resp *resource.MoveStateResponse, ours string, v any) (any, bool) {
 	typ, diags := resp.TargetState.Schema.TypeAtPath(ctx, path.Root(ours))
 	if diags.HasError() {
@@ -100,11 +104,16 @@ func moveValue(ctx context.Context, resp *resource.MoveStateResponse, ours strin
 	switch v := v.(type) {
 	case string:
 		s = v
-	case float64:
-		if v != math.Trunc(v) {
-			return nil, false
+	case json.Number:
+		n, err := strconv.ParseInt(v.String(), 10, 64)
+		if err != nil {
+			f, err := v.Float64() // 5.0 or 1e3
+			if err != nil || f != math.Trunc(f) || math.Abs(f) >= math.MaxInt64 {
+				return nil, false
+			}
+			n = int64(f)
 		}
-		s = strconv.FormatInt(int64(v), 10)
+		s = strconv.FormatInt(n, 10)
 	}
 	if s == "" {
 		return nil, false
