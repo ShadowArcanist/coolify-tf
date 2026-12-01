@@ -8,9 +8,11 @@ import (
 
 // S3Storage is the answer of GET /s3-storages/{uuid}: a backup storage of type s3, sftp, ftps or
 // webdav. Coolify returns key and secret only to tokens with read:sensitive; the provider never
-// reads them back, so they are not decoded.
+// reads them back, so they are not decoded. Coolify before v4.7 has only s3 storages and answers
+// without type, skip_tls_verification and private_key_uuid.
 type S3Storage struct {
-	UUID        string  `json:"uuid"`
+	UUID string `json:"uuid"`
+	// Type is "s3" also when Coolify before v4.7 answers without it (GetS3Storage).
 	Type        string  `json:"type"`
 	Name        string  `json:"name"`
 	Description *string `json:"description"`
@@ -28,9 +30,12 @@ type S3Storage struct {
 
 // CreateS3StorageRequest is the body of POST /s3-storages (operationId create-s3-storage).
 // Coolify accepts only the fields of the type: bucket, region, use_path_style_endpoint and
-// skip_tls_verification for s3, private_key_uuid for sftp.
+// skip_tls_verification for s3, private_key_uuid for sftp. Coolify before v4.7 refuses type,
+// skip_tls_verification and private_key_uuid ("This field is not allowed."), so the provider
+// sends them only when they are not the default: a missing type is s3 and a missing
+// skip_tls_verification is false at every version.
 type CreateS3StorageRequest struct {
-	Type                 string  `json:"type"`
+	Type                 string  `json:"type,omitempty"`
 	Name                 string  `json:"name"`
 	Description          *string `json:"description,omitempty"`
 	Endpoint             string  `json:"endpoint"`
@@ -87,6 +92,9 @@ func (c *Client) GetS3Storage(ctx context.Context, uuid string) (*S3Storage, err
 	var out S3Storage
 	if err := c.do(ctx, http.MethodGet, "/s3-storages/"+url.PathEscape(uuid), nil, &out); err != nil {
 		return nil, err
+	}
+	if out.Type == "" {
+		out.Type = "s3" // Coolify before v4.7 has no type.
 	}
 	return &out, nil
 }

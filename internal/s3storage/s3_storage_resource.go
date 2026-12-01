@@ -112,12 +112,13 @@ func (r *s3StorageResource) Schema(ctx context.Context, req resource.SchemaReque
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 		},
 		"type": schema.StringAttribute{
-			MarkdownDescription: "Protocol of the storage: `s3` (default), `sftp`, `ftps` or `webdav`. Changing it creates a new storage.",
-			Optional:            true,
-			Computed:            true,
-			Default:             stringdefault.StaticString("s3"),
-			Validators:          []validator.String{stringvalidator.OneOf("s3", "sftp", "ftps", "webdav")},
-			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
+			MarkdownDescription: "Protocol of the storage: `s3` (default), `sftp`, `ftps` or `webdav`. Changing it creates a new storage. " +
+				"The types other than `s3` need Coolify v4.7.",
+			Optional:      true,
+			Computed:      true,
+			Default:       stringdefault.StaticString("s3"),
+			Validators:    []validator.String{stringvalidator.OneOf("s3", "sftp", "ftps", "webdav")},
+			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 		},
 		"name": schema.StringAttribute{
 			MarkdownDescription: "Name of the storage. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`.",
@@ -160,14 +161,14 @@ func (r *s3StorageResource) Schema(ctx context.Context, req resource.SchemaReque
 		},
 		"skip_tls_verification": schema.BoolAttribute{
 			MarkdownDescription: "`s3` only: do not check the TLS certificate of the endpoint. Use it only for an endpoint with a self-signed or " +
-				"private CA certificate. Default: `false`.",
+				"private CA certificate. Default: `false`. `true` needs Coolify v4.7.",
 			Optional: true,
 			Computed: true,
 			Default:  booldefault.StaticBool(false),
 		},
 		"private_key_uuid": schema.StringAttribute{
 			MarkdownDescription: "`sftp` only: UUID of a private key of the team (not a git deploy key) to log in with instead of `secret`. " +
-				"Set this or a `secret`, not both. Coolify refuses to delete the key while the storage uses it.",
+				"Set this or a `secret`, not both. Coolify refuses to delete the key while the storage uses it. Needs Coolify v4.7.",
 			Optional:   true,
 			Validators: []validator.String{stringvalidator.LengthAtLeast(1), common.Trimmed()},
 		},
@@ -325,9 +326,25 @@ func (r *s3StorageResource) Configure(ctx context.Context, req resource.Configur
 	r.client = c
 }
 
-// ModifyPlan marks is_usable as unknown when the endpoint of an sftp storage changes and
-// is_usable is not configured: Coolify then forgets the host key and may set it to false.
+// versionedAttributes need Coolify v4.7: before it, Coolify has only s3 storages and refuses the
+// fields type, skip_tls_verification and private_key_uuid (S3StoragesController $allowedFields).
+var versionedAttributes = []common.VersionedAttribute{
+	{Name: "type", Minimum: "4.7.0", Needs: func(v attr.Value) bool {
+		s, ok := v.(types.String)
+		return ok && s.ValueString() != "s3"
+	}},
+	{Name: "skip_tls_verification", Minimum: "4.7.0", Needs: func(v attr.Value) bool {
+		b, ok := v.(types.Bool)
+		return ok && b.ValueBool()
+	}},
+	{Name: "private_key_uuid", Minimum: "4.7.0"},
+}
+
+// ModifyPlan refuses the attributes that need a newer Coolify (versionedAttributes), and marks
+// is_usable as unknown when the endpoint of an sftp storage changes and is_usable is not
+// configured: Coolify then forgets the host key and may set it to false.
 func (r *s3StorageResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	common.RequireAttributeVersions(ctx, r.client, "coolify_s3_storage", req.Config, versionedAttributes, &resp.Diagnostics)
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
 		return // Create or destroy.
 	}
@@ -361,7 +378,6 @@ func (r *s3StorageResource) Create(ctx context.Context, req resource.CreateReque
 	}
 	storageType := plan.Type.ValueString()
 	create := client.CreateS3StorageRequest{
-		Type:           storageType,
 		Name:           plan.Name.ValueString(),
 		Description:    plan.Description.ValueStringPointer(),
 		Endpoint:       plan.Endpoint.ValueString(),
@@ -372,9 +388,15 @@ func (r *s3StorageResource) Create(ctx context.Context, req resource.CreateReque
 		PrivateKeyUUID: plan.PrivateKeyUUID.ValueStringPointer(),
 		IsUsable:       common.KnownBoolPointer(plan.IsUsable),
 	}
-	if storageType == "s3" {
+	// Send type and skip_tls_verification only when they are not the default (s3 and false):
+	// Coolify before v4.7 refuses both fields (versionedAttributes).
+	if storageType != "s3" {
+		create.Type = storageType
+	} else {
 		create.UsePathStyleEndpoint = common.KnownBoolPointer(plan.UsePathStyleEndpoint)
-		create.SkipTLSVerification = common.KnownBoolPointer(plan.SkipTLSVerification)
+		if plan.SkipTLSVerification.ValueBool() {
+			create.SkipTLSVerification = plan.SkipTLSVerification.ValueBoolPointer()
+		}
 	}
 	uuid, err := r.client.CreateS3Storage(ctx, create)
 	if err != nil {
