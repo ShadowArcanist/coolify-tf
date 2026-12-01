@@ -34,7 +34,8 @@ provider "coolify" {
 | `token`    | `COOLIFY_TOKEN`      | API token (Keys & Tokens > API tokens in the Coolify UI).     |
 | `allow_insecure` | `COOLIFY_ALLOW_INSECURE` | Allow an `http` endpoint on another machine (refused without it). |
 
-See [`docs/`](docs/) for every resource.
+See [`docs/`](docs/) for every resource, data source and action (`docs/actions/`: deploy, start,
+stop, restart, validations and run-now operations, for Terraform >= 1.14).
 
 ## Developing the provider
 
@@ -53,5 +54,20 @@ export COOLIFY_ENDPOINT=https://coolify.example.com/api/v1
 export COOLIFY_TOKEN=...   # never commit this
 make testacc
 ```
+
+Some acceptance tests need more than a `read`/`write`/`delete` token or an outside account. They
+skip unless these optional variables are set (CI sets only the SSH pair):
+
+| Variables | Turn on |
+|---|---|
+| `COOLIFY_TEST_SSH_HOST`, `COOLIFY_TEST_SSH_KEY` (base64) | servers: a host Coolify can reach over SSH |
+| `COOLIFY_TEST_DEPLOY=1` | tests whose token needs the `deploy` permission (deploys, file content, log drains, ...) |
+| `COOLIFY_TEST_WRITE_SENSITIVE=1` | instance email settings (`write:sensitive`) |
+| `COOLIFY_TEST_CLOUD_PROVIDER`, `COOLIFY_TEST_CLOUD_TOKEN` | cloud tokens and cloud catalogs (a read-only cloud token is enough) |
+| `COOLIFY_TEST_CLOUD_SERVERS=1` | cloud servers: **buys machines** (with the two variables above) |
+| `COOLIFY_TEST_CLOUDFLARE_TOKEN`, `COOLIFY_TEST_CLOUDFLARE_ZONE`, `COOLIFY_TEST_DNS_ADDRESSES` | integration tokens and DNS records |
+| `COOLIFY_TEST_REGISTRY`, `COOLIFY_TEST_REGISTRY_USERNAME`, `COOLIFY_TEST_REGISTRY_PASSWORD` | server registry logins (also needs `COOLIFY_TEST_DEPLOY=1`) |
+| `COOLIFY_TEST_SECRET_MANAGER_TYPE`, `_TOKEN`, `_BASE_URL`, `_CLIENT_ID`, `_SETTINGS`, `_KEY` | secret manager sources (Doppler, Infisical, Vault) |
+| `COOLIFY_TEST_GITEA_APP` | the Gitea app data source (name of an existing app) |
 
 Rules for contributors (and AI agents) are in [AGENTS.md](AGENTS.md).
