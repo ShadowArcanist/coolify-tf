@@ -23,7 +23,15 @@ type emulatedDeployment struct {
 var (
 	emulatorResourceOperationRoute = regexp.MustCompile(`^/(applications|services|databases)/([^/]+)/(start|stop|restart)$`)
 	emulatorValidateRoute          = regexp.MustCompile(`^/(servers|s3-storages|cloud-tokens)/([^/]+)/validate$`)
+	emulatorExecuteTaskRoute       = regexp.MustCompile(`^/(applications|services)/([^/]+)/scheduled-tasks/([^/]+)/execute$`)
+	emulatorStorageBackupRunRoute  = regexp.MustCompile(`^/(applications|services|databases)/([^/]+)/storages/([^/]+)/backups/run$`)
+	emulatorServerRunRoute         = regexp.MustCompile(`^/servers/([^/]+)/(docker-cleanup/run|proxy/restart)$`)
+	emulatorSyncZonesRoute         = regexp.MustCompile(`^/security/integration-tokens/([^/]+)/sync-zones$`)
+	emulatorSecretImportRoute      = regexp.MustCompile(`^/(applications|services|databases)/([^/]+)/secret-manager/import$`)
 )
+
+// emulatorParentNotFound are the 404 messages of a missing application, service or database.
+var emulatorParentNotFound = map[string]string{"applications": "Application not found.", "services": "Service not found.", "databases": "Database not found."}
 
 // Operations returns what the actions did, in order: "deploy applications/<uuid>", "start
 // services/<uuid>", "validate servers/<uuid>", ... ("force" and other options follow the uuid).
@@ -81,6 +89,9 @@ func (f *Emulator) routeActions(w http.ResponseWriter, r *http.Request, path str
 	}
 	if m := emulatorValidateRoute.FindStringSubmatch(path); m != nil && r.Method == http.MethodPost {
 		f.validate(w, m[1], m[2], body)
+		return true
+	}
+	if r.Method == http.MethodPost && f.routeRunNow(w, path, body) {
 		return true
 	}
 	switch {
@@ -253,8 +264,7 @@ func (f *Emulator) getDeployment(w http.ResponseWriter, uuid string) {
 // and DatabasesController (#L3575, #L3679, #L3777).
 func (f *Emulator) resourceOperation(w http.ResponseWriter, r *http.Request, kind, uuid, operation string) {
 	if !f.envParentExists(kind, uuid) {
-		names := map[string]string{"applications": "Application not found.", "services": "Service not found.", "databases": "Database not found."}
-		writeJSON(w, http.StatusNotFound, map[string]any{"message": names[kind]})
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": emulatorParentNotFound[kind]})
 		return
 	}
 	q := r.URL.Query()
@@ -352,4 +362,173 @@ func (f *Emulator) validate(w http.ResponseWriter, kind, uuid string, body []byt
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"valid": true, "message": "Token is valid."})
 	}
+}
+
+// routeRunNow handles the run-now operations (POST) and reports false for other paths.
+func (f *Emulator) routeRunNow(w http.ResponseWriter, path string, body []byte) bool {
+	switch m := emulatorExecuteTaskRoute.FindStringSubmatch(path); {
+	case m != nil:
+		// routes/api.php#L485 and #L492: api.ability:deploy; ScheduledTasksController::executeTask (#L273).
+		if f.deployForbidden(w) {
+			return true
+		}
+		if !f.envParentExists(m[1], m[2]) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": emulatorParentNotFound[m[1]]})
+			return true
+		}
+		if !slices.ContainsFunc(f.scheduledTasks[m[1]+"/"+m[2]], func(t *emulatedScheduledTask) bool { return t.UUID == m[3] }) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Scheduled task not found."})
+			return true
+		}
+		f.operation("run", "scheduled-tasks", m[3])
+		writeJSON(w, http.StatusOK, map[string]any{"message": "Scheduled task execution queued."})
+		return true
+	}
+	if m := emulatorStorageBackupRunRoute.FindStringSubmatch(path); m != nil {
+		// routes/api.php#L304: api.ability:write and deploy; VolumeBackupsController::run (#L545).
+		if f.deployForbidden(w) {
+			return true
+		}
+		f.runStorageBackup(w, m[1], m[2], m[3])
+		return true
+	}
+	if m := emulatorServerRunRoute.FindStringSubmatch(path); m != nil {
+		// routes/api.php#L180 (write and deploy) and #L217 (deploy).
+		if f.deployForbidden(w) {
+			return true
+		}
+		srv, ok := f.servers[m[1]]
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Server not found."})
+			return true
+		}
+		if m[2] == "proxy/restart" {
+			f.restartProxy(w, srv)
+		} else {
+			f.runDockerCleanup(w, srv, body)
+		}
+		return true
+	}
+	if m := emulatorSyncZonesRoute.FindStringSubmatch(path); m != nil {
+		f.syncDNSZones(w, m[1])
+		return true
+	}
+	if m := emulatorSecretImportRoute.FindStringSubmatch(path); m != nil {
+		f.importSecretManagerKeys(w, m[1], m[2])
+		return true
+	}
+	return false
+}
+
+// runStorageBackup copies VolumeBackupsController::run (#L545).
+func (f *Emulator) runStorageBackup(w http.ResponseWriter, kind, uuid, storageUUID string) {
+	if !f.envParentExists(kind, uuid) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": emulatorParentNotFound[kind]})
+		return
+	}
+	i := slices.IndexFunc(f.storages[kind+"/"+uuid], func(s *emulatedStorage) bool { return s.UUID == storageUUID })
+	if i < 0 {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Storage not found."})
+		return
+	}
+	backup := f.storages[kind+"/"+uuid][i].Backup
+	if backup == nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Storage backup schedule not found."})
+		return
+	}
+	f.operation("run", "storage-backups", storageUUID)
+	writeJSON(w, http.StatusOK, map[string]any{"message": "Storage backup queued.", "uuid": backup["uuid"]})
+}
+
+// restartProxy copies ServerProxyController::restart (#L447): only a functional server.
+func (f *Emulator) restartProxy(w http.ResponseWriter, srv *emulatedServer) {
+	if !srv.IsReachable || !srv.IsUsable {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Server is not functional."})
+		return
+	}
+	f.operation("restart", "proxies", srv.UUID)
+	writeJSON(w, http.StatusOK, map[string]any{"message": "Proxy restart queued."})
+}
+
+// runDockerCleanup copies ServerDockerCleanupController::run (#L249): two optional booleans, no
+// other fields.
+func (f *Emulator) runDockerCleanup(w http.ResponseWriter, srv *emulatedServer, body []byte) {
+	input := map[string]any{}
+	if len(body) > 0 && json.Unmarshal(body, &input) != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Invalid request.", "error": "Invalid JSON."})
+		return
+	}
+	errs := validationErrors{}
+	options := []string{}
+	for _, field := range []string{"delete_unused_volumes", "delete_unused_networks"} {
+		if v, sent := input[field]; sent {
+			if _, ok := v.(bool); !ok {
+				errs.add(field, "The "+strings.ReplaceAll(field, "_", " ")+" field must be true or false.")
+			}
+			options = append(options, fmt.Sprintf("%s=%v", field, v))
+		}
+	}
+	errs.checkAllowed(input, "delete_unused_volumes", "delete_unused_networks")
+	if errs.reject(w) {
+		return
+	}
+	f.operation("run", "docker-cleanup", srv.UUID, options...)
+	writeJSON(w, http.StatusOK, map[string]any{"message": "Manual cleanup job started. Depending on the amount of data, this might take a while."})
+}
+
+// syncDNSZones copies IntegrationTokensController::syncZones (#L350).
+func (f *Emulator) syncDNSZones(w http.ResponseWriter, uuid string) {
+	t, ok := f.integrationTokens[uuid]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Integration token not found."})
+		return
+	}
+	if t.Provider != "cloudflare" {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Only Cloudflare tokens have DNS zones."})
+		return
+	}
+	f.syncZones(t)
+	f.operation("sync", "integration-tokens", uuid)
+	writeJSON(w, http.StatusOK, map[string]any{"zones_count": len(t.Zones)})
+}
+
+// importSecretManagerKeys copies SecretManagerController::import (#L298) and
+// SecretManagerLink::importMissingReferences: an environment variable KEY={{vault.KEY}} for every
+// remote key without one; keys that are no variable names are skipped.
+func (f *Emulator) importSecretManagerKeys(w http.ResponseWriter, kind, uuid string) {
+	if !f.envParentExists(kind, uuid) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": emulatorParentNotFound[kind]})
+		return
+	}
+	link := f.secretManagerLinks[kind+"/"+uuid]
+	if link == nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "The resource has no secret manager source."})
+		return
+	}
+	remote, ok := f.secretManagerKeys[f.integrationTokens[link.TokenUUID].Secret]
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Could not fetch keys: The secret manager refused the request."})
+		return
+	}
+	keys := slices.Sorted(slices.Values(remote))
+	if f.envs == nil {
+		f.envs = map[string][]*emulatedEnv{}
+	}
+	list := kind + "/" + uuid
+	imported, skipped := []string{}, []string{}
+	for _, key := range keys {
+		if !emulatorEnvKeyPattern.MatchString(key) {
+			skipped = append(skipped, key)
+			continue
+		}
+		if slices.ContainsFunc(f.envs[list], func(e *emulatedEnv) bool { return e.Key == key }) {
+			continue
+		}
+		f.nextID++
+		value := "{{vault." + key + "}}"
+		f.envs[list] = append(f.envs[list], &emulatedEnv{ID: f.nextID, UUID: emulatorUUID(), Key: key, Value: &value, IsRuntime: true, IsBuildtime: true})
+		imported = append(imported, key)
+	}
+	f.operation("import", "secret-manager", uuid, imported...)
+	writeJSON(w, http.StatusOK, map[string]any{"imported": imported, "skipped": skipped})
 }
