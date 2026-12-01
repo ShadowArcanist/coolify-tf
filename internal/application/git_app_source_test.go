@@ -23,7 +23,8 @@ const (
 	EnvTestGithubApp        = "COOLIFY_TEST_GITHUB_APP"
 	EnvTestGithubRepository = "COOLIFY_TEST_GITHUB_REPOSITORY"
 	// EnvTestGiteaApp names a connected Gitea app (the API cannot create them), and
-	// EnvTestGiteaRepository a repository (owner/name, branch main) that it can read.
+	// EnvTestGiteaRepository a repository (owner/name, branch main) that it can read. CI starts
+	// Gitea and the app for the group "apps" (.github/scripts/ci-services.sh).
 	EnvTestGiteaApp        = "COOLIFY_TEST_GITEA_APP"
 	EnvTestGiteaRepository = "COOLIFY_TEST_GITEA_REPOSITORY"
 )
@@ -38,6 +39,8 @@ func TestAccApplication_githubApp(t *testing.T) {
 }
 
 func TestAccApplication_giteaApp(t *testing.T) {
+	acctest.SkipBelow(t, "4.7.0") // POST /applications/private-gitea-app
+
 	name, repository := os.Getenv(EnvTestGiteaApp), os.Getenv(EnvTestGiteaRepository)
 	if (name == "" || repository == "") && os.Getenv("TF_ACC") != "" {
 		t.Skipf("Creating an application from a Gitea app calls Gitea; set %s and %s to run this test.", EnvTestGiteaApp, EnvTestGiteaRepository)
