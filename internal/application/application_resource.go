@@ -58,6 +58,8 @@ type applicationResourceModel struct {
 	GitPublic       types.Object `tfsdk:"git_public"`
 	Dockerfile      types.Object `tfsdk:"dockerfile"`
 	DeployKey       types.Object `tfsdk:"deploy_key"`
+	GithubApp       types.Object `tfsdk:"github_app"`
+	GiteaApp        types.Object `tfsdk:"gitea_app"`
 	HealthCheck     types.Object `tfsdk:"health_check"`
 	Limits          types.Object `tfsdk:"limits"`
 	Tags            types.Set    `tfsdk:"tags"`
@@ -85,6 +87,14 @@ type deployKeyModel struct {
 	PrivateKeyUUID types.String `tfsdk:"private_key_uuid"`
 }
 
+// gitAppModel is the github_app and the gitea_app block; AppUUID is github_app_uuid or gitea_app_uuid.
+type gitAppModel struct {
+	AppUUID    types.String
+	Repository types.String
+	Branch     types.String
+	BuildPack  types.String
+}
+
 type healthCheckModel struct {
 	Enabled     types.Bool   `tfsdk:"enabled"`
 	Path        types.String `tfsdk:"path"`
@@ -107,7 +117,7 @@ var (
 		"repository": types.StringType, "branch": types.StringType, "build_pack": types.StringType, "private_key_uuid": types.StringType,
 	}
 	// applicationSources are the source blocks; a configuration sets exactly one.
-	applicationSources   = []string{"docker_image", "git_public", "dockerfile", "deploy_key"}
+	applicationSources   = []string{"docker_image", "git_public", "dockerfile", "deploy_key", "github_app", "gitea_app"}
 	buildPacks           = []string{"nixpacks", "railpack", "static", "dockerfile", "dockercompose"}
 	healthCheckAttrTypes = map[string]attr.Type{
 		"enabled": types.BoolType, "path": types.StringType, "port": types.StringType, "host": types.StringType,
@@ -119,6 +129,9 @@ var (
 var (
 	portsExposesPattern = regexp.MustCompile(`^\d+(,\d+)*$`)
 	httpsGitURLPattern  = regexp.MustCompile(`^https?://\S+$`)
+	// repositoryPathPattern is the form in which Coolify stores the repository of a GitHub or Gitea
+	// app (gitRepositorySlug, giteaRepositoryPath).
+	repositoryPathPattern = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
 )
 
 func (r *applicationResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -151,7 +164,8 @@ func sourceChanges() planmodifier.Object {
 func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "An application in Coolify. Set exactly one source: a Docker image (`docker_image`), a public git repository (`git_public`), " +
-			"a Dockerfile (`dockerfile`) or a private git repository with a deploy key (`deploy_key`); changing to another source creates a new application. " +
+			"a Dockerfile (`dockerfile`), a private git repository with a deploy key (`deploy_key`), or a repository of a GitHub app (`github_app`) or a Gitea app (`gitea_app`); " +
+			"changing to another source creates a new application. " +
 			"Creating or changing it does not deploy it: deploy in the Coolify UI or with the API. " +
 			"Deleting it removes its containers, volumes and configuration from the server in the background.",
 		Attributes: map[string]schema.Attribute{
@@ -262,6 +276,10 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 				},
 				PlanModifiers: []planmodifier.Object{sourceChanges()},
 			},
+			"github_app": gitAppAttribute("github_app_uuid", "Build a repository that a GitHub app (`coolify_github_app`) can read. "+
+				"Creating it needs a connected GitHub app: Coolify asks GitHub for a token and checks the repository.", "GitHub"),
+			"gitea_app": gitAppAttribute("gitea_app_uuid", "Build a repository that a Gitea app (data source `coolify_gitea_app`) can read. "+
+				"Coolify checks the repository with the Gitea API when it creates the application and when the app or the repository changes.", "Gitea"),
 			"health_check": schema.SingleNestedAttribute{
 				MarkdownDescription: "HTTP health check of the container. Values that are not set keep Coolify's values.",
 				Optional:            true,
@@ -293,9 +311,66 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 	}
 }
 
+// gitAppAttribute is the github_app or the gitea_app block; uuidAttr names the app.
+func gitAppAttribute(uuidAttr, description, host string) schema.SingleNestedAttribute {
+	return schema.SingleNestedAttribute{
+		MarkdownDescription: description,
+		Optional:            true,
+		Attributes: map[string]schema.Attribute{
+			uuidAttr: schema.StringAttribute{
+				MarkdownDescription: "UUID of the " + host + " app. Another app updates the application in place.",
+				Required:            true,
+			},
+			"repository": schema.StringAttribute{
+				MarkdownDescription: "Repository as `owner/name`, the form Coolify stores.",
+				Required:            true,
+				Validators:          []validator.String{stringvalidator.RegexMatches(repositoryPathPattern, "must be owner/name, the form in which Coolify stores it")},
+			},
+			"branch": schema.StringAttribute{
+				MarkdownDescription: "Branch to build.",
+				Required:            true,
+				Validators:          []validator.String{common.Trimmed()},
+			},
+			"build_pack": schema.StringAttribute{
+				MarkdownDescription: "How Coolify builds it: `nixpacks`, `railpack`, `static`, `dockerfile` or `dockercompose`.",
+				Required:            true,
+				Validators:          []validator.String{stringvalidator.OneOf(buildPacks...)},
+			},
+		},
+		PlanModifiers: []planmodifier.Object{sourceChanges()},
+	}
+}
+
+// gitAppAttrTypes are the attribute types of the github_app or the gitea_app block.
+func gitAppAttrTypes(uuidAttr string) map[string]attr.Type {
+	return map[string]attr.Type{uuidAttr: types.StringType, "repository": types.StringType, "branch": types.StringType, "build_pack": types.StringType}
+}
+
+// gitAppFrom reads a configured github_app or gitea_app block; it reports false for a null or unknown block.
+func gitAppFrom(v types.Object, uuidAttr string) (gitAppModel, bool) {
+	if v.IsNull() || v.IsUnknown() {
+		return gitAppModel{}, false
+	}
+	a := common.Values(v.Attributes())
+	return gitAppModel{AppUUID: a.Str(uuidAttr), Repository: a.Str("repository"), Branch: a.Str("branch"), BuildPack: a.Str("build_pack")}, true
+}
+
+// gitAppState maps the answer to the github_app or gitea_app block. The app is in the answer only
+// as a numeric source_id, so its uuid comes from prior.
+func gitAppState(a *client.Application, prior types.Object, uuidAttr string, diags *diag.Diagnostics) types.Object {
+	prev, _ := gitAppFrom(prior, uuidAttr)
+	v, d := types.ObjectValue(gitAppAttrTypes(uuidAttr), map[string]attr.Value{
+		uuidAttr: prev.AppUUID, "repository": types.StringValue(a.GitRepository),
+		"branch": types.StringValue(a.GitBranch), "build_pack": types.StringValue(a.BuildPack),
+	})
+	diags.Append(d...)
+	return v
+}
+
 func (r *applicationResource) ConfigValidators(ctx context.Context) []resource.ConfigValidator {
 	return []resource.ConfigValidator{
-		resourcevalidator.ExactlyOneOf(path.MatchRoot("docker_image"), path.MatchRoot("git_public"), path.MatchRoot("dockerfile"), path.MatchRoot("deploy_key")),
+		resourcevalidator.ExactlyOneOf(path.MatchRoot("docker_image"), path.MatchRoot("git_public"), path.MatchRoot("dockerfile"),
+			path.MatchRoot("deploy_key"), path.MatchRoot("github_app"), path.MatchRoot("gitea_app")),
 	}
 }
 
@@ -342,6 +417,16 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 			Placement: placement, ApplicationFields: fields,
 			GitRepository: key.Repository.ValueString(), GitBranch: key.Branch.ValueString(), BuildPack: key.BuildPack.ValueString(),
 			PrivateKeyUUID: key.PrivateKeyUUID.ValueString(),
+		})
+	} else if app, ok := gitAppFrom(plan.GithubApp, "github_app_uuid"); ok {
+		uuid, err = r.client.CreateGithubAppApplication(ctx, client.CreateGithubAppApplicationRequest{
+			Placement: placement, ApplicationFields: fields, GithubAppUUID: app.AppUUID.ValueString(),
+			GitRepository: app.Repository.ValueString(), GitBranch: app.Branch.ValueString(), BuildPack: app.BuildPack.ValueString(),
+		})
+	} else if app, ok := gitAppFrom(plan.GiteaApp, "gitea_app_uuid"); ok {
+		uuid, err = r.client.CreateGiteaAppApplication(ctx, client.CreateGiteaAppApplicationRequest{
+			Placement: placement, ApplicationFields: fields, GiteaAppUUID: app.AppUUID.ValueString(),
+			GitRepository: app.Repository.ValueString(), GitBranch: app.Branch.ValueString(), BuildPack: app.BuildPack.ValueString(),
 		})
 	}
 	if resp.Diagnostics.HasError() {
@@ -435,6 +520,18 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 		update.GitRepository = key.Repository.ValueStringPointer()
 		update.GitBranch = key.Branch.ValueStringPointer()
 		update.BuildPack = key.BuildPack.ValueStringPointer()
+	} else if app, ok := gitAppFrom(plan.GithubApp, "github_app_uuid"); ok {
+		update.GitRepository, update.GitBranch, update.BuildPack = app.Repository.ValueStringPointer(), app.Branch.ValueStringPointer(), app.BuildPack.ValueStringPointer()
+		if prev, _ := gitAppFrom(state.GithubApp, "github_app_uuid"); !prev.AppUUID.Equal(app.AppUUID) {
+			update.GithubAppUUID = app.AppUUID.ValueStringPointer()
+		}
+	} else if app, ok := gitAppFrom(plan.GiteaApp, "gitea_app_uuid"); ok {
+		update.GitBranch, update.BuildPack = app.Branch.ValueStringPointer(), app.BuildPack.ValueStringPointer()
+		// Coolify checks a Gitea repository with the Gitea API only together with the app, so
+		// both go only when one of them changed.
+		if prev, _ := gitAppFrom(state.GiteaApp, "gitea_app_uuid"); !prev.AppUUID.Equal(app.AppUUID) || !prev.Repository.Equal(app.Repository) {
+			update.GiteaAppUUID, update.GitRepository = app.AppUUID.ValueStringPointer(), app.Repository.ValueStringPointer()
+		}
 	}
 	if resp.Diagnostics.HasError() {
 		return
@@ -587,6 +684,8 @@ func applicationToModel(ctx context.Context, a *client.Application, prior applic
 		GitPublic:       types.ObjectNull(gitPublicAttrTypes),
 		Dockerfile:      types.ObjectNull(dockerfileAttrTypes),
 		DeployKey:       types.ObjectNull(deployKeyAttrTypes),
+		GithubApp:       types.ObjectNull(gitAppAttrTypes("github_app_uuid")),
+		GiteaApp:        types.ObjectNull(gitAppAttrTypes("gitea_app_uuid")),
 	}
 	if a.Description != nil && *a.Description != "" {
 		m.Description = types.StringValue(*a.Description)
@@ -618,6 +717,10 @@ func applicationToModel(ctx context.Context, a *client.Application, prior applic
 		key := deployKeyModel{Repository: types.StringValue(a.GitRepository), Branch: types.StringValue(a.GitBranch),
 			BuildPack: types.StringValue(a.BuildPack), PrivateKeyUUID: prev.PrivateKeyUUID}
 		m.DeployKey, d2 = types.ObjectValueFrom(ctx, deployKeyAttrTypes, key)
+	case !prior.GithubApp.IsNull():
+		m.GithubApp = gitAppState(a, prior.GithubApp, "github_app_uuid", diags)
+	case !prior.GiteaApp.IsNull():
+		m.GiteaApp = gitAppState(a, prior.GiteaApp, "gitea_app_uuid", diags)
 	case !prior.GitPublic.IsNull():
 		repository := a.GitRepository
 		if prev, ok := gitPublicFrom(ctx, prior.GitPublic, diags); ok && normalizedGitRepository(prev.Repository.ValueString()) == repository {

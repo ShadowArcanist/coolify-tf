@@ -63,7 +63,8 @@ func TestApplication_deployKey(t *testing.T) {
 
 func TestApplication_replace(t *testing.T) {
 	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, application.NewApplicationResource()),
-		"project_uuid", "environment_uuid", "server_uuid", "destination_uuid", "docker_image", "git_public", "dockerfile", "deploy_key")
+		"project_uuid", "environment_uuid", "server_uuid", "destination_uuid", "docker_image", "git_public", "dockerfile", "deploy_key",
+		"github_app", "gitea_app")
 	acctest.NewDestinationTestEmulator(t)
 	tfresource.UnitTest(t, testApplicationReplace(t))
 }
@@ -426,6 +427,10 @@ func testApplicationValidation(t *testing.T) tfresource.TestCase {
 			ExpectError: regexp.MustCompile(`must be port numbers separated by commas`),
 		},
 		tfresource.TestStep{
+			Config:      acctest.ApplicationConfig(project, gitAppBlock("github_app", `{ uuid = "x" }`, "https://github.com/owner/repo", "nixpacks")),
+			ExpectError: acctest.ErrorText("must be owner/name, the form in which Coolify stores it"),
+		},
+		tfresource.TestStep{
 			Config:      acctest.ApplicationConfig(project, image+examplesRepoBlock("main")),
 			ExpectError: regexp.MustCompile(`Exactly one of these attributes must be configured`),
 		},
@@ -452,6 +457,10 @@ func testCheckApplicationMatchesAPI(t *testing.T) tfresource.TestCheckFunc {
 			want["docker_image.image"], want["docker_image.tag"] = application.DerefString(app.DockerRegistryImageName), application.DerefString(app.DockerRegistryImageTag)
 		case attrs["deploy_key.repository"] != "":
 			want["deploy_key.repository"], want["deploy_key.branch"], want["deploy_key.build_pack"] = app.GitRepository, app.GitBranch, app.BuildPack
+		case attrs["github_app.repository"] != "":
+			want["github_app.repository"], want["github_app.branch"], want["github_app.build_pack"] = app.GitRepository, app.GitBranch, app.BuildPack
+		case attrs["gitea_app.repository"] != "":
+			want["gitea_app.repository"], want["gitea_app.branch"], want["gitea_app.build_pack"] = app.GitRepository, app.GitBranch, app.BuildPack
 		case attrs["dockerfile.content"] != "":
 			want["dockerfile.content"] = attrs["dockerfile.content"] // Coolify does not return it
 		default:

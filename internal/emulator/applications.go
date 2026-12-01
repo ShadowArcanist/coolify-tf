@@ -65,6 +65,10 @@ func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, var
 		allowed = append(allowed, "dockerfile")
 	case "private-deploy-key":
 		allowed = append(allowed, "git_repository", "git_branch", "build_pack", "private_key_uuid")
+	case "private-github-app":
+		allowed = append(allowed, "git_repository", "git_branch", "build_pack", "github_app_uuid")
+	case "private-gitea-app":
+		allowed = append(allowed, "git_repository", "git_branch", "build_pack", "gitea_app_uuid")
 	default:
 		allowed = append(allowed, "git_repository", "git_branch", "build_pack")
 	}
@@ -185,6 +189,25 @@ func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, var
 		app["docker_registry_image_name"], app["docker_registry_image_tag"] = nil, nil
 		app["private_key_uuid"] = input["private_key_uuid"] // kept for "in use"; hidden in GET
 		app["name"] = strings.ReplaceAll(repository, "/", "-") + ":" + branch
+	case "private-github-app", "private-gitea-app":
+		kind, field := "github", "github_app_uuid"
+		if variant == "private-gitea-app" {
+			kind, field = "gitea", "gitea_app_uuid"
+		}
+		repository, branch, buildPack := stringOrEmpty(input["git_repository"]), stringOrEmpty(input["git_branch"]), stringOrEmpty(input["build_pack"])
+		if repository == "" || branch == "" || !slices.Contains(emulatorBuildPacks, buildPack) || stringOrEmpty(input[field]) == "" {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+				"errors": map[string][]string{"git_repository": {"The git repository, git branch, build pack and " + strings.ReplaceAll(field, "_", " ") + " fields are required."}}})
+			return
+		}
+		repository, ok := f.gitAppRepository(w, kind, stringOrEmpty(input[field]), repository)
+		if !ok {
+			return
+		}
+		app["build_pack"], app["git_repository"], app["git_branch"] = buildPack, repository, branch
+		app["docker_registry_image_name"], app["docker_registry_image_tag"] = nil, nil
+		app[field] = input[field] // only source_id in GET; hidden here
+		app["name"] = strings.ReplaceAll(repository, "/", "-") + ":" + branch
 	case "dockerimage":
 		image := stringOrEmpty(input["docker_registry_image_name"])
 		if image == "" {
@@ -220,7 +243,7 @@ func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, var
 		app["name"] = strings.ReplaceAll(repository, "/", "-") + ":" + branch // generate_application_name
 	}
 	for _, field := range emulatorApplicationSharedFields {
-		if v, sent := input[field]; sent && v != nil && field != "instant_deploy" && field != "domains" && field != "private_key_uuid" {
+		if v, sent := input[field]; sent && v != nil && field != "instant_deploy" && field != "domains" {
 			app[field] = v
 		}
 	}
@@ -264,7 +287,7 @@ func (a *emulatedApplication) answer() map[string]any {
 	out := map[string]any{"uuid": a.UUID, "environment_id": 1, "destination_id": 1, "destination_type": "App\\Models\\StandaloneDocker"}
 	for k, v := range a.Fields {
 		// Hidden from tokens without read:sensitive (Application::$hidden, removeSensitiveData).
-		if k != "dockerfile" && k != "private_key_uuid" {
+		if k != "dockerfile" && k != "private_key_uuid" && k != "github_app_uuid" && k != "gitea_app_uuid" {
 			out[k] = v
 		}
 	}
@@ -278,7 +301,8 @@ func (f *Emulator) updateApplication(w http.ResponseWriter, r *http.Request, uui
 	}
 	errs := validationErrors{}
 	errs.checkNameDescription(input, false, true)
-	errs.checkAllowed(input, append([]string{"git_repository", "git_branch", "build_pack", "docker_registry_image_name", "docker_registry_image_tag", "dockerfile"},
+	errs.checkAllowed(input, append([]string{"git_repository", "git_branch", "build_pack", "docker_registry_image_name", "docker_registry_image_tag", "dockerfile",
+		"github_app_uuid", "gitea_app_uuid"},
 		emulatorApplicationSharedFields...)...)
 	if errs.reject(w) {
 		return
@@ -302,6 +326,37 @@ func (f *Emulator) updateApplication(w http.ResponseWriter, r *http.Request, uui
 		}
 		input["dockerfile"] = string(dockerfile)
 	}
+	if input["github_app_uuid"] != nil && input["gitea_app_uuid"] != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+			"errors": map[string]any{"gitea_app_uuid": "Send only one of github_app_uuid or gitea_app_uuid."}})
+		return
+	}
+	for kind, field := range map[string]string{"github": "github_app_uuid", "gitea": "gitea_app_uuid"} {
+		if _, sent := input[field]; !sent {
+			continue
+		}
+		if a.Fields["build_pack"] == "dockerimage" || a.Fields["dockerfile"] != nil || a.Fields["private_key_uuid"] != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+				"errors": map[string]any{field: "The " + field + " can only be changed for applications deployed from a Git source or public repository."}})
+			return
+		}
+		app := f.gitAppByUUID(kind, stringOrEmpty(input[field]))
+		if app == nil || (kind == "github" && app.Fields["is_public"] != true && app.Fields["app_id"] == nil) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": map[string]string{"github": "Github App not found.", "gitea": "Gitea App not found."}[kind]})
+			return
+		}
+		if kind == "gitea" {
+			repository := stringOrEmpty(input["git_repository"])
+			if repository == "" {
+				repository = stringOrEmpty(a.Fields["git_repository"])
+			}
+			stored, ok := f.gitAppRepository(w, kind, app.UUID, repository)
+			if !ok {
+				return
+			}
+			input["git_repository"] = stored
+		}
+	}
 	// Unlike create, update stores a github.com URL as sent.
 	for k, v := range input {
 		switch k {
@@ -313,6 +368,65 @@ func (f *Emulator) updateApplication(w http.ResponseWriter, r *http.Request, uui
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"uuid": a.UUID})
+}
+
+// routeApplications handles the application routes that route() does not know: the GitHub and
+// Gitea app variants of create.
+func (f *Emulator) routeApplications(w http.ResponseWriter, r *http.Request, path string, body []byte) bool {
+	rest, ok := strings.CutPrefix(path, "/applications/")
+	if !ok {
+		return false
+	}
+	switch {
+	case r.Method == http.MethodPost && (rest == "private-github-app" || rest == "private-gitea-app"):
+		f.createApplication(w, r, rest, body)
+	default:
+		return false
+	}
+	return true
+}
+
+func (f *Emulator) gitAppByUUID(kind, uuid string) *emulatedGitApp {
+	f.initGitApps()
+	for _, app := range f.gitApps[kind] {
+		if app.UUID == uuid {
+			return app
+		}
+	}
+	return nil
+}
+
+// gitAppRepository copies githubAppRepository and giteaAppRepository: the app must exist and get a
+// token (the public GitHub app has no key), and the repository is stored as owner/name
+// (gitRepositorySlug, giteaRepositoryPath). Every repository is readable here.
+func (f *Emulator) gitAppRepository(w http.ResponseWriter, kind, appUUID, repository string) (string, bool) {
+	app := f.gitAppByUUID(kind, appUUID)
+	if app == nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": map[string]string{"github": "Github App not found.", "gitea": "Gitea App not found."}[kind]})
+		return "", false
+	}
+	if kind == "github" && app.Fields["is_public"] == true {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Failed to generate Github App token."})
+		return "", false
+	}
+	if u, err := url.Parse(repository); err == nil && u.Host != "" {
+		if host, _ := url.Parse(stringOrEmpty(app.Fields["html_url"])); kind == "gitea" && !strings.EqualFold(u.Host, host.Host) {
+			repository = ""
+		} else {
+			repository = u.Path
+		}
+	}
+	repository = strings.TrimSuffix(strings.Trim(repository, "/"), ".git")
+	if !regexp.MustCompile(`^[\w.-]+/[\w.-]+$`).MatchString(repository) {
+		if kind == "gitea" {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+				"errors": map[string]any{"git_repository": "The git_repository must be owner/name or a repository URL on the Gitea instance of the source."}})
+		} else {
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Repository not found or not accessible by the GitHub App."})
+		}
+		return "", false
+	}
+	return repository, true
 }
 
 func (f *Emulator) deleteApplication(w http.ResponseWriter, uuid string) {

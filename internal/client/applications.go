@@ -134,6 +134,31 @@ type CreateDeployKeyApplicationRequest struct {
 	PrivateKeyUUID string `json:"private_key_uuid"`
 }
 
+// CreateGithubAppApplicationRequest is the body of POST /applications/private-github-app
+// (operationId create-private-github-app-application): a repository that Coolify clones with a
+// GitHub app. Coolify asks GitHub for an installation token and checks that the app can read the
+// repository, and stores the repository as "owner/repo".
+type CreateGithubAppApplicationRequest struct {
+	Placement
+	ApplicationFields
+	GithubAppUUID string `json:"github_app_uuid"`
+	GitRepository string `json:"git_repository"`
+	GitBranch     string `json:"git_branch"`
+	BuildPack     string `json:"build_pack"`
+}
+
+// CreateGiteaAppApplicationRequest is the body of POST /applications/private-gitea-app
+// (operationId create-private-gitea-app-application): a repository that Coolify clones with a
+// Gitea app. Coolify checks the repository with the Gitea API and stores it as "owner/name".
+type CreateGiteaAppApplicationRequest struct {
+	Placement
+	ApplicationFields
+	GiteaAppUUID  string `json:"gitea_app_uuid"`
+	GitRepository string `json:"git_repository"`
+	GitBranch     string `json:"git_branch"`
+	BuildPack     string `json:"build_pack"`
+}
+
 // UpdateApplicationRequest is the body of PATCH /applications/{uuid} (operationId
 // update-application-by-uuid). The source fields are set for the source of the application only.
 type UpdateApplicationRequest struct {
@@ -145,6 +170,10 @@ type UpdateApplicationRequest struct {
 	DockerRegistryImageTag  *string `json:"docker_registry_image_tag,omitempty"`
 	// Dockerfile is base64 encoded; Coolify accepts it only for an application made from a Dockerfile.
 	Dockerfile *string `json:"dockerfile,omitempty"`
+	// GithubAppUUID and GiteaAppUUID move a git application to another app; a new Gitea app (or a
+	// repository sent with it) is checked with the Gitea API.
+	GithubAppUUID *string `json:"github_app_uuid,omitempty"`
+	GiteaAppUUID  *string `json:"gitea_app_uuid,omitempty"`
 }
 
 // CreateDockerImageApplication creates an application that runs a Docker image, without a
@@ -169,6 +198,18 @@ func (c *Client) CreateDockerfileApplication(ctx context.Context, req CreateDock
 // key, without a deployment, and returns its uuid.
 func (c *Client) CreateDeployKeyApplication(ctx context.Context, req CreateDeployKeyApplicationRequest) (string, error) {
 	return c.createApplication(ctx, "/applications/private-deploy-key", req)
+}
+
+// CreateGithubAppApplication creates an application from a repository of a GitHub app, without a
+// deployment, and returns its uuid.
+func (c *Client) CreateGithubAppApplication(ctx context.Context, req CreateGithubAppApplicationRequest) (string, error) {
+	return c.createApplication(ctx, "/applications/private-github-app", req)
+}
+
+// CreateGiteaAppApplication creates an application from a repository of a Gitea app, without a
+// deployment, and returns its uuid.
+func (c *Client) CreateGiteaAppApplication(ctx context.Context, req CreateGiteaAppApplicationRequest) (string, error) {
+	return c.createApplication(ctx, "/applications/private-gitea-app", req)
 }
 
 func (c *Client) createApplication(ctx context.Context, path string, req any) (string, error) {

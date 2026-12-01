@@ -325,6 +325,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 		f.routeApplicationDestinations,
 		f.routeServiceContainers,
 		f.routeSecretManager,
+		f.routeApplications,
 	} {
 		if route(w, r, path, body) {
 			return

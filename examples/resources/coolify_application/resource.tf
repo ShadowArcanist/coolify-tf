@@ -86,3 +86,21 @@ resource "coolify_application" "proxy" {
     EOT
   }
 }
+
+# A private repository of a GitHub app that Coolify knows (created in the UI or as coolify_github_app).
+data "coolify_github_app" "company" {
+  name = "company-github"
+}
+
+resource "coolify_application" "shop" {
+  project_uuid     = coolify_project.example.uuid
+  environment_uuid = data.coolify_project_environment.production.uuid
+  server_uuid      = data.coolify_server.localhost.uuid
+
+  github_app = {
+    github_app_uuid = data.coolify_github_app.company.uuid
+    repository      = "owner/shop"
+    branch          = "main"
+    build_pack      = "nixpacks"
+  }
+}
