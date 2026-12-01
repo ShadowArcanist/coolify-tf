@@ -259,7 +259,7 @@ func (f *Emulator) Count(kind string) int {
 func (f *Emulator) checkRequests() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if len(f.requests) == 0 {
+	if len(f.requests) == 0 && !f.t.Skipped() { // a skipped test (e.g. an old Terraform) sends none
 		f.t.Error("Coolify emulator received no requests")
 	}
 	for _, r := range f.requests {
