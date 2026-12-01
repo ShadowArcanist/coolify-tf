@@ -158,6 +158,63 @@ func listProjects(c *Client) func() error {
 	}
 }
 
+// TestFaults_answersThatAreTooLarge: the client stops reading at maxResponseSize and reports it,
+// so an answer without end does not fill the memory.
+func TestFaults_answersThatAreTooLarge(t *testing.T) {
+	old := maxResponseSize
+	maxResponseSize = 1 << 20
+	t.Cleanup(func() { maxResponseSize = old })
+	megabyte := strings.Repeat("a", 1<<20)
+
+	t.Run("a length over the limit", func(t *testing.T) {
+		var sent atomic.Int32
+		s := newRawServer(t, func(conn net.Conn, _ string, _ <-chan struct{}) {
+			_, _ = conn.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 67108864\r\n\r\n"))
+			for range 64 {
+				if _, err := conn.Write([]byte(megabyte)); err != nil {
+					return
+				}
+				sent.Add(1)
+			}
+		})
+		c := newFaultClient(t, s.url)
+		wantError(t, within(t, 10*time.Second, listProjects(c)), "GET /projects", "larger than 1 MiB")
+		if n := sent.Load(); n >= 16 {
+			t.Errorf("the server sent %d MiB, want the client to stop reading", n)
+		}
+	})
+
+	t.Run("chunks that never stop", func(t *testing.T) {
+		var sent atomic.Int32
+		s := newRawServer(t, func(conn net.Conn, _ string, done <-chan struct{}) {
+			_, _ = conn.Write([]byte("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"))
+			for {
+				if _, err := fmt.Fprintf(conn, "100000\r\n%s\r\n", megabyte); err != nil {
+					return
+				}
+				sent.Add(1)
+				select {
+				case <-done:
+					return
+				default:
+				}
+			}
+		})
+		c := newFaultClient(t, s.url)
+		wantError(t, within(t, 10*time.Second, listProjects(c)), "GET /projects", "larger than 1 MiB")
+		time.Sleep(300 * time.Millisecond)
+		if n := sent.Load(); n >= 16 {
+			t.Errorf("the server sent %d MiB, want the client to stop reading", n)
+		}
+	})
+
+	t.Run("an error with a long body", func(t *testing.T) {
+		s := newRawServer(t, write("HTTP/1.1 500 Internal Server Error\r\nContent-Length: 8388608\r\n\r\n", strings.Repeat(megabyte, 8)))
+		c := newFaultClient(t, s.url)
+		wantError(t, within(t, 10*time.Second, listProjects(c)), "GET /projects", "HTTP 500", "larger than 1 MiB")
+	})
+}
+
 // TestFaults_slowServers: a request ends at its timeout, also while the answer drips in, and a
 // slow answer that comes in time is read.
 func TestFaults_slowServers(t *testing.T) {

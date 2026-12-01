@@ -232,12 +232,20 @@ func (c *Client) send(parent context.Context, timeout time.Duration, method, pat
 	}
 	defer resp.Body.Close()
 
+	// The status stays in the error: a proxy's 5xx page can be large too.
+	tooLarge := func() error {
+		return fmt.Errorf("%s %s: HTTP %d: the answer is larger than %d MiB, which no Coolify API answer is: check the endpoint",
+			method, path, resp.StatusCode, maxResponseSize>>20)
+	}
+	if resp.ContentLength > int64(maxResponseSize) {
+		return nil, nil, tooLarge()
+	}
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxResponseSize)+1))
 	if err != nil {
 		return nil, nil, requestError(parent, method, path, timeout, fmt.Errorf("reading response: %w", err))
 	}
 	if len(respBody) > maxResponseSize {
-		return nil, nil, fmt.Errorf("%s %s: the answer is larger than %d MiB, which no Coolify API answer is: check the endpoint", method, path, maxResponseSize>>20)
+		return nil, nil, tooLarge()
 	}
 	return resp, respBody, nil
 }
