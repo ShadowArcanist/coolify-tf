@@ -3,6 +3,7 @@ package emulator
 import (
 	"encoding/base64"
 	"net/http"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -20,6 +21,8 @@ type emulatedService struct {
 	Applications            map[string]*string // name: fqdn
 	Databases               []string
 	Images                  map[string]string // name: image of the Compose file
+	// Flags of the service (columns with these defaults).
+	IsContainerLabelEscapeEnabled, RedactAllEnvValuesInLogs, IncludeCoolifyDefaultVariables bool
 }
 
 var (
@@ -67,8 +70,59 @@ func (s *emulatedService) applyCompose(compose string) {
 	}
 }
 
-// applyURLs copies applyServiceUrls(): each URL goes to the application of that name.
-func (s *emulatedService) applyURLs(w http.ResponseWriter, urls any) bool {
+// domainHost is the key of a URL for the domain conflict check (domainConflictKey).
+func domainHost(u string) string {
+	parsed, err := url.Parse(strings.TrimSpace(u))
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(parsed.Hostname())
+}
+
+// serviceURLConflicts copies checkIfDomainIsAlreadyUsedViaAPI() of bootstrap/helpers/domains.php:
+// the domains of the request that applications or other service containers of the team use.
+func (f *Emulator) serviceURLConflicts(s *emulatedService, urls any) []map[string]any {
+	used := map[string]string{} // host: message
+	for _, a := range f.applications {
+		for _, u := range strings.Split(stringOrEmpty(a.Fields["fqdn"]), ",") {
+			if h := domainHost(u); h != "" {
+				used[h] = "Domain " + u + " is already in use by application '" + stringOrEmpty(a.Fields["name"]) + "'"
+			}
+		}
+	}
+	for _, other := range f.services {
+		for _, fqdn := range other.Applications {
+			if fqdn == nil || other == s {
+				continue // the containers of the same service are checked by the duplicate check
+			}
+			for _, u := range strings.Split(*fqdn, ",") {
+				if h := domainHost(u); h != "" {
+					used[h] = "Domain " + u + " is already in use by service '" + other.Name + "'"
+				}
+			}
+		}
+	}
+	var conflicts []map[string]any
+	list, _ := urls.([]any)
+	for _, item := range list {
+		entry, _ := item.(map[string]any)
+		for _, u := range strings.Split(stringOrEmpty(entry["url"]), ",") {
+			if message, ok := used[domainHost(u)]; ok && domainHost(u) != "" {
+				conflicts = append(conflicts, map[string]any{"domain": strings.TrimSpace(u), "message": message})
+			}
+		}
+	}
+	return conflicts
+}
+
+// applyServiceURLs copies applyServiceUrls(): a domain that another resource uses answers 409 with the
+// conflicts unless force_domain_override; each URL goes to the application of that name.
+func (f *Emulator) applyServiceURLs(w http.ResponseWriter, s *emulatedService, urls any, force bool) bool {
+	if conflicts := f.serviceURLConflicts(s, urls); len(conflicts) > 0 && !force {
+		writeJSON(w, http.StatusConflict, map[string]any{"message": "Domain conflicts detected. Use force_domain_override=true to proceed.",
+			"conflicts": conflicts, "warning": "Using the same domain for multiple resources can cause routing conflicts and unpredictable behavior."})
+		return false
+	}
 	list, _ := urls.([]any)
 	for _, item := range list {
 		entry, _ := item.(map[string]any)
@@ -96,6 +150,7 @@ func (f *Emulator) createService(w http.ResponseWriter, r *http.Request, body []
 	}
 	errs := validationErrors{}
 	errs.checkNameDescription(input, false, false)
+	checkServiceFlags(errs, input)
 	errs.checkAllowed(input, "type", "name", "description", "project_uuid", "environment_name", "environment_uuid", "server_uuid", "destination_uuid",
 		"instant_deploy", "docker_compose_raw", "connect_to_docker_network", "urls", "force_domain_override", "is_container_label_escape_enabled",
 		"redact_all_env_values_in_logs", "tags")
@@ -122,11 +177,13 @@ func (f *Emulator) createService(w http.ResponseWriter, r *http.Request, body []
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Project not found."})
 		return
 	}
-	found := false
+	var env *emulatedEnvironment
 	for _, e := range f.environments {
-		found = found || (e.ProjectUUID == projectUUID && (e.Name == stringOrEmpty(input["environment_name"]) || e.UUID == stringOrEmpty(input["environment_uuid"])))
+		if e.ProjectUUID == projectUUID && (e.Name == stringOrEmpty(input["environment_name"]) || e.UUID == stringOrEmpty(input["environment_uuid"])) {
+			env = e
+		}
 	}
-	if !found {
+	if env == nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Environment not found."})
 		return
 	}
@@ -135,8 +192,10 @@ func (f *Emulator) createService(w http.ResponseWriter, r *http.Request, body []
 		return
 	}
 
-	s := &emulatedService{UUID: emulatorUUID(), Description: stringOrNil(input["description"]), Applications: map[string]*string{}}
+	s := &emulatedService{UUID: emulatorUUID(), Description: stringOrNil(input["description"]), Applications: map[string]*string{},
+		IsContainerLabelEscapeEnabled: true, RedactAllEnvValuesInLogs: true, IncludeCoolifyDefaultVariables: true}
 	s.ConnectToDockerNetwork, _ = input["connect_to_docker_network"].(bool)
+	s.setFlags(input)
 	if t := stringOrEmpty(input["type"]); t != "" {
 		compose, ok := emulatorServiceTemplates[t]
 		if !ok {
@@ -163,13 +222,15 @@ func (f *Emulator) createService(w http.ResponseWriter, r *http.Request, body []
 	if name := stringOrEmpty(input["name"]); name != "" {
 		s.Name = name
 	}
-	if input["urls"] != nil && !s.applyURLs(w, input["urls"]) {
-		return
+	force, _ := input["force_domain_override"].(bool)
+	if input["urls"] != nil && !f.applyServiceURLs(w, s, input["urls"], force) {
+		return // the transaction of the create rolls back: no service
 	}
 	if f.services == nil {
 		f.services = map[string]*emulatedService{}
 	}
 	f.services[s.UUID] = s
+	f.setEnvironment(s.UUID, env.UUID)
 	f.attachTags(s.UUID, tags)
 	f.justCreated = s.UUID
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": s.UUID})
@@ -221,6 +282,8 @@ func (s *emulatedService) answer() map[string]any {
 	return map[string]any{
 		"uuid": s.UUID, "name": s.Name, "description": s.Description, "service_type": serviceType,
 		"connect_to_docker_network": s.ConnectToDockerNetwork, "applications": apps, "databases": dbs, "status": "exited",
+		"is_container_label_escape_enabled": s.IsContainerLabelEscapeEnabled, "redact_all_env_values_in_logs": s.RedactAllEnvValuesInLogs,
+		"include_coolify_default_variables": s.IncludeCoolifyDefaultVariables,
 	}
 }
 
@@ -236,6 +299,7 @@ func (f *Emulator) updateService(w http.ResponseWriter, r *http.Request, uuid st
 	}
 	errs := validationErrors{}
 	errs.checkNameDescription(input, false, true)
+	checkServiceFlags(errs, input)
 	errs.checkAllowed(input, "name", "description", "instant_deploy", "docker_compose_raw", "connect_to_docker_network", "urls",
 		"force_domain_override", "is_container_label_escape_enabled", "redact_all_env_values_in_logs", "include_coolify_default_variables")
 	if errs.reject(w) {
@@ -259,7 +323,10 @@ func (f *Emulator) updateService(w http.ResponseWriter, r *http.Request, uuid st
 	if v, sent := input["connect_to_docker_network"].(bool); sent {
 		s.ConnectToDockerNetwork = v
 	}
-	if input["urls"] != nil && !s.applyURLs(w, input["urls"]) {
+	s.setFlags(input)
+	// Coolify saves the service before the URLs, so a 409 keeps the other changes.
+	force, _ := input["force_domain_override"].(bool)
+	if input["urls"] != nil && !f.applyServiceURLs(w, s, input["urls"], force) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"uuid": s.UUID})
@@ -272,4 +339,29 @@ func (f *Emulator) deleteService(w http.ResponseWriter, uuid string) {
 	}
 	delete(f.services, uuid)
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Service deletion request queued."})
+}
+
+// checkServiceFlags copies the boolean rules of the flags of create_service and update_by_uuid.
+func checkServiceFlags(errs validationErrors, input map[string]any) {
+	for _, name := range []string{"force_domain_override", "is_container_label_escape_enabled", "redact_all_env_values_in_logs",
+		"include_coolify_default_variables", "connect_to_docker_network"} {
+		if v, sent := input[name]; sent {
+			if _, ok := v.(bool); !ok {
+				errs.add(name, "The "+strings.ReplaceAll(name, "_", " ")+" field must be true or false.")
+			}
+		}
+	}
+}
+
+// setFlags stores the sent flags ($request->has(...) ? $request->boolean(...)).
+func (s *emulatedService) setFlags(input map[string]any) {
+	if v, ok := input["is_container_label_escape_enabled"].(bool); ok {
+		s.IsContainerLabelEscapeEnabled = v
+	}
+	if v, ok := input["redact_all_env_values_in_logs"].(bool); ok {
+		s.RedactAllEnvValuesInLogs = v
+	}
+	if v, ok := input["include_coolify_default_variables"].(bool); ok {
+		s.IncludeCoolifyDefaultVariables = v
+	}
 }
