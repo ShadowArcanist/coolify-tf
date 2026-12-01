@@ -40,6 +40,12 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
 
 ## Provider
 
+- `is_raw_compose_deployment_enabled = true` with a build pack other than dockercompose fails
+  only at apply (422, ApplicationsController.php#L1713 and #L3842 at v4.7.10): add a plan-time
+  check.
+- The emulator gives `is_auto_cancel_queued_deployments_enabled` the default false; the spec says
+  true: check the migration at v4.7.10 and copy it.
+
 - **Request type checks with controller exceptions.** `TestRequestsMatchSpec` compares
   request types with the spec, but the controllers allow fields that the spec lacks (env vars:
   `is_runtime`, `is_buildtime`, `comment`; servers: `is_terminal_enabled`; applications:

@@ -1,4 +1,3 @@
-action.coolify_import_secret_manager_keys
 coolify_digitalocean_server.instant_validate
 coolify_digitalocean_server.monitoring
 coolify_hetzner_server.enable_backups
