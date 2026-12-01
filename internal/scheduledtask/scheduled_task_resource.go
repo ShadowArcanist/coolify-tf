@@ -56,7 +56,13 @@ var (
 	_ resource.Resource                = &scheduledTaskResource{}
 	_ resource.ResourceWithConfigure   = &scheduledTaskResource{}
 	_ resource.ResourceWithImportState = &scheduledTaskResource{}
+	_ resource.ResourceWithModifyPlan  = &scheduledTaskResource{}
 )
+
+// useShellVersion is the first Coolify version with use_shell (ScheduledTasksController at
+// v4.7.0). Older versions refuse the field (422 "This field is not allowed.") and always run the
+// command with sh -c (ScheduledTaskJob at v4.6.0), which is use_shell = true.
+const useShellVersion = "4.7.0"
 
 type scheduledTaskResource struct {
 	kind   kind
@@ -117,7 +123,8 @@ func (r *scheduledTaskResource) schema() schema.Schema {
 			},
 			"use_shell": schema.BoolAttribute{
 				MarkdownDescription: "Run the command with `sh -c`. Set it to `false` for containers without a shell: Coolify then splits " +
-					"the command into arguments and runs it without variables, pipes or redirects. Default: `true`.",
+					"the command into arguments and runs it without variables, pipes or redirects. `false` needs Coolify v4.7; before, " +
+					"Coolify always uses a shell. Default: `true`.",
 				Optional: true,
 				Computed: true,
 				Default:  booldefault.StaticBool(true),
@@ -154,10 +161,22 @@ func (r *scheduledTaskResource) parentPath(v common.Values) string {
 	return fmt.Sprintf(r.kind.path, url.PathEscape(v.Str(r.kind.parent).ValueString()))
 }
 
+// ModifyPlan refuses use_shell = false when the instance is older than v4.7: it always uses a shell.
+func (r *scheduledTaskResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	common.RequireAttributeVersions(ctx, r.client, "coolify_"+r.kind.name, req.Config, []common.VersionedAttribute{{
+		Name: "use_shell", Minimum: useShellVersion,
+		Needs: func(v attr.Value) bool {
+			b, ok := v.(types.Bool)
+			return ok && !b.ValueBool()
+		},
+	}}, &resp.Diagnostics)
+}
+
 // request returns the body of create and update: every field, so that a removed container is
-// cleared and the defaults are sent again.
-func request(plan common.Values) client.ScheduledTaskRequest {
-	return client.ScheduledTaskRequest{
+// cleared and the defaults are sent again. use_shell is left out when the instance is older than
+// v4.7 (ModifyPlan allows only true there, which is what such an instance does).
+func (r *scheduledTaskResource) request(ctx context.Context, plan common.Values) client.ScheduledTaskRequest {
+	req := client.ScheduledTaskRequest{
 		Name:      plan.Str("name").ValueStringPointer(),
 		Command:   plan.Str("command").ValueStringPointer(),
 		Frequency: plan.Str("frequency").ValueStringPointer(),
@@ -166,6 +185,10 @@ func request(plan common.Values) client.ScheduledTaskRequest {
 		UseShell:  common.KnownBoolPointer(plan.Bool("use_shell")),
 		Enabled:   common.KnownBoolPointer(plan.Bool("enabled")),
 	}
+	if v, err := r.client.Version(ctx); err == nil && client.VersionOlder(v, useShellVersion) {
+		req.UseShell = nil
+	}
+	return req
 }
 
 // stateFrom maps the task to the state. The parent is not in the answer, and the command only
@@ -179,6 +202,10 @@ func (r *scheduledTaskResource) stateFrom(task *client.ScheduledTask, prior comm
 	if task.Container != nil {
 		container = common.EmptyIsNull(*task.Container)
 	}
+	useShell := true // Coolify before v4.7 has no use_shell and always uses a shell.
+	if task.UseShell != nil {
+		useShell = *task.UseShell
+	}
 	m := map[string]attr.Value{
 		"uuid":        types.StringValue(task.UUID),
 		r.kind.parent: prior.Str(r.kind.parent),
@@ -187,7 +214,7 @@ func (r *scheduledTaskResource) stateFrom(task *client.ScheduledTask, prior comm
 		"frequency":   types.StringValue(task.Frequency),
 		"container":   container,
 		"timeout":     types.Int64Value(task.Timeout),
-		"use_shell":   types.BoolValue(task.UseShell),
+		"use_shell":   types.BoolValue(useShell),
 		"enabled":     types.BoolValue(task.Enabled),
 	}
 	attrTypes := map[string]attr.Type{}
@@ -205,7 +232,7 @@ func (r *scheduledTaskResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 	// Create answers with the task, so no read-back is needed.
-	task, err := r.client.CreateScheduledTask(ctx, r.parentPath(plan), request(plan))
+	task, err := r.client.CreateScheduledTask(ctx, r.parentPath(plan), r.request(ctx, plan))
 	if err == nil && task.UUID == "" {
 		err = fmt.Errorf("coolify answered without the uuid of the new task")
 	}
@@ -261,7 +288,7 @@ func (r *scheduledTaskResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 	// Update answers with the task, so no read-back is needed.
-	task, err := r.client.UpdateScheduledTask(ctx, r.parentPath(state), state.Str("uuid").ValueString(), request(plan))
+	task, err := r.client.UpdateScheduledTask(ctx, r.parentPath(state), state.Str("uuid").ValueString(), r.request(ctx, plan))
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating scheduled task", err.Error())
 		return

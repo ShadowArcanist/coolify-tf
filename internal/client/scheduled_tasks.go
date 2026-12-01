@@ -7,7 +7,8 @@ import (
 )
 
 // ScheduledTask is a scheduled task of an application or a service. Command is nil for tokens
-// without read:sensitive (ScheduledTasksController::removeSensitiveData).
+// without read:sensitive (ScheduledTasksController::removeSensitiveData), UseShell before
+// Coolify v4.7 (no such field).
 type ScheduledTask struct {
 	UUID      string  `json:"uuid"`
 	Name      string  `json:"name"`
@@ -15,13 +16,14 @@ type ScheduledTask struct {
 	Frequency string  `json:"frequency"`
 	Container *string `json:"container"`
 	Timeout   int64   `json:"timeout"`
-	UseShell  bool    `json:"use_shell"`
+	UseShell  *bool   `json:"use_shell"`
 	Enabled   bool    `json:"enabled"`
 }
 
 // ScheduledTaskRequest is the body of create and update (operationIds
 // create-scheduled-task-by-application-uuid, update-scheduled-task-by-service-uuid, ...): both
-// accept exactly these fields. Container is always sent: null clears it on update.
+// accept exactly these fields (Coolify before v4.7 has no use_shell and refuses it). Container is
+// always sent: null clears it on update.
 type ScheduledTaskRequest struct {
 	Name      *string `json:"name,omitempty"`
 	Command   *string `json:"command,omitempty"`

@@ -259,17 +259,25 @@ func testScheduledTaskUpdate(t *testing.T, k taskType) tfresource.TestCase {
 		}
 		return knownvalue.StringExact(c)
 	}
+	// use_shell = false needs Coolify v4.7 (TestScheduledTask_olderCoolify).
+	useShellStep := step(k.config(prefix, body("Cleanup", "rm -rf /tmp/cache", "*/5 * * * *",
+		containerLine(k.containers[1])+"  timeout   = 60\n  use_shell = false\n")), plancheck.ResourceActionUpdate,
+		statecheck.ExpectKnownValue(k.addr(), tfjsonpath.New("use_shell"), knownvalue.Bool(false)))
+	useShellStep.SkipFunc = func() (bool, error) {
+		v, err := acctest.Client(t).Version(t.Context())
+		return err == nil && client.VersionOlder(v, "4.7.0"), err
+	}
 	return k.testCase(t,
 		step(k.config(prefix, body("Backup", "echo one", "daily", containerLine(k.containers[0]))), plancheck.ResourceActionCreate),
 		step(k.config(prefix, body("Cleanup", "rm -rf /tmp/cache", "*/5 * * * *",
-			containerLine(k.containers[1])+"  timeout   = 60\n  use_shell = false\n")), plancheck.ResourceActionUpdate,
+			containerLine(k.containers[1])+"  timeout   = 60\n")), plancheck.ResourceActionUpdate,
 			statecheck.ExpectKnownValue(k.addr(), tfjsonpath.New("name"), knownvalue.StringExact("Cleanup")),
 			statecheck.ExpectKnownValue(k.addr(), tfjsonpath.New("command"), knownvalue.StringExact("rm -rf /tmp/cache")),
 			statecheck.ExpectKnownValue(k.addr(), tfjsonpath.New("frequency"), knownvalue.StringExact("*/5 * * * *")),
 			statecheck.ExpectKnownValue(k.addr(), tfjsonpath.New("container"), container(k.containers[1])),
 			statecheck.ExpectKnownValue(k.addr(), tfjsonpath.New("timeout"), knownvalue.Int64Exact(60)),
-			statecheck.ExpectKnownValue(k.addr(), tfjsonpath.New("use_shell"), knownvalue.Bool(false)),
 		),
+		useShellStep,
 		// Removed attributes go back to Coolify's defaults.
 		step(k.config(prefix, body("Cleanup", "rm -rf /tmp/cache", "@hourly", "")), plancheck.ResourceActionUpdate,
 			statecheck.ExpectKnownValue(k.addr(), tfjsonpath.New("container"), knownvalue.Null()),
@@ -380,7 +388,10 @@ func testCheckScheduledTaskMatchesAPI(t *testing.T, k taskType) tfresource.TestC
 		}
 		attrs := s.RootModule().Resources[k.addr()].Primary.Attributes
 		want := map[string]string{"name": task.Name, "frequency": task.Frequency, "timeout": strconv.FormatInt(task.Timeout, 10),
-			"use_shell": strconv.FormatBool(task.UseShell), "enabled": strconv.FormatBool(task.Enabled), "container": ""}
+			"use_shell": "true", "enabled": strconv.FormatBool(task.Enabled), "container": ""} // no use_shell before v4.7: a shell
+		if task.UseShell != nil {
+			want["use_shell"] = strconv.FormatBool(*task.UseShell)
+		}
 		if task.Container != nil {
 			want["container"] = *task.Container
 		}
