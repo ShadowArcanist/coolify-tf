@@ -36,6 +36,14 @@ FEATURES:
 * **New Resource:** `coolify_s3_storage`
 * **New Resource:** `coolify_github_app`
 * **New Resource:** `coolify_gitlab_app`
+* **New Resource:** `coolify_application_storage`
+* **New Resource:** `coolify_database_storage`
+* **New Resource:** `coolify_service_storage`
+* **New Resource:** `coolify_application_storage_backup`
+* **New Resource:** `coolify_database_storage_backup`
+* **New Resource:** `coolify_service_storage_backup`
+* **New Resource:** `coolify_cloud_token`
+* **New Resource:** `coolify_cloud_init_script`
 * **Tags:** a `tags` set on `coolify_application`, the database resources and `coolify_service`
 * **New Data Source:** `coolify_project`
 * **New Data Source:** `coolify_project_environment`
@@ -49,3 +57,5 @@ FEATURES:
 * **New Data Source:** `coolify_github_app`
 * **New Data Source:** `coolify_gitlab_app`
 * **New Data Source:** `coolify_gitea_app`
+* **New Data Source:** `coolify_cloud_token`
+* **New Data Source:** `coolify_cloud_init_script`
