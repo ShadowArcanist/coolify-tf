@@ -73,6 +73,7 @@ data "coolify_hetzner_images" "test" {
 		"hetzner_firewall_ids", "hetzner_network_ids", "cloud_init_script", "cloud_init_script_wo_version"},
 }
 
+// covers: coolify_digitalocean_server;
 var digitalOcean = cloudCase{
 	cloud: "digitalocean", title: "DigitalOcean", resource: cloudserver.NewDigitalOceanServerResource, machineID: "digitalocean_droplet_id",
 	deleteFromProvider: true, cloudInit: true,

@@ -44,6 +44,9 @@ func value(ds, path string, want knownvalue.Check) statecheck.StateCheck {
 	return statecheck.ExpectKnownValue("data.coolify_"+ds, p, want)
 }
 
+// covers: data.coolify_hetzner_locations, data.coolify_hetzner_server_types, data.coolify_hetzner_images,
+// data.coolify_hetzner_ssh_keys, data.coolify_hetzner_firewalls, data.coolify_hetzner_networks;
+// The case builds the configs of these data sources from lists.
 var hetznerCatalogs = catalogCase{
 	cloud: "hetzner", title: "Hetzner",
 	lists: map[string]string{
@@ -76,6 +79,9 @@ data "coolify_hetzner_server_types" "ash" {
 	},
 }
 
+// covers: data.coolify_digitalocean_regions, data.coolify_digitalocean_sizes, data.coolify_digitalocean_images,
+// data.coolify_digitalocean_ssh_keys;
+// The case builds the configs of these data sources from lists.
 var digitalOceanCatalogs = catalogCase{
 	cloud: "digitalocean", title: "DigitalOcean",
 	lists: map[string]string{
@@ -92,6 +98,9 @@ var digitalOceanCatalogs = catalogCase{
 	},
 }
 
+// covers: data.coolify_vultr_regions, data.coolify_vultr_plans, data.coolify_vultr_operating_systems,
+// data.coolify_vultr_ssh_keys;
+// The case builds the configs of these data sources from lists.
 var vultrCatalogs = catalogCase{
 	cloud: "vultr", title: "Vultr",
 	lists: map[string]string{
@@ -106,6 +115,9 @@ var vultrCatalogs = catalogCase{
 	},
 }
 
+// covers: data.coolify_hostinger_data_centers, data.coolify_hostinger_catalog, data.coolify_hostinger_templates,
+// data.coolify_hostinger_ssh_keys, data.coolify_hostinger_post_install_scripts;
+// The case builds the configs of these data sources from lists.
 var hostingerCatalogs = catalogCase{
 	cloud: "hostinger", title: "Hostinger",
 	lists: map[string]string{

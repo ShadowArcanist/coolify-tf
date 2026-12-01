@@ -76,6 +76,8 @@ var (
 		},
 		noDeploy: "  delete_unused_volumes = true\n",
 	}
+	// covers: coolify_server_log_drain.logdrain_axiom_api_key, coolify_server_log_drain.logdrain_axiom_api_key_wo, coolify_server_log_drain.logdrain_axiom_api_key_wo_version;
+	// The write-only case sets the secret.
 	logDrainType = settingType{
 		name: "log_drain", path: "log-drains", newResource: serversetting.NewLogDrainResource, deploy: true,
 		first: "  is_logdrain_axiom_enabled   = false\n  logdrain_axiom_dataset_name = \"tfacc-logs\"\n" +
@@ -105,6 +107,8 @@ var (
 				"The New Relic license key is required when New Relic log drain is enabled."
 		},
 	}
+	// covers: coolify_server_sentinel.geoip_maxmind_license_key, coolify_server_sentinel.geoip_maxmind_license_key_wo, coolify_server_sentinel.geoip_maxmind_license_key_wo_version;
+	// The write-only case sets the secret.
 	sentinelType = settingType{
 		name: "sentinel", path: "sentinel", newResource: serversetting.NewSentinelResource, deploy: true,
 		first: "  is_metrics_enabled            = false\n  sentinel_metrics_history_days = 3\n  traffic_ip_mode               = \"anonymized\"\n" +

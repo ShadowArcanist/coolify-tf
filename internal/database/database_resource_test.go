@@ -42,6 +42,21 @@ func dbType(name, image string) databaseType {
 }
 
 var (
+	// covers: coolify_postgresql.postgres_password, coolify_postgresql.postgres_password_wo,
+	// coolify_postgresql.postgres_password_wo_version, coolify_postgresql.postgres_conf,
+	// coolify_redis.redis_password, coolify_redis.redis_password_wo, coolify_redis.redis_password_wo_version,
+	// coolify_redis.redis_conf, coolify_keydb.keydb_password, coolify_keydb.keydb_password_wo,
+	// coolify_keydb.keydb_password_wo_version, coolify_keydb.keydb_conf, coolify_dragonfly.dragonfly_password,
+	// coolify_dragonfly.dragonfly_password_wo, coolify_dragonfly.dragonfly_password_wo_version,
+	// coolify_mysql.mysql_root_password, coolify_mysql.mysql_root_password_wo,
+	// coolify_mysql.mysql_root_password_wo_version, coolify_mysql.mysql_conf,
+	// coolify_mariadb.mariadb_root_password, coolify_mariadb.mariadb_root_password_wo,
+	// coolify_mariadb.mariadb_root_password_wo_version, coolify_mariadb.mariadb_conf,
+	// coolify_mongodb.mongo_initdb_root_password, coolify_mongodb.mongo_initdb_root_password_wo,
+	// coolify_mongodb.mongo_initdb_root_password_wo_version, coolify_mongodb.mongo_conf,
+	// coolify_clickhouse.clickhouse_admin_password, coolify_clickhouse.clickhouse_admin_password_wo,
+	// coolify_clickhouse.clickhouse_admin_password_wo_version;
+	// The update and write-only cases set the first secret and the configuration file of each type.
 	postgresqlType = dbType("postgresql", "postgres:17-alpine")
 	redisType      = dbType("redis", "redis:7.4-alpine")
 	keydbType      = dbType("keydb", "eqalpha/keydb:alpine")

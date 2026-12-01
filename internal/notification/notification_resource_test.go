@@ -72,6 +72,8 @@ func newWebhookChannel(name, enabled, url string, extra map[string]any, newResou
 }
 
 var (
+	// The write-only case sets the secret.
+	// covers: coolify_notification_email.smtp_password_wo, coolify_notification_email.smtp_password_wo_version;
 	emailChannel = channelTest{
 		name: "email", enabled: "smtp_enabled", secret: "smtp_password", new: notification.NewEmailResource,
 		create: map[string]any{
@@ -97,6 +99,21 @@ var (
 		// Coolify before v4.7 does not check the SMTP host (versions research, todo/14).
 		refusedSince: "4.7.0",
 	}
+	// covers: coolify_notification_discord.discord_enabled, coolify_notification_discord.discord_webhook_url,
+	// coolify_notification_discord.discord_webhook_url_wo, coolify_notification_discord.discord_webhook_url_wo_version,
+	// coolify_notification_discord.deployment_failure_discord_notifications,
+	// coolify_notification_discord.status_change_discord_notifications,
+	// coolify_notification_slack.slack_enabled, coolify_notification_slack.slack_webhook_url,
+	// coolify_notification_slack.slack_webhook_url_wo, coolify_notification_slack.slack_webhook_url_wo_version,
+	// coolify_notification_slack.deployment_failure_slack_notifications,
+	// coolify_notification_slack.status_change_slack_notifications,
+	// coolify_notification_webhook.webhook_enabled, coolify_notification_webhook.webhook_url,
+	// coolify_notification_webhook.webhook_url_wo, coolify_notification_webhook.webhook_url_wo_version,
+	// coolify_notification_webhook.deployment_failure_webhook_notifications,
+	// coolify_notification_webhook.status_change_webhook_notifications,
+	// coolify_notification_telegram.telegram_token_wo, coolify_notification_telegram.telegram_token_wo_version;
+	// The webhook channels set their on/off attribute, URL, two events and the write-only URL; the
+	// telegram write-only case sets the token.
 	discordChannel = newWebhookChannel("discord", "discord_enabled", "discord_webhook_url",
 		map[string]any{"discord_ping_enabled": false}, notification.NewDiscordResource)
 	slackChannel    = newWebhookChannel("slack", "slack_enabled", "slack_webhook_url", nil, notification.NewSlackResource)
@@ -117,6 +134,8 @@ var (
 			{`telegram_token = ""`, `string length must be at least 1`},
 		},
 	}
+	// The write-only case sets the secret.
+	// covers: coolify_notification_pushover.pushover_api_token_wo, coolify_notification_pushover.pushover_api_token_wo_version;
 	pushoverChannel = channelTest{
 		name: "pushover", enabled: "pushover_enabled", secret: "pushover_api_token", new: notification.NewPushoverResource,
 		create: map[string]any{
