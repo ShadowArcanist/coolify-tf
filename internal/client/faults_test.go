@@ -88,8 +88,16 @@ func readRequest(conn net.Conn) (string, bool) {
 	return head.String(), err == nil
 }
 
-// write is an answer that writes parts and returns (the connection closes).
+// write is an answer that writes parts and returns (the connection closes). A complete head
+// gets "Connection: close", as a real server that closes says: without it the client sends its
+// next request on the closed connection, and Go retries that only for GET and DELETE, so a POST
+// or PATCH would fail with "connection reset by peer" (seen on Linux).
 func write(parts ...string) func(net.Conn, string, <-chan struct{}) {
+	if len(parts) > 0 && strings.HasPrefix(parts[0], "HTTP/") && strings.Contains(parts[0], "\r\n\r\n") &&
+		!strings.Contains(strings.ToLower(parts[0]), "\r\nconnection:") {
+		status, rest, _ := strings.Cut(parts[0], "\r\n")
+		parts = append([]string{status + "\r\nConnection: close\r\n" + rest}, parts[1:]...)
+	}
 	return func(conn net.Conn, _ string, _ <-chan struct{}) {
 		for _, p := range parts {
 			if _, err := conn.Write([]byte(p)); err != nil {
