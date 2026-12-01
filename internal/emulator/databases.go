@@ -142,7 +142,7 @@ func (f *Emulator) createDatabase(w http.ResponseWriter, r *http.Request, dbType
 
 	uuid := emulatorUUID()
 	d := &emulatedDatabase{UUID: uuid, Type: dbType, ServerUUID: srv.UUID, Hidden: map[string]any{}, Fields: map[string]any{
-		"description": nil, "is_public": false, "public_port": nil,
+		"description": nil, "is_public": false, "public_port": nil, "status": "exited:unhealthy",
 		"limits_memory": "0", "limits_memory_swap": "0", "limits_memory_swappiness": 60, "limits_memory_reservation": "0",
 		"limits_cpus": "0", "limits_cpuset": nil, "limits_cpu_shares": 1024,
 	}}
@@ -177,11 +177,28 @@ func (f *Emulator) getDatabase(w http.ResponseWriter, uuid string) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Database not found."})
 		return
 	}
+	writeJSON(w, http.StatusOK, d.answer())
+}
+
+// listDatabases copies databases(): the databases of every type in the team, each as GET answers
+// it plus its backup configurations (the emulator has none).
+func (f *Emulator) listDatabases(w http.ResponseWriter) {
+	out := []map[string]any{}
+	for _, uuid := range sortedKeys(f.databases) {
+		d := f.databases[uuid].answer()
+		d["backup_configs"] = []any{}
+		out = append(out, d)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// answer is the database as the API returns it to a token without read:sensitive.
+func (d *emulatedDatabase) answer() map[string]any {
 	out := map[string]any{"uuid": d.UUID, "database_type": "standalone-" + d.Type, "environment_id": 1, "destination_id": 1}
 	for k, v := range d.Fields {
 		out[k] = v
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out
 }
 
 func (f *Emulator) updateDatabase(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {

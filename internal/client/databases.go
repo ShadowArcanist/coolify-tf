@@ -12,12 +12,14 @@ import (
 // the type (e.g. postgres_user) are in Extra. Passwords, the configuration files and the connection
 // URLs are hidden from tokens without read:sensitive.
 type Database struct {
-	UUID        string  `json:"uuid"`
-	Name        string  `json:"name"`
-	Description *string `json:"description"`
-	Image       string  `json:"image"`
-	IsPublic    bool    `json:"is_public"`
-	PublicPort  *int64  `json:"public_port"`
+	UUID         string  `json:"uuid"`
+	Name         string  `json:"name"`
+	Description  *string `json:"description"`
+	DatabaseType string  `json:"database_type"` // e.g. "standalone-postgresql"
+	Image        string  `json:"image"`
+	IsPublic     bool    `json:"is_public"`
+	PublicPort   *int64  `json:"public_port"`
+	Status       string  `json:"status"` // "<state>:<health>", e.g. "exited:unhealthy"
 	Limits
 
 	Extra map[string]any `json:"-"`
@@ -101,6 +103,16 @@ func (c *Client) CreateDatabase(ctx context.Context, dbType string, req CreateDa
 		return "", err
 	}
 	return out.UUID, nil
+}
+
+// ListDatabases returns the databases of every type in the team, with the shared fields of
+// GetDatabase (Extra is empty).
+func (c *Client) ListDatabases(ctx context.Context) ([]Database, error) {
+	var out []Database
+	if err := c.do(ctx, http.MethodGet, "/databases", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // GetDatabase returns the database. A missing database is an *APIError with status 404.
