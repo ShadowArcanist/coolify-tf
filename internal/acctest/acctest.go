@@ -21,10 +21,14 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/provider"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-testing/compare"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
@@ -152,5 +156,37 @@ func DataSourceCase(t *testing.T, steps ...tfresource.TestStep) tfresource.TestC
 		PreCheck:                 func() { PreCheck(t) },
 		ProtoV6ProviderFactories: ProviderFactories,
 		Steps:                    steps,
+	}
+}
+
+// CheckMoveState runs the resource's MoveState for a source state, as Terraform does for a
+// `moved {}` block, and checks the attributes of the result. want nil expects no move.
+func CheckMoveState(t *testing.T, r resource.Resource, provider, typ, state string, want map[string]string) {
+	t.Helper()
+	mover, ok := r.(resource.ResourceWithMoveState)
+	if !ok {
+		t.Fatalf("%T does not implement MoveState", r)
+	}
+	s := ResourceSchema(t, r)
+	resp := resource.MoveStateResponse{TargetState: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(t.Context()), nil)}}
+	req := resource.MoveStateRequest{SourceProviderAddress: provider, SourceTypeName: typ, SourceRawState: &tfprotov6.RawState{JSON: []byte(state)}}
+	for _, m := range mover.MoveState(t.Context()) {
+		m.StateMover(t.Context(), req, &resp)
+	}
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("move from %s: %v", typ, resp.Diagnostics)
+	}
+	if want == nil {
+		if !resp.TargetState.Raw.IsNull() {
+			t.Errorf("move from %s %s set a state, want none", provider, typ)
+		}
+		return
+	}
+	for name, value := range want {
+		var got types.String
+		resp.Diagnostics.Append(resp.TargetState.GetAttribute(t.Context(), path.Root(name), &got)...)
+		if got.ValueString() != value {
+			t.Errorf("move from %s: %s = %q, want %q", typ, name, got.ValueString(), value)
+		}
 	}
 }

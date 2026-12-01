@@ -25,6 +25,11 @@ type MoveSource struct {
 	// Copy maps our attribute to theirs. Only the identity is copied (uuids of the object and its
 	// parents, as strings): the refresh after the move reads everything else from Coolify.
 	Copy map[string]string
+	// Optional maps attributes that are copied when the source has them.
+	Optional map[string]string
+	// When names a source attribute that must be set for this source to apply: one of their
+	// types can match several of ours (an environment_variable of an application or a service).
+	When string
 }
 
 // MoveFrom returns the state mover for `moved {}` blocks from the sources. A move from any
@@ -45,6 +50,14 @@ func MoveFrom(sources ...MoveSource) []resource.StateMover {
 				if err := json.Unmarshal(req.SourceRawState.JSON, &raw); err != nil {
 					resp.Diagnostics.AddError("Cannot move the resource", "Reading the state of "+src.Type+": "+err.Error())
 					return
+				}
+				if v, _ := raw[src.When].(string); src.When != "" && v == "" {
+					continue
+				}
+				for ours, theirs := range src.Optional {
+					if v, ok := raw[theirs].(string); ok && v != "" {
+						resp.Diagnostics.Append(resp.TargetState.SetAttribute(ctx, path.Root(ours), v)...)
+					}
 				}
 				for ours, theirs := range src.Copy {
 					v, ok := raw[theirs].(string)
