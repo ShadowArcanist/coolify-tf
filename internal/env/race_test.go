@@ -2,6 +2,7 @@ package env_test
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -9,6 +10,11 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	tfacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 // Race tests (acctest.RaceCase): a second side changes or deletes the variable at an exact point
@@ -106,5 +112,142 @@ func applicationEnvRace(t *testing.T) acctest.RaceTarget {
 			}
 		},
 		CheckAPI: func(string) tfresource.TestCheckFunc { return testCheckEnvMatchesAPI(t, applicationEnvType) },
+	}
+}
+
+// Two writers on one variable: a variable with the key made in the Coolify UI before Terraform
+// creates it, and a second configuration that manages the same key.
+
+func TestAccApplicationEnv_raceDuplicateKey(t *testing.T) {
+	tfresource.Test(t, testEnvRaceDuplicateKey(t))
+}
+func TestAccApplicationEnv_raceTwoConfigs(t *testing.T) {
+	tfresource.Test(t, testEnvRaceTwoConfigs(t, true))
+}
+
+func TestApplicationEnv_raceDuplicateKey(t *testing.T) {
+	acctest.NewDestinationTestEmulator(t).ExpectRejections = true // the 409 of the create
+	tfresource.UnitTest(t, testEnvRaceDuplicateKey(t))
+}
+func TestApplicationEnv_raceTwoConfigs(t *testing.T) {
+	acctest.NewDestinationTestEmulator(t)
+	tfresource.UnitTest(t, testEnvRaceTwoConfigs(t, false))
+}
+
+// applicationUUID returns the uuid of coolify_application.test in the state.
+func applicationUUID(s *terraform.State) string {
+	return s.RootModule().Resources["coolify_application.test"].Primary.Attributes["uuid"]
+}
+
+// testEnvRaceDuplicateKey: the key exists in Coolify (made in the UI) when Terraform creates it:
+// Coolify answers 409 and the error names the import ID; after the import the configuration
+// applies to it.
+func testEnvRaceDuplicateKey(t *testing.T) tfresource.TestCase {
+	prefix := tfacctest.RandomWithPrefix("tfacc-race")
+	key := envKey()
+	config := applicationEnvType.config(prefix, key, "  value = \"from terraform\"\n  comment = \"terraform\"")
+	var app string
+	return applicationEnvType.testCase(t,
+		tfresource.TestStep{
+			Config: applicationEnvType.parent(prefix),
+			Check:  func(s *terraform.State) error { app = applicationUUID(s); return nil },
+		},
+		tfresource.TestStep{
+			PreConfig: func() {
+				value := "from the ui"
+				_, _, err := acctest.Outside(t).CreateEnv(t.Context(), "/applications/"+app+"/envs", client.EnvRequest{Key: &key, Value: &value})
+				acctest.Must(t, "create", err)
+			},
+			Config:      config,
+			ExpectError: regexp.MustCompile(`already\s+exists\s+in\s+Coolify[\s\S]*import\s+it[\s\S]*id\s+=\s+"[a-z0-9]+/[a-z0-9]+"`),
+		},
+		tfresource.TestStep{
+			Config:             config,
+			ResourceName:       applicationEnvType.addr(),
+			ImportState:        true,
+			ImportStatePersist: true,
+			ImportStateIdFunc: func(*terraform.State) (string, error) {
+				e := outsideEnv(t, "/applications/"+app+"/envs", key)
+				if e == nil {
+					return "", fmt.Errorf("no variable %s", key)
+				}
+				return app + "/" + e.UUID, nil
+			},
+		},
+		tfresource.TestStep{
+			Config: config,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue(applicationEnvType.addr(), tfjsonpath.New("comment"), knownvalue.StringExact("terraform")),
+			},
+			Check: testCheckEnvMatchesAPI(t, applicationEnvType),
+		},
+	)
+}
+
+// testEnvRaceTwoConfigs: a second configuration imports the variable and sets another comment.
+// Both applies succeed; the first configuration's next plan shows the change and its apply sets
+// its value again. acceptance runs the second configuration with tfresource.Test.
+func testEnvRaceTwoConfigs(t *testing.T, acceptance bool) tfresource.TestCase {
+	prefix := tfacctest.RandomWithPrefix("tfacc-race")
+	key := envKey()
+	config := applicationEnvType.config(prefix, key, "  value = \"a\"\n  comment = \"first configuration\"")
+	var app, uuid string
+	return applicationEnvType.testCase(t,
+		tfresource.TestStep{
+			Config: config,
+			Check: func(s *terraform.State) error {
+				app, uuid = applicationUUID(s), s.RootModule().Resources[applicationEnvType.addr()].Primary.Attributes["uuid"]
+				return nil
+			},
+		},
+		tfresource.TestStep{
+			PreConfig: func() {
+				t.Run("second configuration", func(t *testing.T) {
+					acctest.RunCase(t, acceptance, secondEnvConfiguration(t, app, uuid, key))
+				})
+			},
+			Config:             config,
+			PlanOnly:           true,
+			ExpectNonEmptyPlan: true,
+			ConfigPlanChecks: tfresource.ConfigPlanChecks{PostApplyPostRefresh: []plancheck.PlanCheck{
+				plancheck.ExpectResourceAction(applicationEnvType.addr(), plancheck.ResourceActionUpdate),
+			}},
+		},
+		tfresource.TestStep{
+			Config: config,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue(applicationEnvType.addr(), tfjsonpath.New("comment"), knownvalue.StringExact("first configuration")),
+			},
+			Check: testCheckEnvMatchesAPI(t, applicationEnvType),
+		},
+	)
+}
+
+// secondEnvConfiguration imports the variable, sets its comment, and then forgets it without
+// deleting it (a removed block), so its end does not delete the first configuration's variable.
+func secondEnvConfiguration(t *testing.T, app, uuid, key string) tfresource.TestCase {
+	resourceBlock := fmt.Sprintf(`
+resource "coolify_application_env" "second" {
+  application_uuid = %q
+  key              = %q
+  value            = "b"
+  comment          = "second configuration"
+}
+`, app, key)
+	return tfresource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		Steps: []tfresource.TestStep{
+			{
+				Config: fmt.Sprintf("import {\n  to = coolify_application_env.second\n  id = %q\n}\n", app+"/"+uuid) + resourceBlock,
+				Check: func(*terraform.State) error {
+					if e := outsideEnv(t, "/applications/"+app+"/envs", key); e == nil || e.Comment == nil || *e.Comment != "second configuration" {
+						return fmt.Errorf("Coolify does not have the comment of the second configuration: %+v", e)
+					}
+					return nil
+				},
+			},
+			{Config: "removed {\n  from = coolify_application_env.second\n  lifecycle {\n    destroy = false\n  }\n}\n"},
+		},
 	}
 }

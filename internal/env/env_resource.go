@@ -278,6 +278,34 @@ func (r *envResource) find(ctx context.Context, prior common.Values) (*client.En
 	return nil, nil
 }
 
+// importHint tells how to import the variable with the planned key that Coolify already has (409):
+// someone made it in the Coolify UI, through the API or with another Terraform configuration.
+func (r *envResource) importHint(ctx context.Context, plan common.Values) string {
+	key := plan.Str("key").ValueString()
+	envs, err := r.client.ListEnvs(ctx, r.listPath(plan))
+	if err != nil {
+		return ""
+	}
+	for _, env := range envs {
+		if env.Key != key || (r.kind.app && env.IsPreview != plan.Bool("is_preview").ValueBool()) {
+			continue
+		}
+		parts := make([]string, 0, len(r.kind.parents)+1)
+		for _, p := range r.kind.parents {
+			parts = append(parts, plan.Str(p.name).ValueString())
+		}
+		if r.kind.shared {
+			parts = append(parts, strconv.FormatInt(env.ID, 10))
+		} else {
+			parts = append(parts, env.UUID)
+		}
+		return fmt.Sprintf("\n\nThe variable %s already exists in Coolify: someone made it in the Coolify UI, through the API or "+
+			"with another Terraform configuration. To manage it with this resource, import it (an import block with id = %q), "+
+			"or remove it in Coolify.", key, strings.Join(parts, "/"))
+	}
+	return ""
+}
+
 // stateFrom maps the variable in the list to the state. The parents and the value are not in the
 // answer, so they come from prior.
 func (r *envResource) stateFrom(env *client.EnvVar, prior common.Values, diags *diag.Diagnostics) types.Object {
@@ -321,7 +349,11 @@ func (r *envResource) Create(ctx context.Context, req resource.CreateRequest, re
 	}
 	uuid, id, err := r.client.CreateEnv(ctx, r.listPath(plan), body)
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating environment variable", err.Error())
+		detail := err.Error()
+		if client.IsConflict(err) {
+			detail += r.importHint(ctx, plan)
+		}
+		resp.Diagnostics.AddError("Error creating environment variable", detail)
 		return
 	}
 
