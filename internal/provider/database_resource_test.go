@@ -19,7 +19,7 @@ import (
 )
 
 // The database tests run the same cases for every database type: TestAcc<Type>_<case> against a
-// real Coolify, Test<Type>_<case> against the Coolify emu. Each config creates a project and
+// real Coolify, Test<Type>_<case> against the Coolify emulator. Each config creates a project and
 // places the database in its production environment on the localhost server. Nothing is started.
 
 // databaseType describes one database resource for the shared cases.
@@ -350,7 +350,7 @@ func TestSqlite_replace(t *testing.T) {
 }
 func TestSqlite_schema(t *testing.T) { testDatabaseSchema(t, NewSqliteResource(), sqliteType) }
 
-// databaseEmulatorTest runs a shared case against the emu.
+// databaseEmulatorTest runs a shared case against the emulator.
 func databaseEmulatorTest(t *testing.T, d databaseType, testCase func(*testing.T, databaseType) tfresource.TestCase) {
 	t.Helper()
 	newDestinationTestEmulator(t)

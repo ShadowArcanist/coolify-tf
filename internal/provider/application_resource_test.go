@@ -17,7 +17,7 @@ import (
 )
 
 // The application tests follow the project tests: TestAccApplication_<case> runs against a real
-// Coolify, TestApplication_<case> against the Coolify emu. Each config creates a project and
+// Coolify, TestApplication_<case> against the Coolify emulator. Each config creates a project and
 // places the application in its production environment on the localhost server. Nothing is
 // deployed.
 

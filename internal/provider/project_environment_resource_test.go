@@ -18,7 +18,7 @@ import (
 )
 
 // The environment tests follow the project tests: TestAccProjectEnvironment_<case> runs against
-// a real Coolify, TestProjectEnvironment_<case> against the Coolify emu. Each test config
+// a real Coolify, TestProjectEnvironment_<case> against the Coolify emulator. Each test config
 // also creates the project.
 
 const projectEnvironmentAddr = "coolify_project_environment.test"

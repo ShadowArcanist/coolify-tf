@@ -21,7 +21,7 @@ import (
 )
 
 // The server tests follow the project tests: TestAccServer_<case> runs against a real Coolify,
-// TestServer_<case> against the Coolify emu. Each test config also creates the private key.
+// TestServer_<case> against the Coolify emulator. Each test config also creates the private key.
 //
 // A real server needs a host that Coolify reaches over SSH: COOLIFY_TEST_SSH_HOST and
 // COOLIFY_TEST_SSH_KEY (the private key, base64). .github/scripts/coolify-up.sh sets them for

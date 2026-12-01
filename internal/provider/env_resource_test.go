@@ -18,7 +18,7 @@ import (
 )
 
 // The environment variable tests run the same cases for every kind: TestAcc<Kind>Env_<case>
-// against a real Coolify, Test<Kind>Env_<case> against the Coolify emu. Each config creates
+// against a real Coolify, Test<Kind>Env_<case> against the Coolify emulator. Each config creates
 // the parent (an application, a database, ...) and the variable.
 
 // envType describes one variable resource for the shared cases.

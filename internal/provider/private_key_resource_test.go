@@ -23,7 +23,7 @@ import (
 )
 
 // The private key tests follow the project tests: TestAccPrivateKey_<case> runs against a real
-// Coolify, TestPrivateKey_<case> against the Coolify emu.
+// Coolify, TestPrivateKey_<case> against the Coolify emulator.
 
 const privateKeyAddr = "coolify_private_key.test"
 

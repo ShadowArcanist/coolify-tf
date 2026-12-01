@@ -15,7 +15,7 @@ import (
 )
 
 // Data source tests: TestAcc<Name>DataSource_<case> against a real Coolify,
-// Test<Name>DataSource_<case> against the Coolify emu. Each case creates what it reads.
+// Test<Name>DataSource_<case> against the Coolify emulator. Each case creates what it reads.
 //   - _basic: find by uuid and by name; the values equal the resource's.
 //   - _notFound: an unknown name, a name of two objects, and a wrong set of lookup attributes.
 

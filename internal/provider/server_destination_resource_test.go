@@ -19,7 +19,7 @@ import (
 )
 
 // The destination tests follow the project tests: TestAccServerDestination_<case> runs against a
-// real Coolify, TestServerDestination_<case> against the Coolify emu. A destination needs a
+// real Coolify, TestServerDestination_<case> against the Coolify emulator. A destination needs a
 // validated server: the tests use the localhost server, which every Coolify has.
 
 const serverDestinationAddr = "coolify_server_destination.test"

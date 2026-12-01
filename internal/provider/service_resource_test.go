@@ -17,7 +17,7 @@ import (
 )
 
 // The service tests follow the project tests: TestAccService_<case> against a real Coolify,
-// TestService_<case> against the Coolify emu. Each config creates a project and places the
+// TestService_<case> against the Coolify emulator. Each config creates a project and places the
 // service in its production environment on the localhost server. Nothing is started.
 
 const serviceAddr = "coolify_service.test"
