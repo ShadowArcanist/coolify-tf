@@ -251,3 +251,58 @@ resource "coolify_application_env" "second" {
 		},
 	}
 }
+
+// Coolify copies a new normal variable to a preview variable with the same key. A configuration
+// with both creates them in any order (parallel); when the normal one comes first, the preview
+// create gets 409, and the error says to import the copy.
+
+func TestAccApplicationEnv_racePreviewCopy(t *testing.T) {
+	tfresource.Test(t, testEnvRacePreviewCopy(t))
+}
+func TestApplicationEnv_racePreviewCopy(t *testing.T) {
+	acctest.NewDestinationTestEmulator(t).ExpectRejections = true // the 409 of the preview create
+	tfresource.UnitTest(t, testEnvRacePreviewCopy(t))
+}
+
+func testEnvRacePreviewCopy(t *testing.T) tfresource.TestCase {
+	prefix := tfacctest.RandomWithPrefix("tfacc-race")
+	key := envKey()
+	config := applicationEnvType.config(prefix, key, "  value = \"normal\"") + fmt.Sprintf(`
+resource "coolify_application_env" "preview" {
+  application_uuid = coolify_application.test.uuid
+  key              = %q
+  value            = "preview"
+  is_preview       = true
+  depends_on       = [coolify_application_env.test]
+}
+`, key)
+	return applicationEnvType.testCase(t,
+		tfresource.TestStep{
+			Config:      config,
+			ExpectError: regexp.MustCompile(`already\s+exists\s+in\s+Coolify[\s\S]*Coolify\s+copies\s+every\s+new\s+normal\s+variable`),
+		},
+		tfresource.TestStep{
+			Config: config, ResourceName: "coolify_application_env.preview", ImportState: true, ImportStatePersist: true,
+			ImportStateIdFunc: func(s *terraform.State) (string, error) {
+				app := applicationUUID(s)
+				envs, err := acctest.Outside(t).ListEnvs(t.Context(), "/applications/"+app+"/envs")
+				if err != nil {
+					return "", err
+				}
+				for _, e := range envs {
+					if e.Key == key && e.IsPreview {
+						return app + "/" + e.UUID, nil
+					}
+				}
+				return "", fmt.Errorf("no preview copy of %s", key)
+			},
+		},
+		tfresource.TestStep{
+			Config: config,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("coolify_application_env.preview", tfjsonpath.New("is_preview"), knownvalue.Bool(true)),
+			},
+			Check: testCheckEnvMatchesAPI(t, applicationEnvType),
+		},
+	)
+}

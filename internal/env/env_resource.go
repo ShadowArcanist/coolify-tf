@@ -299,7 +299,12 @@ func (r *envResource) importHint(ctx context.Context, plan common.Values) string
 		} else {
 			parts = append(parts, env.UUID)
 		}
-		return common.AlreadyExists("The variable "+key, strings.Join(parts, "/"))
+		hint := common.AlreadyExists("The variable "+key, strings.Join(parts, "/"))
+		if env.IsPreview {
+			hint += " Coolify copies every new normal variable of an application to a preview variable with the same key, " +
+				"so a preview variable whose normal variable exists must be imported."
+		}
+		return hint
 	}
 	return ""
 }
