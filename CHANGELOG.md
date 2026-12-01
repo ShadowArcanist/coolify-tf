@@ -45,6 +45,9 @@ FEATURES:
 * **New Resource:** `coolify_cloud_token`
 * **New Resource:** `coolify_cloud_init_script`
 * **New Resource:** `coolify_database_backup`
+* **New Resource:** `coolify_integration_token`
+* **New Resource:** `coolify_application_dns`
+* **New Resource:** `coolify_service_dns`
 * **Tags:** a `tags` set on `coolify_application`, the database resources and `coolify_service`
 * **New Data Source:** `coolify_project`
 * **New Data Source:** `coolify_project_environment`
@@ -60,3 +63,4 @@ FEATURES:
 * **New Data Source:** `coolify_gitea_app`
 * **New Data Source:** `coolify_cloud_token`
 * **New Data Source:** `coolify_cloud_init_script`
+* **New Data Source:** `coolify_dns_zone`
