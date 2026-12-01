@@ -45,7 +45,7 @@ resource "coolify_clickhouse" "main" {
 
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
-- `clickhouse_admin_password` (String, Sensitive) Password of the admin user, 1 to 128 characters. Terraform stores it in the state; use `clickhouse_admin_password_wo` to keep it out. Without either, Coolify sets a random one: with a token that has `read:sensitive`, Terraform reads it into this attribute; with other tokens it stays null. Coolify returns the password only to such tokens, so only then does a change made outside Terraform show in the plan.
+- `clickhouse_admin_password` (String, Sensitive) Password of the admin user, 1 to 128 characters: letters, numbers and `!@#%^*()_+-=[]{}:,.?/~`. Terraform stores it in the state; use `clickhouse_admin_password_wo` to keep it out. Without either, Coolify sets a random one: with a token that has `read:sensitive`, Terraform reads it into this attribute; with other tokens it stays null. Coolify returns the password only to such tokens, so only then does a change made outside Terraform show in the plan.
 - `clickhouse_admin_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `clickhouse_admin_password`, but write-only: Terraform never stores it. Needs `clickhouse_admin_password_wo_version`; change the version to send a new value.
 - `clickhouse_admin_password_wo_version` (Number) Any number that you change together with `clickhouse_admin_password_wo`: a new version sends the value.
 - `clickhouse_admin_user` (String) Name of the admin user.

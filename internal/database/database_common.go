@@ -241,7 +241,7 @@ func secretAttributes(name, description string) map[string]schema.Attribute {
 			Optional:      true,
 			Computed:      true,
 			Sensitive:     true,
-			Validators:    []validator.String{stringvalidator.LengthBetween(1, 128), stringvalidator.ConflictsWith(path.MatchRoot(name + "_wo"))},
+			Validators:    append(passwordRules(), stringvalidator.ConflictsWith(path.MatchRoot(name+"_wo"))),
 			PlanModifiers: []planmodifier.String{generatedSecret{name}},
 		},
 		name + "_wo": schema.StringAttribute{
@@ -249,7 +249,7 @@ func secretAttributes(name, description string) map[string]schema.Attribute {
 			Optional:            true,
 			Sensitive:           true,
 			WriteOnly:           true,
-			Validators:          []validator.String{stringvalidator.LengthBetween(1, 128), stringvalidator.AlsoRequires(path.MatchRoot(name + "_wo_version"))},
+			Validators:          append(passwordRules(), stringvalidator.AlsoRequires(path.MatchRoot(name+"_wo_version"))),
 		},
 		name + "_wo_version": schema.Int64Attribute{
 			MarkdownDescription: "Any number that you change together with `" + name + "_wo`: a new version sends the value.",

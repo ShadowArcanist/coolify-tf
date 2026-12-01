@@ -37,12 +37,26 @@ type databaseField struct {
 	validators        []validator.String
 }
 
+// The patterns of ValidationPatterns::databaseIdentifierRules and databasePasswordRules, the same
+// from v4.5 to v4.7 (app/Support/ValidationPatterns.php#L131-L138 at v4.7.10).
+var (
+	identifierPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,62}$`)
+	passwordPattern   = regexp.MustCompile(`^[A-Za-z0-9!@#%^*()_+\-=\[\]{}:,.?/~]+$`)
+)
+
 func identifier(name, description string) databaseField {
-	return databaseField{name, description, []validator.String{common.Trimmed(), stringvalidator.LengthBetween(1, 63)}}
+	return databaseField{name, description, []validator.String{common.Trimmed(), stringvalidator.LengthBetween(1, 63),
+		stringvalidator.RegexMatches(identifierPattern, "must start with a letter or _ and contain only letters, numbers and _, as Coolify requires")}}
+}
+
+// passwordRules are the rules of a database password: 1 to 128 characters of passwordPattern.
+func passwordRules() []validator.String {
+	return []validator.String{stringvalidator.LengthBetween(1, 128),
+		stringvalidator.RegexMatches(passwordPattern, "must contain only letters, numbers and !@#%^*()_+-=[]{}:,.?/~, as Coolify requires")}
 }
 
 func password(name, description string) databaseField {
-	return databaseField{name: name, description: description + ", 1 to 128 characters."}
+	return databaseField{name: name, description: description + ", 1 to 128 characters: letters, numbers and `!@#%^*()_+-=[]{}:,.?/~`."}
 }
 
 var databaseKinds = map[string]databaseKind{

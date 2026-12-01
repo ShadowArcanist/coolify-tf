@@ -586,6 +586,20 @@ func testDatabaseValidation(t *testing.T, d databaseType) tfresource.TestCase {
 	}
 	if d.secret != "" {
 		steps = append(steps, tfresource.TestStep{
+			Config:      d.config(project, fmt.Sprintf("  %s = \"pass word\"\n", d.secret)),
+			ExpectError: acctest.ErrorText("must contain only letters, numbers and !@#%^*()_+-=[]{}:,.?/~"),
+		})
+	}
+	for _, f := range d.kind.Fields {
+		if f.Name != "postgres_initdb_args" && f.Name != "postgres_host_auth_method" && f.Name != "sqlite_databases" {
+			steps = append(steps, tfresource.TestStep{
+				Config:      d.config(project, fmt.Sprintf("  %s = \"my-user\"\n", f.Name)),
+				ExpectError: acctest.ErrorText("must start with a letter or _ and contain only letters, numbers and _"),
+			})
+		}
+	}
+	if d.secret != "" {
+		steps = append(steps, tfresource.TestStep{
 			Config:      d.config(project, fmt.Sprintf("  %s = \"one\"\n  %s_wo = \"two\"\n  %s_wo_version = 1\n", d.secret, d.secret, d.secret)),
 			ExpectError: regexp.MustCompile(`Invalid Attribute Combination`),
 		})
