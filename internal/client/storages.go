@@ -91,3 +91,42 @@ func (c *Client) UpdateStorage(ctx context.Context, path string, req UpdateStora
 func (c *Client) DeleteStorage(ctx context.Context, path string) error {
 	return c.do(ctx, http.MethodDelete, path, nil, nil)
 }
+
+// StorageBackupRequest is the body of PUT /<kind>/{uuid}/storages/{storage_uuid}/backups
+// (operationIds set-application-storage-backup-schedule, ...): it creates or replaces the backup
+// schedule of a persistent volume or a directory. Every field is sent: Coolify resets a missing one
+// to its default. StopDuringBackup needs a token with the deploy permission.
+type StorageBackupRequest struct {
+	Frequency                     string   `json:"frequency"`
+	Enabled                       bool     `json:"enabled"`
+	SaveS3                        bool     `json:"save_s3"`
+	DisableLocalBackup            bool     `json:"disable_local_backup"`
+	StopDuringBackup              bool     `json:"stop_during_backup"`
+	S3StorageUUIDs                []string `json:"s3_storage_uuids,omitempty"` // the first is the primary destination
+	RetentionAmountLocally        int64    `json:"retention_amount_locally"`
+	RetentionDaysLocally          int64    `json:"retention_days_locally"`
+	RetentionMaxStorageLocally    float64  `json:"retention_max_storage_locally"`
+	RetentionAmountS3             int64    `json:"retention_amount_s3"`
+	RetentionDaysS3               int64    `json:"retention_days_s3"`
+	RetentionMaxStorageS3         float64  `json:"retention_max_storage_s3"`
+	Timeout                       int64    `json:"timeout"`
+	MissingBackupNotificationDays int64    `json:"missing_backup_notification_days"`
+}
+
+// SetStorageBackup creates or replaces the backup schedule at path
+// (.../storages/{storage_uuid}/backups) and returns its uuid. Coolify has no API to read a schedule.
+func (c *Client) SetStorageBackup(ctx context.Context, path string, req StorageBackupRequest) (string, error) {
+	var out struct {
+		UUID string `json:"uuid"`
+	}
+	if err := c.do(ctx, http.MethodPut, path, req, &out); err != nil {
+		return "", err
+	}
+	return out.UUID, nil
+}
+
+// DeleteStorageBackup deletes the backup schedule at path and its local and S3 archives. 409 while a
+// backup or a recovery runs.
+func (c *Client) DeleteStorageBackup(ctx context.Context, path string) error {
+	return c.do(ctx, http.MethodDelete, path, nil, nil)
+}

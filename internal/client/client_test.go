@@ -349,6 +349,9 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"update-storage-by-application-uuid", UpdateStorageRequest{}},
 		{"update-storage-by-database-uuid", UpdateStorageRequest{}},
 		{"update-storage-by-service-uuid", UpdateStorageRequest{}},
+		{"set-application-storage-backup-schedule", StorageBackupRequest{}},
+		{"set-database-storage-backup-schedule", StorageBackupRequest{}},
+		{"set-service-storage-backup-schedule", StorageBackupRequest{}},
 	} {
 		allowed := specRequestFields(t, c.opID)
 		for _, field := range jsonFields(reflect.TypeOf(c.req)) {
