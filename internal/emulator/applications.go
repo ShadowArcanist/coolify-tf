@@ -245,7 +245,22 @@ func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, var
 				"errors": map[string]any{"domains": "The domains field cannot be used for dockercompose applications. Use docker_compose_domains instead to set domains for individual services."}})
 			return
 		}
-		if u, err := url.Parse(repository); err == nil && u.Host == "github.com" {
+		// The HTTPS credentials (v4.6): not for github.com, and a username needs a password.
+		// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L1926-L1939
+		u, err := url.Parse(repository)
+		githubCom := err == nil && u.Host == "github.com"
+		message := ""
+		switch password := stringOrEmpty(input["git_https_password"]); {
+		case password != "" && githubCom:
+			message = "HTTPS credentials are not used for github.com. Use a GitHub App (POST /applications/private-github-app) for a private GitHub repository."
+		case password == "" && stringOrEmpty(input["git_https_username"]) != "":
+			message = "The git_https_password is required with git_https_username."
+		}
+		if message != "" {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.", "errors": map[string]any{"git_https_password": message}})
+			return
+		}
+		if githubCom {
 			segments := strings.Split(strings.Trim(u.Path, "/"), "/")
 			repository = segments[0] + "/" + segments[1]
 		}
@@ -280,7 +295,7 @@ func (f *Emulator) getApplication(w http.ResponseWriter, uuid string) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Application not found."})
 		return
 	}
-	writeJSON(w, http.StatusOK, a.answer())
+	writeJSON(w, http.StatusOK, a.answerWith(true, f.readSensitiveAbility))
 }
 
 // listApplications copies applications(): every application of the team, each as GET answers it
@@ -288,20 +303,24 @@ func (f *Emulator) getApplication(w http.ResponseWriter, uuid string) {
 func (f *Emulator) listApplications(w http.ResponseWriter) {
 	out := []map[string]any{}
 	for _, uuid := range sortedKeys(f.applications) {
-		out = append(out, f.applications[uuid].answerWith(false))
+		out = append(out, f.applications[uuid].answerWith(false, f.readSensitiveAbility))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-// answer is the application as the API returns it to a token without read:sensitive.
-func (a *emulatedApplication) answer() map[string]any {
-	return a.answerWith(true)
-}
-
 // answerWith is the answer with or without the settings; the provider's own markers (the key and
-// the app of the source) are left out too.
-func (a *emulatedApplication) answerWith(settings bool) map[string]any {
+// the app of the source) are left out too. A token with read:sensitive also gets the fields that
+// removeSensitiveData makes visible (never git_https_password).
+// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L130-L152
+func (a *emulatedApplication) answerWith(settings, readSensitive bool) map[string]any {
 	out := applicationAnswer(a.Fields, settings)
+	if readSensitive {
+		for _, k := range emulatorApplicationHidden {
+			if v, ok := a.Fields[k]; ok && !slices.Contains([]string{"git_https_password", "domain_dns_statuses", "domain_port_overrides"}, k) {
+				out[k] = v
+			}
+		}
+	}
 	for _, k := range []string{"private_key_uuid", "github_app_uuid", "gitea_app_uuid"} {
 		delete(out, k)
 	}
@@ -330,6 +349,12 @@ func (f *Emulator) updateApplication(w http.ResponseWriter, r *http.Request, uui
 		buildPack = stringOrEmpty(v)
 	}
 	if errs := applicationFieldErrors(input, buildPack, a.Fields); errs.reject(w) {
+		return
+	}
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L3822-L3827
+	if stringOrEmpty(input["git_https_username"]) != "" && stringOrEmpty(input["git_https_password"]) == "" && stringOrEmpty(a.Fields["git_https_password"]) == "" {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+			"errors": map[string]any{"git_https_password": "The git_https_password is required with git_https_username."}})
 		return
 	}
 	if enabled, _ := input["is_http_basic_auth_enabled"].(bool); enabled && (a.Fields["http_basic_auth_username"] == nil || a.Fields["http_basic_auth_password"] == nil) {
