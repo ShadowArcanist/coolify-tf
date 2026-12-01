@@ -691,3 +691,43 @@ func TestDeleteOptionsQuery(t *testing.T) {
 		t.Errorf("request = %s, want %s", got, want)
 	}
 }
+
+func TestVersionOlder(t *testing.T) {
+	for _, c := range []struct {
+		v     string
+		older bool
+	}{
+		{"4.7.9", true}, {"4.6.12", true}, {"3.12.36", true}, {"4.0.0-beta.420", true}, {"4.7.10-beta.1", true},
+		{"4.7.10", false}, {"v4.7.10", false}, {"4.7.11", false}, {"4.8.0-beta.1", false}, {"5.0.0", false},
+		{"", false}, {"unknown", false}, {"4.7", false},
+	} {
+		if got := VersionOlder(c.v, "4.7.10"); got != c.older {
+			t.Errorf("VersionOlder(%q, 4.7.10) = %v, want %v", c.v, got, c.older)
+		}
+	}
+}
+
+// TestNeedsVersion: the message names the item, the version it needs and the instance version;
+// the version is read once.
+func TestNeedsVersion(t *testing.T) {
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		_, _ = w.Write([]byte("4.5.3\n"))
+	}))
+	t.Cleanup(srv.Close)
+	c, err := New(Config{Endpoint: srv.URL + "/api/v1", Token: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.NeedsVersion(t.Context(), "coolify_tag", "4.5.0"); got != "" {
+		t.Errorf("NeedsVersion(4.5.0) = %q, want none", got)
+	}
+	want := "coolify_tag needs Coolify v4.7.0 or newer; the instance runs v4.5.3. Update Coolify, or remove coolify_tag from the configuration."
+	if got := c.NeedsVersion(t.Context(), "coolify_tag", "4.7.0"); got != want {
+		t.Errorf("NeedsVersion(4.7.0) = %q, want %q", got, want)
+	}
+	if requests != 1 {
+		t.Errorf("GET /version sent %d times, want 1", requests)
+	}
+}

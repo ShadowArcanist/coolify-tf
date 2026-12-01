@@ -120,10 +120,11 @@ func configureProvider(t *testing.T, offline bool, endpoint, token *string, allo
 	return resp
 }
 
-// TestProvider_versionWarning: Configure warns when Coolify is older than the tested version, and
-// says nothing for the tested version, a newer one or a failed version request.
-func TestProvider_versionWarning(t *testing.T) {
-	for version, warn := range map[string]bool{"4.6.0": true, client.TestedVersion: false, "4.8.0": false, "": false} {
+// TestProvider_versionCheck: Configure refuses a Coolify older than the minimum version, and says
+// nothing for a supported version or a failed version request.
+func TestProvider_versionCheck(t *testing.T) {
+	for version, refuse := range map[string]bool{"4.4.6": true, "4.0.0-beta.420": true, client.MinimumVersion: false,
+		"4.6.0": false, client.TestedVersion: false, "4.8.0": false, "": false} {
 		t.Run(version, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if version == "" {
@@ -137,27 +138,12 @@ func TestProvider_versionWarning(t *testing.T) {
 			t.Setenv(provider.EnvToken, "t")
 			t.Setenv(provider.EnvAllowInsecure, "")
 			resp := configureProvider(t, false, nil, nil, nil)
-			if resp.Diagnostics.HasError() {
-				t.Fatalf("errors: %v", resp.Diagnostics.Errors())
+			if got := resp.Diagnostics.HasError(); got != refuse {
+				t.Errorf("error = %v, want %v (%v)", got, refuse, resp.Diagnostics)
 			}
-			if got := len(resp.Diagnostics.Warnings()) == 1; got != warn {
-				t.Errorf("warning = %v, want %v (%v)", got, warn, resp.Diagnostics.Warnings())
+			if len(resp.Diagnostics.Warnings()) != 0 {
+				t.Errorf("warnings: %v", resp.Diagnostics.Warnings())
 			}
 		})
-	}
-}
-
-func TestProvider_versionOlder(t *testing.T) {
-	for _, c := range []struct {
-		v     string
-		older bool
-	}{
-		{"4.7.9", true}, {"4.6.12", true}, {"3.12.36", true}, {"4.0.0-beta.420", true}, {"4.7.10-beta.1", true},
-		{"4.7.10", false}, {"v4.7.10", false}, {"4.7.11", false}, {"4.8.0-beta.1", false}, {"5.0.0", false},
-		{"", false}, {"unknown", false}, {"4.7", false},
-	} {
-		if got := provider.VersionOlder(c.v, "4.7.10"); got != c.older {
-			t.Errorf("provider.VersionOlder(%q, 4.7.10) = %v, want %v", c.v, got, c.older)
-		}
 	}
 }

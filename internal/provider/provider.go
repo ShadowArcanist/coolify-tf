@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"os"
 	"strconv"
-	"strings"
 
 	"github.com/coollabsio/coolify-terraform/internal/actions"
 	"github.com/coollabsio/coolify-terraform/internal/application"
@@ -84,7 +83,7 @@ func (p *CoolifyProvider) Metadata(ctx context.Context, req provider.MetadataReq
 func (p *CoolifyProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manage [Coolify](https://coolify.io) resources through the Coolify API.\n\n" +
-			"The provider is written and tested for Coolify v" + client.TestedVersion + " and warns when the instance runs an older version.\n\n" +
+			"The provider supports Coolify v" + client.MinimumVersion + " and newer and is tested with every minor version from there. Items that need a newer Coolify than the instance runs fail at plan time with the version they need.\n\n" +
 			"**Token permissions.** `read`, `write` and `delete` cover most resources. Some need more:\n\n" +
 			"- `deploy`: the actions that deploy, start, stop or restart, enabled scheduled tasks, file content of storages, " +
 			"log drains, Sentinel, public databases, registry logins, deleting cloud server machines and `instant_validate`.\n" +
@@ -194,13 +193,13 @@ func (p *CoolifyProvider) Configure(ctx context.Context, req provider.ConfigureR
 		return
 	}
 
-	// Coolify versions before the tested one lack routes and fields that the provider uses. A
+	// Coolify versions before the minimum lack most routes and fields that the provider uses. A
 	// failed request is not an error here: the resources report it with more context.
-	if v, err := c.Version(ctx); err == nil && versionOlder(v, client.TestedVersion) {
-		resp.Diagnostics.AddWarning("Coolify version older than supported",
-			fmt.Sprintf("Coolify at %s runs v%s; this provider is written and tested for v%s. "+
-				"Some resources can fail, e.g. with HTTP 404 \"The route ... could not be found.\". Update Coolify to v%s or newer.",
-				endpoint, v, client.TestedVersion, client.TestedVersion))
+	if v, err := c.Version(ctx); err == nil && client.VersionOlder(v, client.MinimumVersion) {
+		resp.Diagnostics.AddError("Coolify version not supported",
+			fmt.Sprintf("Coolify at %s runs v%s; this provider supports Coolify v%s and newer. Update Coolify.",
+				endpoint, v, client.MinimumVersion))
+		return
 	}
 
 	resp.DataSourceData = c
@@ -356,36 +355,4 @@ func (p *CoolifyProvider) Actions(ctx context.Context) []func() action.Action {
 		actions.NewSyncDNSZonesAction,
 		actions.NewImportSecretManagerKeysAction,
 	}
-}
-
-// versionOlder reports whether Coolify version v (e.g. "4.7.10" or "4.0.0-beta.420") is older
-// than version than. A version it cannot read is not older.
-func versionOlder(v, than string) bool {
-	a, aPre, ok := splitVersion(v)
-	b, bPre, ok2 := splitVersion(than)
-	if !ok || !ok2 {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return a[i] < b[i]
-		}
-	}
-	return aPre && !bPre // a pre-release comes before its release
-}
-
-func splitVersion(v string) (nums [3]int, pre, ok bool) {
-	core, _, pre := strings.Cut(strings.TrimPrefix(strings.TrimSpace(v), "v"), "-")
-	parts := strings.Split(core, ".")
-	if len(parts) != 3 {
-		return nums, false, false
-	}
-	for i, p := range parts {
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 0 {
-			return nums, false, false
-		}
-		nums[i] = n
-	}
-	return nums, pre, true
 }

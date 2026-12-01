@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -45,6 +46,9 @@ type Client struct {
 	userAgent  string
 	devkitRun  string
 	httpClient *http.Client
+
+	versionMu sync.Mutex
+	version   string // the instance version, see Version
 }
 
 // TestedVersion is the Coolify version that the client and the provider are written and tested
@@ -133,12 +137,6 @@ func (c *Client) doWithTimeout(ctx context.Context, timeout time.Duration, metho
 		return fmt.Errorf("%s %s: decoding response: %w", method, path, err)
 	}
 	return nil
-}
-
-// Version returns the version of the Coolify instance (GET /version answers it as plain text).
-func (c *Client) Version(ctx context.Context) (string, error) {
-	body, err := c.roundTrip(ctx, requestTimeout, http.MethodGet, "/version", nil)
-	return strings.TrimSpace(string(body)), err
 }
 
 // roundTrip sends the request, sends it again after a 429, and returns the body of a 2xx answer.
