@@ -158,6 +158,39 @@ func listProjects(c *Client) func() error {
 	}
 }
 
+// TestFaults_connectionsThatBreak: a connection that closes before or during the answer, or
+// sends no HTTP, is an error at once.
+func TestFaults_connectionsThatBreak(t *testing.T) {
+	tests := []struct {
+		name   string
+		answer func(net.Conn, string, <-chan struct{})
+		want   string
+	}{
+		{"closed after the request", write(), "EOF"},
+		{"half a status line", write("HTTP/1.1 2"), "malformed HTTP"},
+		{"bytes that are no HTTP", write("\x00\x9f\x92\x96\xff\r\n\r\n"), "malformed HTTP"},
+		{"a body shorter than its length", write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n[{\"uuid\":"), "unexpected EOF"},
+		{"a chunked body that stops", write("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10\r\n[{\"uuid\""), "unexpected EOF"},
+		{"a head without end", func(conn net.Conn, _ string, _ <-chan struct{}) {
+			_, _ = conn.Write([]byte("HTTP/1.1 200 OK\r\nX-Long: "))
+			line := []byte(strings.Repeat("a", 64<<10))
+			for range 256 { // 16 MiB, more than Go's limit of 10 MiB for a head
+				if _, err := conn.Write(line); err != nil {
+					return
+				}
+			}
+		}, "server response headers exceeded"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := newFaultClient(t, newRawServer(t, tt.answer).url)
+			wantError(t, within(t, 10*time.Second, listProjects(c)), "GET /projects", tt.want)
+			// A change too: the provider can't know if it went through.
+			wantError(t, within(t, 10*time.Second, createProject(c)), "POST /projects", tt.want)
+		})
+	}
+}
+
 // TestFaults_answersThatAreTooLarge: the client stops reading at maxResponseSize and reports it,
 // so an answer without end does not fill the memory.
 func TestFaults_answersThatAreTooLarge(t *testing.T) {
@@ -315,6 +348,148 @@ func TestFaults_answersThatAreNotJSON(t *testing.T) {
 				t.Errorf("IsNotFound(%v) = true", err)
 			}
 		})
+	}
+}
+
+// TestFaults_tooManyRequests: a 429 is sent again a few times, after Retry-After, and never
+// after the context ends.
+func TestFaults_tooManyRequests(t *testing.T) {
+	old := retryBackoff
+	retryBackoff = 5 * time.Millisecond
+	t.Cleanup(func() { retryBackoff = old })
+	tooMany := func(retryAfter string) func(net.Conn, string, <-chan struct{}) {
+		return write("HTTP/1.1 429 Too Many Requests\r\nRetry-After: " + retryAfter +
+			"\r\nContent-Type: application/json\r\nContent-Length: 32\r\n\r\n{\"message\":\"Too Many Attempts.\"}")
+	}
+
+	t.Run("a storm ends after maxAttempts", func(t *testing.T) {
+		s := newRawServer(t, tooMany("0"))
+		c := newFaultClient(t, s.url)
+		wantError(t, within(t, 10*time.Second, createProject(c)), "POST /projects", "HTTP 429: Too Many Attempts.")
+		if n := s.connections.Load(); n != maxAttempts {
+			t.Errorf("sent %d times, want %d", n, maxAttempts)
+		}
+	})
+
+	t.Run("Retry-After is honoured", func(t *testing.T) {
+		var calls atomic.Int32
+		s := newRawServer(t, func(conn net.Conn, head string, done <-chan struct{}) {
+			if calls.Add(1) == 1 {
+				tooMany("1")(conn, head, done)
+				return
+			}
+			write("HTTP/1.1 201 Created\r\nContent-Length: 13\r\n\r\n{\"uuid\":\"p1\"}")(conn, head, done)
+		})
+		c := newFaultClient(t, s.url)
+		start := time.Now()
+		if err := within(t, 10*time.Second, createProject(c)); err != nil {
+			t.Fatal(err)
+		}
+		if waited := time.Since(start); waited < time.Second {
+			t.Errorf("sent again after %v, want the Retry-After of 1s", waited)
+		}
+	})
+
+	t.Run("a cancel ends the wait", func(t *testing.T) {
+		s := newRawServer(t, tooMany("30"))
+		c := newFaultClient(t, s.url)
+		ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+		defer cancel()
+		err := within(t, 5*time.Second, func() error {
+			_, err := c.ListProjects(ctx)
+			return err
+		})
+		wantError(t, err, "GET /projects", "context deadline exceeded")
+		if n := s.connections.Load(); n != 1 {
+			t.Errorf("sent %d times, want 1", n)
+		}
+	})
+}
+
+// TestFaults_redirectsAreNotFollowed: a redirect is an error for every method and status. The
+// token and the body would go to the other host, and a POST would turn into a GET.
+func TestFaults_redirectsAreNotFollowed(t *testing.T) {
+	other := newRawServer(t, write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n[]"))
+	calls := map[string]func(*Client) func() error{
+		"GET /projects":  listProjects,
+		"POST /projects": createProject,
+		"PATCH /projects/p": func(c *Client) func() error {
+			return func() error { return c.UpdateProject(context.Background(), "p", UpdateProjectRequest{}) }
+		},
+		"DELETE /projects/p": func(c *Client) func() error {
+			return func() error { return c.DeleteProject(context.Background(), "p") }
+		},
+	}
+	for _, status := range []string{"301 Moved Permanently", "302 Found", "303 See Other", "307 Temporary Redirect", "308 Permanent Redirect"} {
+		for _, location := range []string{other.url + "/api/v1/projects", "/login", "https://coolify.example.com/api/v1/projects"} {
+			s := newRawServer(t, write("HTTP/1.1 "+status+"\r\nLocation: "+location+"\r\nContent-Length: 0\r\n\r\n"))
+			c := newFaultClient(t, s.url)
+			for request, call := range calls {
+				t.Run(status+" "+request+" to "+location, func(t *testing.T) {
+					err := within(t, 10*time.Second, call(c))
+					wantError(t, err, request, "HTTP "+status[:3]+" redirect to "+fmt.Sprintf("%q", location))
+				})
+			}
+		}
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n := other.connections.Load(); n != 0 {
+		t.Errorf("%d requests went to the other host", n)
+	}
+}
+
+// TestFaults_theTokenIsOnlyInItsHeader: the token goes out only in the Authorization header, not
+// in the path, the query or another header, and no error shows it.
+func TestFaults_theTokenIsOnlyInItsHeader(t *testing.T) {
+	var mu sync.Mutex
+	var heads []string
+	s := newRawServer(t, func(conn net.Conn, head string, done <-chan struct{}) {
+		mu.Lock()
+		heads = append(heads, head)
+		mu.Unlock()
+		write("HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n{\"uuid\":\"p1\"}  ")(conn, head, done)
+	})
+	c := newFaultClient(t, s.url)
+	if _, err := c.GetProject(t.Context(), "p1"); err != nil {
+		t.Error(err)
+	}
+	if _, err := c.CreateProject(t.Context(), CreateProjectRequest{Name: "x"}); err != nil {
+		t.Error(err)
+	}
+	if err := c.DeleteApplicationWithOptions(t.Context(), "a1", DeleteApplicationOptions{DeleteVolumes: true}); err != nil {
+		t.Error(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(heads) != 3 {
+		t.Fatalf("%d requests, want 3", len(heads))
+	}
+	for _, head := range heads {
+		var withToken []string
+		for line := range strings.Lines(head) {
+			if strings.Contains(strings.ToLower(line), "faulttesttoken") {
+				withToken = append(withToken, strings.TrimSpace(line))
+			}
+			if name, value, _ := strings.Cut(line, ":"); strings.EqualFold(name, "user-agent") && strings.TrimSpace(value) != "terraform-provider-coolify/test" {
+				t.Errorf("User-Agent = %q", value)
+			}
+		}
+		if len(withToken) != 1 || withToken[0] != "Authorization: Bearer "+faultToken {
+			t.Errorf("lines with the token = %q, want only the Authorization header\n%s", withToken, head)
+		}
+	}
+
+	// The errors of failed requests (within checks each one) do not show the token.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := "http://" + ln.Addr().String()
+	_ = ln.Close()
+	for _, url := range []string{refused, newRawServer(t, write()).url, newRawServer(t, write("HTTP/1.1 302 Found\r\nLocation: /x\r\n\r\n")).url} {
+		if err := within(t, 10*time.Second, createProject(newFaultClient(t, url))); err == nil {
+			t.Errorf("%s: no error", url)
+		}
 	}
 }
 
