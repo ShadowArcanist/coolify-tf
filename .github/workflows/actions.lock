@@ -14,6 +14,7 @@ workflows:
         - 'actions/setup-go@v7.1.0'
         - 'hashicorp/setup-terraform@v4.0.1'
         - 'jdx/jactionlint@v2.6.0'
+        - 'opentofu/setup-opentofu@v2.0.2'
 dependencies:
     'actions/attest-build-provenance@v4.2.2':
         ref: 'v4.2.2'
@@ -64,3 +65,8 @@ dependencies:
         repo_id: 1404951382
         uses:
             - 'github/codeql-action@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2'
+    'opentofu/setup-opentofu@v2.0.2':
+        ref: 'v2.0.2'
+        commit: 'sha1-a1320f892987e89d278cc92dc5adc984fb93aca4'
+        owner_id: 142061836
+        repo_id: 696284666

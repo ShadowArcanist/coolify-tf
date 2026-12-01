@@ -120,7 +120,7 @@ jobs:
         uses: jdx/jactionlint@v2.6.0
 
   unit:
-    name: Emulator tests (Terraform ${{ matrix.terraform }})
+    name: Emulator tests (${{ matrix.cli }} ${{ matrix.version }})
     needs: check
     permissions:
       contents: read
@@ -129,11 +129,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        terraform:
-          - 1.14.9
-          - 1.15.9
-          - 1.16.7
-          - 1.17.2
+        include:
+          - { cli: Terraform, version: 1.14.9 }
+          - { cli: Terraform, version: 1.15.9 }
+          - { cli: Terraform, version: 1.16.7 }
+          - { cli: Terraform, version: 1.17.2 }
+          - { cli: OpenTofu, version: 1.13.10 }
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7.0.1
@@ -147,10 +148,27 @@ jobs:
           cache: false
 
       - name: Set up Terraform
+        if: ${{ matrix.cli == 'Terraform' }}
         uses: hashicorp/setup-terraform@v4.0.1
         with:
-          terraform_version: ${{ matrix.terraform }}
+          terraform_version: ${{ matrix.version }}
           terraform_wrapper: false
+
+      # The action checks the binary against the release's SHA256SUMS. Its
+      # provider_acceptance_tests input is not used: it also sets TF_ACC, which runs the TestAcc
+      # tests without a Coolify.
+      - name: Set up OpenTofu
+        if: ${{ matrix.cli == 'OpenTofu' }}
+        uses: opentofu/setup-opentofu@v2.0.2
+        with:
+          tofu_version: ${{ matrix.version }}
+          tofu_wrapper: false
+
+      - name: Use OpenTofu for the tests
+        if: ${{ matrix.cli == 'OpenTofu' }}
+        run: |
+          echo "TF_ACC_TERRAFORM_PATH=$(command -v tofu)" >> "$GITHUB_ENV"
+          echo "TF_ACC_PROVIDER_HOST=registry.opentofu.org" >> "$GITHUB_ENV"
 
       # Without TF_ACC the TestAcc* tests skip; the Test* tests run against the Coolify emulator.
       - name: Run the tests
