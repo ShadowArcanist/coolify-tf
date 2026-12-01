@@ -278,11 +278,24 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 	}
 
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1")
-	if f.routeEnv(w, r, path, body) || f.routeScheduledTask(w, r, path, body) || f.routeDatabaseBackup(w, r, path, body) {
-		return
-	}
-	if f.routeStorage(w, r, path, body) || f.routeDNS(w, r, path, body) {
-		return
+	// Areas with their own route function. Each reports whether it handled the path; routeEnv
+	// comes first (/projects/{uuid}/envs before the environment routes). Add a new area on its
+	// own line.
+	for _, route := range []func(http.ResponseWriter, *http.Request, string, []byte) bool{
+		f.routeEnv,
+		f.routeScheduledTask,
+		f.routeDatabaseBackup,
+		f.routeStorage,
+		f.routeDNS,
+		f.routeTags,
+		f.routeCloud,
+		f.routeS3Storages,
+		f.routeIntegrationTokens,
+		f.routeGitApps,
+	} {
+		if route(w, r, path, body) {
+			return
+		}
 	}
 	if uuid, ok := strings.CutPrefix(path, "/projects/"); ok && !strings.Contains(uuid, "/") {
 		f.routeItem(w, r, uuid, body, f.getProject, f.updateProject, f.deleteProject)
@@ -338,15 +351,6 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 	}
 	if uuid, ok := strings.CutPrefix(path, "/security/keys/"); ok && !strings.Contains(uuid, "/") {
 		f.routeItem(w, r, uuid, body, f.getPrivateKey, f.updatePrivateKey, f.deletePrivateKey)
-		return
-	}
-	if f.routeTags(w, r, path, body) || f.routeCloud(w, r, path, body) {
-		return
-	}
-	if f.routeS3Storages(w, r, path, body) || f.routeIntegrationTokens(w, r, path, body) {
-		return
-	}
-	if f.routeGitApps(w, r, path, body) {
 		return
 	}
 	switch {
