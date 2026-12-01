@@ -15,6 +15,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/cloud"
 	"github.com/coollabsio/coolify-terraform/internal/database"
 	"github.com/coollabsio/coolify-terraform/internal/databasebackup"
+	"github.com/coollabsio/coolify-terraform/internal/dns"
 	"github.com/coollabsio/coolify-terraform/internal/env"
 	"github.com/coollabsio/coolify-terraform/internal/gitapp"
 	"github.com/coollabsio/coolify-terraform/internal/integration"
@@ -256,6 +257,7 @@ func (p *CoolifyProvider) DataSources(ctx context.Context) []func() datasource.D
 		gitapp.NewGiteaAppDataSource,
 		cloud.NewCloudTokenDataSource,
 		cloud.NewCloudInitScriptDataSource,
+		dns.NewDNSZoneDataSource,
 	}
 }
 
