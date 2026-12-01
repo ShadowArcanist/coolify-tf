@@ -87,6 +87,16 @@ func Must(t *testing.T, what string, err error) {
 	}
 }
 
+// RunCase runs c with tfresource.Test (acceptance) or tfresource.UnitTest (emulator): for a second
+// configuration that a race test runs in a subtest.
+func RunCase(t *testing.T, acceptance bool, c tfresource.TestCase) {
+	if acceptance {
+		tfresource.Test(t, c)
+		return
+	}
+	tfresource.UnitTest(t, c)
+}
+
 // RaceTarget is one resource in the race cases (RaceCase). Its configuration differs in one field;
 // a second side changes another configured field (Change) or deletes the object (Remove) at the
 // timing point of the case.
