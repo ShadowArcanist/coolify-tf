@@ -330,10 +330,12 @@ func (f *Emulator) validate(w http.ResponseWriter, kind, uuid string, body []byt
 		}
 		if install {
 			f.operation("validate", kind, uuid, "install")
+			f.validateServer(f.servers[uuid])
 			writeJSON(w, http.StatusCreated, map[string]any{"message": "Validation and installation started."})
 			return
 		}
 		f.operation("validate", kind, uuid)
+		f.validateServer(f.servers[uuid])
 		writeJSON(w, http.StatusCreated, map[string]any{"message": "Validation started."})
 	case "s3-storages":
 		s, ok := f.s3Storages[uuid]

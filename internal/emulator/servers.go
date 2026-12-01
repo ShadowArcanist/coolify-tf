@@ -1,6 +1,9 @@
 package emulator
 
 import (
+	"fmt"
+	"html"
+	"maps"
 	"net/http"
 	"net/netip"
 	"regexp"
@@ -11,8 +14,10 @@ import (
 
 // Servers copy create_server, server_by_uuid, update_server and delete_server of
 // app/Http/Controllers/Api/ServersController.php and the ip, port and user mutators of
-// app/Models/Server.php. Validation does not connect anywhere: instant_validate marks the
-// server reachable and usable at once.
+// app/Models/Server.php. Validation does not connect anywhere: a validation (instant_validate or
+// POST /servers/{uuid}/validate) marks the server reachable and usable at once, unless RefuseSSH
+// says that the connection fails: then it writes Coolify's validation_logs and marks the server
+// not reachable (app/Actions/Server/ValidateServer.php#L93-L101, Server::validateConnection).
 
 var emulatorServerUserPattern = regexp.MustCompile(`^[a-zA-Z0-9_.][a-zA-Z0-9._-]*$`)
 
@@ -90,9 +95,10 @@ func (f *Emulator) sshEndpointInUse(ip string, port int64, exceptUUID string) bo
 	return false
 }
 
+// hasBuildServer copies Server::buildServers(): a reachable and usable build server.
 func (f *Emulator) hasBuildServer(exceptUUID string) bool {
 	for _, srv := range f.servers {
-		if srv.ServerRole == "build" && srv.UUID != exceptUUID {
+		if srv.ServerRole == "build" && srv.IsReachable && srv.IsUsable && srv.UUID != exceptUUID {
 			return true
 		}
 	}
@@ -150,9 +156,15 @@ func (f *Emulator) createServer(w http.ResponseWriter, r *http.Request, body []b
 	srv := &emulatedServer{
 		ID: f.nextID, UUID: emulatorUUID(), Name: name, Description: stringOrNil(input["description"]),
 		IP: normalizeServerIP(ip), Port: port, User: user, PrivateKeyUUID: keyUUID,
-		ProxyType: proxyType, ServerRole: role, IsReachable: validate, IsUsable: validate,
+		ProxyType: proxyType, ServerRole: role,
 	}
 	f.servers[srv.UUID] = srv
+	// The created hook (Server.php#L211-L238) adds the default destination of the server.
+	d := &emulatedDestination{UUID: emulatorUUID(), Name: "coolify", Network: "coolify", ServerUUID: srv.UUID}
+	f.destinations[d.UUID] = d
+	if validate {
+		f.validateServer(srv)
+	}
 	f.justCreated = srv.UUID
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": srv.UUID})
 }
@@ -182,9 +194,18 @@ func (f *Emulator) serverJSON(srv *emulatedServer) map[string]any {
 	if key, ok := f.privateKeys[srv.PrivateKeyUUID]; ok {
 		privateKeyID = key.ID
 	}
+	var logs any
+	updatedAt := "2026-01-01T00:00:00.000000Z"
+	if v := f.serverValidation[srv.UUID]; v != nil {
+		if v.logs != "" {
+			logs = v.logs
+		}
+		updatedAt = fmt.Sprintf("2026-01-01T00:%02d:%02d.000000Z", v.updates/60%60, v.updates%60)
+	}
 	return map[string]any{
 		"uuid": srv.UUID, "name": srv.Name, "description": srv.Description, "ip": srv.IP, "port": srv.Port,
-		"user": srv.User, "private_key_id": privateKeyID, "team_id": 0,
+		"user": srv.User, "private_key_id": privateKeyID, "team_id": 0, "validation_logs": logs,
+		"created_at": "2026-01-01T00:00:00.000000Z", "updated_at": updatedAt,
 		"proxy": map[string]any{"type": srv.ProxyType, "status": "exited"},
 		"settings": map[string]any{
 			"server_role": srv.ServerRole, "is_build_server": srv.ServerRole == "build",
@@ -258,19 +279,85 @@ func (f *Emulator) updateServer(w http.ResponseWriter, r *http.Request, uuid str
 		srv.ProxyType = strings.ToUpper(proxyType)
 	}
 	if validate, _ := input["instant_validate"].(bool); validate {
-		srv.IsReachable, srv.IsUsable = true, true
+		f.validateServer(srv)
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": srv.UUID})
 }
 
+// deleteServer copies delete_server (ServersController.php#L1044-L1092) without force: 400 while
+// the server has resources (primaryResources: applications whose primary destination is on it,
+// databases; the emulator does not know the server of a service) and for the localhost server.
+// The forceDeleting hook (Server.php#L266) deletes its destinations.
 func (f *Emulator) deleteServer(w http.ResponseWriter, uuid string) {
-	// An emulated server never has resources, so delete never answers 400.
-	if _, ok := f.servers[uuid]; !ok {
+	srv, ok := f.servers[uuid]
+	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Server not found."})
 		return
 	}
+	hasDatabases := slices.ContainsFunc(slices.Collect(maps.Values(f.databases)), func(d *emulatedDatabase) bool { return d.ServerUUID == uuid })
+	if len(f.serverApplications(srv, false)) > 0 || hasDatabases {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Server has resources. Use ?force=true to delete all resources and the server, or delete resources manually first."})
+		return
+	}
+	if srv.ID == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Local server cannot be deleted."})
+		return
+	}
+	for id, d := range f.destinations {
+		if d.ServerUUID == uuid {
+			delete(f.destinations, id)
+		}
+	}
 	delete(f.servers, uuid)
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Server deleted."})
+}
+
+// emulatedServerValidation is what the last validation of a server left: Coolify's
+// validation_logs ("" when it worked) and the number of saves, for updated_at.
+type emulatedServerValidation struct {
+	logs    string
+	updates int
+}
+
+// RefuseSSH makes validations fail: refuse gets the address, the port and the private key of a
+// server and returns the error of ssh ("" when the connection works).
+func (f *Emulator) RefuseSSH(refuse func(ip string, port int64, privateKey string) string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sshRefusal = refuse
+}
+
+// validateServer runs ValidateServer::handle: the connection (RefuseSSH), then the checks of the
+// operating system and Docker, which pass on every emulated server.
+func (f *Emulator) validateServer(srv *emulatedServer) {
+	if f.serverValidation == nil {
+		f.serverValidation = map[string]*emulatedServerValidation{}
+	}
+	v := f.serverValidation[srv.UUID]
+	if v == nil {
+		v = &emulatedServerValidation{}
+		f.serverValidation[srv.UUID] = v
+	}
+	if v.logs != "" {
+		v.logs, v.updates = "", v.updates+1 // $server->update(['validation_logs' => null])
+	}
+	sshError := ""
+	if f.sshRefusal != nil {
+		key := ""
+		if k := f.privateKeys[srv.PrivateKeyUUID]; k != nil {
+			key = k.PrivateKey
+		}
+		sshError = f.sshRefusal(srv.IP, srv.Port, key)
+	}
+	if sshError != "" {
+		v.logs = "Server is not reachable. Please validate your configuration and connection.<br>Check this " +
+			`<a target="_blank" class="text-black underline dark:text-white" href="https://coolify.io/docs/knowledge-base/server/openssh">documentation</a>` +
+			` for further help. <br><br><div class="text-error">Error: ` + html.EscapeString(sshError) + "</div>"
+		v.updates++
+		srv.IsReachable = false
+		return
+	}
+	srv.IsReachable, srv.IsUsable = true, true
 }
 
 // AddLocalhostServer adds the server that Coolify runs on, as ProductionSeeder creates it: id 0,

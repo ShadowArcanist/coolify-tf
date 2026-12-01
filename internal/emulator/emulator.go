@@ -113,6 +113,9 @@ type Emulator struct {
 	githubInstallations map[int64]map[string][]string // branches by repository full name, by GitHub app id (AddGithubApp)
 
 	hooks *Hooks // test functions at exact points of the request flow (hooks.go)
+
+	serverValidation map[string]*emulatedServerValidation // the result of the last validation, by server uuid
+	sshRefusal       func(ip string, port int64, privateKey string) string
 }
 
 type emulatedProject struct {
