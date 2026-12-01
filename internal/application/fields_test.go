@@ -261,6 +261,10 @@ func testApplicationWriteOnly(t *testing.T) tfresource.TestCase {
 	)
 }
 
+// gitLabRepoBlock is the git_public block of a repository on a host that is not github.com, the
+// only kind that takes HTTPS credentials. Nothing clones it.
+const gitLabRepoBlock = "  git_public = {\n    repository = \"https://gitlab.com/gitlab-org/gitlab-runner\"\n    branch     = \"main\"\n    build_pack = \"nixpacks\"\n  }\n"
+
 // testApplicationFieldValidation: plan-time validation of the flat attributes.
 func testApplicationFieldValidation(t *testing.T) tfresource.TestCase {
 	project := tfacctest.RandomWithPrefix("tfacc")
@@ -275,6 +279,10 @@ func testApplicationFieldValidation(t *testing.T) tfresource.TestCase {
 		tfresource.TestStep{
 			Config:      acctest.ApplicationConfig(project, examplesRepoBlock("main")+`  git_https_username = "user"`),
 			ExpectError: acctest.ErrorText("Coolify accepts HTTPS credentials only for a public git source (git_public) on a host that is not github.com."),
+		},
+		tfresource.TestStep{
+			Config:      acctest.ApplicationConfig(project, gitLabRepoBlock+`  git_https_username = "user"`),
+			ExpectError: acctest.ErrorText("Coolify refuses git_https_username without git_https_password"),
 		},
 		step(`  custom_internal_name = "web"`+"\n"+`  is_consistent_container_name_enabled = false`, `Coolify uses custom_internal_name only with is_consistent_container_name_enabled = true`),
 		step(`  noindex_domains = ["https://a.example.com"]`, `Coolify keeps only noindex domains that are in domains`),

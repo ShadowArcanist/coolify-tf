@@ -534,6 +534,10 @@ func (r *applicationResource) ValidateConfig(ctx context.Context, req resource.V
 				"Coolify accepts HTTPS credentials only for a public git source (git_public) on a host that is not github.com.")
 		}
 	}
+	if set("git_https_username") && !set("git_https_password") && !set("git_https_password_wo") {
+		resp.Diagnostics.AddAttributeError(path.Root("git_https_username"), "git_https_username needs a password",
+			"Coolify refuses git_https_username without git_https_password: set git_https_password or git_https_password_wo.")
+	}
 	validateComposeConfig(c, &resp.Diagnostics)
 }
 
