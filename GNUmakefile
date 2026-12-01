@@ -24,4 +24,15 @@ test:
 testacc:
 	TF_ACC=1 go test -v -cover -timeout 120m -p 1 ./...
 
-.PHONY: fmt lint test testacc build install generate
+# Runs every fuzz test (func FuzzX in a _test.go file) for FUZZTIME each: go test fuzzes one
+# target per call. A failing input is saved in the package's testdata/fuzz/FuzzX/.
+FUZZTIME ?= 30s
+fuzz:
+	@for dir in $$(grep -rl --include='*_test.go' '^func Fuzz' internal | xargs -n1 dirname | sort -u); do \
+		for target in $$(grep -h '^func Fuzz' $$dir/*_test.go | sed 's/^func \(Fuzz[A-Za-z0-9_]*\).*/\1/'); do \
+			echo "== $$target ./$$dir"; \
+			go test -run '^$$' -fuzz "^$$target\$$" -fuzztime $(FUZZTIME) ./$$dir || exit 1; \
+		done; \
+	done
+
+.PHONY: fmt lint test testacc fuzz build install generate
