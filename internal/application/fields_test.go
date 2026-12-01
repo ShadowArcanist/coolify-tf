@@ -287,6 +287,8 @@ func testApplicationFieldValidation(t *testing.T) tfresource.TestCase {
 		step(`  redirect = "always"`, `value must be one of`),
 		step(`  manual_webhook_secret_github = "short"`, `UTF-8 character count must be at least 16`),
 		step(`  dockerfile_location = "/docker/"`, `must start with /, not end with /`),
+		// A varchar(255) column: Coolify answers 500 to a longer value.
+		step(`  preview_url_template = "`+strings.Repeat("x", 256)+`"`, `must be 1 to 255 characters`),
 		step(`  health_check = { command = "curl $HOST" }`, `must contain only letters, numbers, spaces`),
 		step(`  http_basic_auth_password = "x"`+"\n"+`  http_basic_auth_password_wo = "y"`+"\n"+`  http_basic_auth_password_wo_version = 1`, `Invalid Attribute Combination`),
 		// A valid plan last: the destroy at the end runs with this config.

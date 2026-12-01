@@ -100,6 +100,8 @@ func flag(name, setting, description string) appField {
 	return appField{name: name, kind: boolField, setting: setting, description: description}
 }
 
+// A string column of the applications table (varchar(255)) refuses a longer value with a database
+// error, also where the controller only checks 'string': common.Characters(1, 255).
 var appFields = []appField{
 	{name: "base_directory", description: "Directory in the repository to build, starting with `/`. Default: `/`.",
 		str: pattern(directoryPathPattern, "must start with / and contain only letters, numbers and . _ - / ~ @ +", 255)},
@@ -137,7 +139,7 @@ var appFields = []appField{
 	{name: "redirect", description: "Redirect between `www.` and the domain without it: `both` (default, no redirect), `www` or `non-www`.",
 		str: []validator.String{stringvalidator.OneOf("both", "www", "non-www")}},
 	{name: "preview_url_template", description: "URL template of preview deployments, e.g. `{{pr_id}}.{{domain}}`.",
-		str: []validator.String{stringvalidator.LengthAtLeast(1), common.Trimmed()}},
+		str: []validator.String{common.Characters(1, 255), common.Trimmed()}},
 	{name: "max_restart_count", kind: int64Field, description: "Restarts after which Coolify stops a crashing container; `0` never stops it.",
 		i64: []validator.Int64{int64validator.AtLeast(0)}},
 	{name: "dockerfile_location", description: "Path of the Dockerfile in the repository (build pack `dockerfile`). Default: `/Dockerfile`.",
@@ -150,7 +152,7 @@ var appFields = []appField{
 	{name: "docker_compose_custom_build_command", hidden: true, description: "Command instead of `docker compose build` (build pack `dockercompose`).", str: shellSafe(1000)},
 	{name: "is_http_basic_auth_enabled", kind: boolField, description: "Whether the proxy asks for a user name and password. Needs `http_basic_auth_username` and a password."},
 	{name: "http_basic_auth_username", description: "User name of the HTTP basic authentication.",
-		str: []validator.String{stringvalidator.LengthAtLeast(1), common.Trimmed()}},
+		str: []validator.String{common.Characters(1, 255), common.Trimmed()}},
 	{name: "http_basic_auth_hash_algorithm", description: "Hash of the basic authentication password in the proxy labels: `bcrypt` or `argon2id` (Caddy 2.11 or newer only).",
 		str: []validator.String{stringvalidator.OneOf("bcrypt", "argon2id")}},
 	{name: "http_basic_auth_bcrypt_cost", kind: int64Field, description: "Bcrypt cost, 4 to 14.", i64: []validator.Int64{int64validator.Between(4, 14)}},
@@ -195,10 +197,10 @@ var appFields = []appField{
 	flag("is_image_scan_enabled", "is_image_scan_enabled", "Scan the image for vulnerabilities after a build."),
 	{name: "traefik_certificate_resolver", setting: "traefik_certificate_resolver", description: "Traefik certificate resolver; `none` uses none. Default: the server's.",
 		str: pattern(resolverPattern, "must contain only letters, numbers, - and _", 255)},
-	{name: "gpu_driver", setting: "gpu_driver", description: "GPU driver, e.g. `nvidia`.", str: []validator.String{stringvalidator.LengthAtLeast(1), common.Trimmed()}},
+	{name: "gpu_driver", setting: "gpu_driver", description: "GPU driver, e.g. `nvidia`.", str: []validator.String{common.Characters(1, 255), common.Trimmed()}},
 	{name: "gpu_count", setting: "gpu_count", description: "Number of GPUs, or `all`.", str: pattern(gpuCountPattern, "must be a number or all", 255)},
 	{name: "gpu_device_ids", setting: "gpu_device_ids", description: "GPU device IDs, comma separated (when `gpu_count` is not set).",
-		str: []validator.String{stringvalidator.LengthAtLeast(1), common.Trimmed()}},
+		str: []validator.String{common.Characters(1, 255), common.Trimmed()}},
 	{name: "gpu_options", setting: "gpu_options", description: "GPU driver options: `key=value` lines or a YAML mapping.",
 		str: []validator.String{stringvalidator.LengthAtLeast(1), common.Trimmed()}},
 	{name: "custom_internal_name", setting: "custom_internal_name", description: "Container name instead of the uuid; turns on `is_consistent_container_name_enabled`.",
