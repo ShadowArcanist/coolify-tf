@@ -2,6 +2,7 @@ package env_test
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -19,13 +20,12 @@ import (
 func TestAccApplicationEnv_flags(t *testing.T) { tfresource.Test(t, testApplicationEnvFlags(t)) }
 
 func TestApplicationEnv_flags(t *testing.T) {
-	acctest.NewDestinationTestEmulator(t)
+	acctest.NewDestinationTestEmulator(t).ExpectRejections = true // the 409 of the preview copy
 	tfresource.UnitTest(t, testApplicationEnvFlags(t))
 }
 
-// testApplicationEnvFlags: is_runtime and is_buildtime change in place; is_preview makes a new
-// variable in the preview list (Coolify finds a variable by key and is_preview). The API has the
-// flags of the state.
+// testApplicationEnvFlags: is_runtime and is_buildtime change in place, and the API has the flags
+// of the state; is_preview = true on the same key fails clearly (Coolify's preview copy exists).
 func testApplicationEnvFlags(t *testing.T) tfresource.TestCase {
 	e := applicationEnvType
 	prefix, key := tfacctest.RandomWithPrefix("tfacc"), envKey()
@@ -52,7 +52,13 @@ func testApplicationEnvFlags(t *testing.T) tfresource.TestCase {
 	return e.testCase(t,
 		step("  is_runtime   = false\n  is_buildtime = true\n", plancheck.ResourceActionCreate, false, false, true),
 		step("  is_runtime   = true\n  is_buildtime = false\n", plancheck.ResourceActionUpdate, false, true, false),
-		step("  is_preview   = true\n  is_runtime   = true\n  is_buildtime = false\n", plancheck.ResourceActionDestroyBeforeCreate, true, true, false),
+		// is_preview replaces the variable, but Coolify copied the normal variable to a preview
+		// variable of the same key when it was created and keeps that copy when the normal one is
+		// deleted: the create of the preview variable gets 409, and the error says to import it.
+		tfresource.TestStep{
+			Config:      e.config(prefix, key, "  value = \"one\"\n  is_preview   = true\n"),
+			ExpectError: regexp.MustCompile(`(?s)already exists in Coolify.*preview variable with the same key`),
+		},
 	)
 }
 
