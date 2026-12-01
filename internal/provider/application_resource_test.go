@@ -17,7 +17,7 @@ import (
 )
 
 // The application tests follow the project tests: TestAccApplication_<case> runs against a real
-// Coolify, TestApplication_<case> against the Coolify emulator. Each config creates a project and
+// Coolify, TestApplication_<case> against the Coolify emu. Each config creates a project and
 // places the application in its production environment on the localhost server. Nothing is
 // deployed.
 
@@ -110,8 +110,8 @@ func TestApplication_normalizedGitRepository(t *testing.T) {
 // TestApplication_readBackFails: an application whose read-back fails after create stays in the
 // state (tainted) and is replaced on the next apply.
 func TestApplication_readBackFails(t *testing.T) {
-	emulator := newDestinationTestEmulator(t)
-	emulator.expectRejections = true
+	emu := newDestinationTestEmulator(t)
+	emu.ExpectRejections = true
 	project := acctest.RandomWithPrefix("tfacc")
 	tfresource.UnitTest(t, tfresource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
@@ -120,10 +120,7 @@ func TestApplication_readBackFails(t *testing.T) {
 			{Config: testApplicationPlacement(project)},
 			{
 				PreConfig: func() {
-					emulator.mu.Lock()
-					defer emulator.mu.Unlock()
-					emulator.failReadAfterCreate = true
-					emulator.justCreated = ""
+					emu.FailNextReadBack()
 				},
 				Config:      testApplicationConfig(project, nginxBlock("")),
 				ExpectError: regexp.MustCompile(`Error reading application after create`),
@@ -131,9 +128,7 @@ func TestApplication_readBackFails(t *testing.T) {
 			{
 				Config: testApplicationConfig(project, nginxBlock("")),
 				Check: func(*terraform.State) error {
-					emulator.mu.Lock()
-					defer emulator.mu.Unlock()
-					if n := len(emulator.applications); n != 1 {
+					if n := emu.Count("applications"); n != 1 {
 						return fmt.Errorf("Coolify has %d applications, want 1 (the tainted one replaced)", n)
 					}
 					return nil

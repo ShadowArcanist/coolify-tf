@@ -3,6 +3,7 @@ package provider
 import (
 	"encoding/base64"
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/emulator"
 	"os"
 	"regexp"
 	"testing"
@@ -20,7 +21,7 @@ import (
 )
 
 // The server tests follow the project tests: TestAccServer_<case> runs against a real Coolify,
-// TestServer_<case> against the Coolify emulator. Each test config also creates the private key.
+// TestServer_<case> against the Coolify emu. Each test config also creates the private key.
 //
 // A real server needs a host that Coolify reaches over SSH: COOLIFY_TEST_SSH_HOST and
 // COOLIFY_TEST_SSH_KEY (the private key, base64). .github/scripts/coolify-up.sh sets them for
@@ -61,7 +62,7 @@ func TestServer_disappears(t *testing.T) {
 }
 
 func TestServer_validation(t *testing.T) {
-	newServerTestEmulator(t).expectRejections = true
+	newServerTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testServerValidation(t))
 }
 
@@ -86,8 +87,8 @@ func TestServer_schema(t *testing.T) {
 // TestServer_readBackFails: a server whose read-back fails after create stays in the state
 // (tainted) and is replaced on the next apply.
 func TestServer_readBackFails(t *testing.T) {
-	emulator := newServerTestEmulator(t)
-	emulator.expectRejections = true
+	emu := newServerTestEmulator(t)
+	emu.ExpectRejections = true
 	key, name := acctest.RandomWithPrefix("tfacc"), acctest.RandomWithPrefix("tfacc")
 	tfresource.UnitTest(t, tfresource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
@@ -97,10 +98,7 @@ func TestServer_readBackFails(t *testing.T) {
 			{Config: testServerKeyConfig(t, key)},
 			{
 				PreConfig: func() {
-					emulator.mu.Lock()
-					defer emulator.mu.Unlock()
-					emulator.failReadAfterCreate = true
-					emulator.justCreated = ""
+					emu.FailNextReadBack()
 				},
 				Config:      testServerConfig(t, key, name, ""),
 				ExpectError: regexp.MustCompile(`Error reading server after create`),
@@ -108,9 +106,7 @@ func TestServer_readBackFails(t *testing.T) {
 			{
 				Config: testServerConfig(t, key, name, ""),
 				Check: func(*terraform.State) error {
-					emulator.mu.Lock()
-					defer emulator.mu.Unlock()
-					if n := len(emulator.servers); n != 1 {
+					if n := emu.Count("servers"); n != 1 {
 						return fmt.Errorf("Coolify has %d servers, want 1 (the tainted one replaced)", n)
 					}
 					return nil
@@ -122,12 +118,12 @@ func TestServer_readBackFails(t *testing.T) {
 
 // newServerTestEmulator starts the emulator and gives the tests a host (a documentation
 // address: the emulator connects nowhere) and a new key.
-func newServerTestEmulator(t *testing.T) *coolifyEmulator {
+func newServerTestEmulator(t *testing.T) *emulator.Emulator {
 	t.Helper()
-	emulator := newCoolifyEmulator(t)
+	emu := emulator.New(t)
 	t.Setenv(envTestSSHHost, "192.0.2.10")
 	t.Setenv(envTestSSHKey, base64.StdEncoding.EncodeToString([]byte(newTestKey(t).private)))
-	return emulator
+	return emu
 }
 
 // testServerTarget returns the host and the private key of the test server.

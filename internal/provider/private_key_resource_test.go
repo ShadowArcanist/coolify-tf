@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/pem"
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/emulator"
 	"regexp"
 	"strings"
 	"testing"
@@ -22,7 +23,7 @@ import (
 )
 
 // The private key tests follow the project tests: TestAccPrivateKey_<case> runs against a real
-// Coolify, TestPrivateKey_<case> against the Coolify emulator.
+// Coolify, TestPrivateKey_<case> against the Coolify emu.
 
 const privateKeyAddr = "coolify_private_key.test"
 
@@ -37,37 +38,37 @@ func TestAccPrivateKey_changedOutside(t *testing.T) {
 }
 
 func TestPrivateKey_basic(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testPrivateKeyBasic(t))
 }
 
 func TestPrivateKey_update(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testPrivateKeyUpdate(t))
 }
 
 func TestPrivateKey_import(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testPrivateKeyImport(t))
 }
 
 func TestPrivateKey_disappears(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testPrivateKeyDisappears(t))
 }
 
 func TestPrivateKey_writeOnly(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testPrivateKeyWriteOnly(t))
 }
 
 func TestPrivateKey_changedOutside(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testPrivateKeyChangedOutside(t))
 }
 
 func TestPrivateKey_validation(t *testing.T) {
-	newCoolifyEmulator(t).expectRejections = true
+	emulator.New(t).ExpectRejections = true
 	tfresource.UnitTest(t, testPrivateKeyValidation(t))
 }
 
@@ -75,9 +76,9 @@ func TestPrivateKey_validation(t *testing.T) {
 // the state (tainted) and is replaced on the next apply. Coolify refuses the same key twice,
 // so a lost key would block every later apply.
 func TestPrivateKey_readBackFails(t *testing.T) {
-	emulator := newCoolifyEmulator(t)
-	emulator.expectRejections = true
-	emulator.failReadAfterCreate = true
+	emu := emulator.New(t)
+	emu.ExpectRejections = true
+	emu.FailNextReadBack()
 	key := newTestKey(t)
 	config := testPrivateKeyConfig(acctest.RandomWithPrefix("tfacc"), "", key.private)
 	tfresource.UnitTest(t, tfresource.TestCase{
@@ -91,9 +92,7 @@ func TestPrivateKey_readBackFails(t *testing.T) {
 			{
 				Config: config,
 				Check: func(*terraform.State) error {
-					emulator.mu.Lock()
-					defer emulator.mu.Unlock()
-					if n := len(emulator.privateKeys); n != 1 {
+					if n := emu.Count("private keys"); n != 1 {
 						return fmt.Errorf("Coolify has %d private keys, want 1 (the tainted one replaced)", n)
 					}
 					return nil

@@ -1,4 +1,6 @@
-package provider
+// Package emulator is an in-memory Coolify API (v4.7.10) for the provider's tests. Only tests
+// import it.
+package emulator
 
 import (
 	"bytes"
@@ -18,7 +20,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/client"
 )
 
-// coolifyEmulator is the Coolify emulator: an in-memory Coolify API for the emulator tests
+// Emulator is the Coolify emulator: an in-memory Coolify API for the emulator tests
 // (TestProject_*, TestPrivateKey_*). It behaves like Coolify v4.7.10 for the endpoints the
 // provider uses (app/Http/Controllers/Api/ProjectController.php and SecurityController.php,
 // bootstrap/helpers/api.php,
@@ -26,18 +28,18 @@ import (
 // unknown fields, Laravel's TrimStrings/ConvertEmptyStringsToNull input
 // handling and null for a missing description.
 //
-// newCoolifyEmulator points COOLIFY_ENDPOINT/COOLIFY_TOKEN at it, so the same
+// New points COOLIFY_ENDPOINT/COOLIFY_TOKEN at it, so the same
 // test cases run against the emulator and against a real instance.
 //
 // At the end of the test it fails if any request was rejected (4xx/5xx other
 // than 404 on GET/DELETE) or did not carry the expected headers: the "API accepts every
 // request" check of the resource contract.
-type coolifyEmulator struct {
+type Emulator struct {
 	t     *testing.T
 	token string
 
-	// expectRejections lets a test that provokes an API error skip the accepted check.
-	expectRejections bool
+	// ExpectRejections lets a test that provokes an API error skip the accepted check.
+	ExpectRejections bool
 	// failReadAfterCreate answers 500 to the first GET of a project or private key that
 	// was just created (a read-back that fails after the create worked).
 	failReadAfterCreate bool
@@ -132,18 +134,22 @@ type emulatedRequest struct {
 	Header             http.Header
 }
 
-const emulatorDevkitRun = "emulator-run"
+// DevkitRun is the DEVKIT_RUN value in emulator tests, so a test can tell that it runs against the
+// emulator.
+const DevkitRun = "emulator-run"
 
-func newCoolifyEmulator(t *testing.T) *coolifyEmulator {
+// New starts the emulator for the test and points the provider (COOLIFY_ENDPOINT, COOLIFY_TOKEN) at
+// it.
+func New(t *testing.T) *Emulator {
 	t.Helper()
-	f := &coolifyEmulator{t: t, token: "emulator-token", projects: map[string]*emulatedProject{},
+	f := &Emulator{t: t, token: "emulator-token", projects: map[string]*emulatedProject{},
 		environments: map[string]*emulatedEnvironment{}, privateKeys: map[string]*emulatedPrivateKey{},
 		servers: map[string]*emulatedServer{}, destinations: map[string]*emulatedDestination{},
 		applications: map[string]*emulatedApplication{}, databases: map[string]*emulatedDatabase{}}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
-	t.Setenv(EnvEndpoint, srv.URL+"/api/v1")
-	t.Setenv(EnvToken, f.token)
-	t.Setenv(EnvDevkitRun, emulatorDevkitRun)
+	t.Setenv("COOLIFY_ENDPOINT", srv.URL+"/api/v1") // provider.EnvEndpoint (no import: the provider's tests use this package)
+	t.Setenv("COOLIFY_TOKEN", f.token)
+	t.Setenv("DEVKIT_RUN", DevkitRun)
 	t.Cleanup(func() {
 		srv.Close()
 		f.checkRequests()
@@ -151,7 +157,41 @@ func newCoolifyEmulator(t *testing.T) *coolifyEmulator {
 	return f
 }
 
-func (f *coolifyEmulator) checkRequests() {
+// FailNextReadBack answers 500 to the first GET of the next object that is created, to test a
+// read-back that fails after a create worked.
+func (f *Emulator) FailNextReadBack() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failReadAfterCreate = true
+	f.justCreated = ""
+}
+
+// Count returns how many objects of a kind the emulator holds: projects, environments,
+// private keys, servers, applications, databases or services.
+func (f *Emulator) Count(kind string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch kind {
+	case "projects":
+		return len(f.projects)
+	case "environments":
+		return len(f.environments)
+	case "private keys":
+		return len(f.privateKeys)
+	case "servers":
+		return len(f.servers)
+	case "applications":
+		return len(f.applications)
+	case "databases":
+		return len(f.databases)
+	case "services":
+		return len(f.services)
+	}
+	f.t.Fatalf("emulator.Count: unknown kind %q", kind)
+	return 0
+}
+
+func (f *Emulator) checkRequests() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.requests) == 0 {
@@ -162,14 +202,14 @@ func (f *coolifyEmulator) checkRequests() {
 		// and destroy without refresh after the project was deleted outside Terraform).
 		gone := r.Status == http.StatusNotFound && (r.Method == http.MethodGet || r.Method == http.MethodDelete)
 		rejected := r.Status >= 400 && !gone
-		if rejected && !f.expectRejections {
+		if rejected && !f.ExpectRejections {
 			f.t.Errorf("API rejected %s %s with %d (body %s)", r.Method, r.Path, r.Status, r.Body)
 		}
 		if ua := r.Header.Get("User-Agent"); !strings.HasPrefix(ua, "terraform-provider-coolify/") {
 			f.t.Errorf("%s %s: User-Agent = %q, want terraform-provider-coolify/<version>", r.Method, r.Path, ua)
 		}
-		if got := r.Header.Get("X-Devkit-Run"); got != emulatorDevkitRun {
-			f.t.Errorf("%s %s: X-Devkit-Run = %q, want %q", r.Method, r.Path, got, emulatorDevkitRun)
+		if got := r.Header.Get("X-Devkit-Run"); got != DevkitRun {
+			f.t.Errorf("%s %s: X-Devkit-Run = %q, want %q", r.Method, r.Path, got, DevkitRun)
 		}
 	}
 }
@@ -185,7 +225,7 @@ func (s *statusRecorder) WriteHeader(code int) {
 	s.ResponseWriter.WriteHeader(code)
 }
 
-func (f *coolifyEmulator) serve(w http.ResponseWriter, r *http.Request) {
+func (f *Emulator) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 
@@ -197,7 +237,7 @@ func (f *coolifyEmulator) serve(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
+func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 	if r.Header.Get("Authorization") != "Bearer "+f.token {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"message": "Unauthenticated."})
 		return
@@ -291,7 +331,7 @@ func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []b
 }
 
 // routeItem sends a request for /<things>/{uuid} to the handler of its method.
-func (f *coolifyEmulator) routeItem(w http.ResponseWriter, r *http.Request, uuid string, body []byte,
+func (f *Emulator) routeItem(w http.ResponseWriter, r *http.Request, uuid string, body []byte,
 	get func(http.ResponseWriter, string),
 	update func(http.ResponseWriter, *http.Request, string, []byte),
 	del func(http.ResponseWriter, string),
@@ -310,7 +350,7 @@ func (f *coolifyEmulator) routeItem(w http.ResponseWriter, r *http.Request, uuid
 
 // failingReadBack answers 500 to the first GET of the thing that was just created, when
 // the test asks for it.
-func (f *coolifyEmulator) failingReadBack(w http.ResponseWriter, uuid string) bool {
+func (f *Emulator) failingReadBack(w http.ResponseWriter, uuid string) bool {
 	if !f.failReadAfterCreate || uuid != f.justCreated {
 		return false
 	}

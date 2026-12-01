@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/emulator"
 	"os"
 	"regexp"
 	"testing"
@@ -18,7 +19,7 @@ import (
 )
 
 // The destination tests follow the project tests: TestAccServerDestination_<case> runs against a
-// real Coolify, TestServerDestination_<case> against the Coolify emulator. A destination needs a
+// real Coolify, TestServerDestination_<case> against the Coolify emu. A destination needs a
 // validated server: the tests use the localhost server, which every Coolify has.
 
 const serverDestinationAddr = "coolify_server_destination.test"
@@ -44,11 +45,11 @@ func TestAccServerDestination_validation(t *testing.T) {
 
 // newDestinationTestEmulator starts the emulator with the localhost server and the server test
 // target (for the test that needs a server that is not validated).
-func newDestinationTestEmulator(t *testing.T) *coolifyEmulator {
+func newDestinationTestEmulator(t *testing.T) *emulator.Emulator {
 	t.Helper()
-	emulator := newServerTestEmulator(t)
-	emulator.addLocalhostServer()
-	return emulator
+	emu := newServerTestEmulator(t)
+	emu.AddLocalhostServer()
+	return emu
 }
 
 func TestServerDestination_basic(t *testing.T) {
@@ -78,7 +79,7 @@ func TestServerDestination_disappears(t *testing.T) {
 }
 
 func TestServerDestination_validation(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testServerDestinationValidation(t))
 }
 
@@ -94,7 +95,7 @@ func TestServerDestination_schema(t *testing.T) {
 // "localhost").
 func testLocalhostServerUUID(t *testing.T) string {
 	t.Helper()
-	if os.Getenv("TF_ACC") == "" && os.Getenv(EnvDevkitRun) != emulatorDevkitRun {
+	if os.Getenv("TF_ACC") == "" && os.Getenv(EnvDevkitRun) != emulator.DevkitRun {
 		t.Skip("Acceptance tests skipped unless env 'TF_ACC' set") // the TestAcc* functions build their config first
 	}
 	servers, err := testClient(t).ListServers(t.Context())

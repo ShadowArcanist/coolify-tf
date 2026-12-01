@@ -1,4 +1,4 @@
-package provider
+package emulator
 
 import (
 	"crypto/dsa" //nolint:staticcheck // Coolify refuses DSA keys; the emulator must detect them.
@@ -46,7 +46,7 @@ func formatPrivateKey(key string) string {
 	return strings.TrimSpace(key) + "\n"
 }
 
-func (f *coolifyEmulator) fingerprintExists(fingerprint, exceptUUID string) bool {
+func (f *Emulator) fingerprintExists(fingerprint, exceptUUID string) bool {
 	for _, k := range f.privateKeys {
 		if k.Fingerprint == fingerprint && k.UUID != exceptUUID {
 			return true
@@ -55,7 +55,7 @@ func (f *coolifyEmulator) fingerprintExists(fingerprint, exceptUUID string) bool
 	return false
 }
 
-func (f *coolifyEmulator) createPrivateKey(w http.ResponseWriter, r *http.Request, body []byte) {
+func (f *Emulator) createPrivateKey(w http.ResponseWriter, r *http.Request, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok {
 		return
@@ -110,7 +110,7 @@ func (f *coolifyEmulator) createPrivateKey(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": k.UUID})
 }
 
-func (f *coolifyEmulator) getPrivateKey(w http.ResponseWriter, uuid string) {
+func (f *Emulator) getPrivateKey(w http.ResponseWriter, uuid string) {
 	if f.failingReadBack(w, uuid) {
 		return
 	}
@@ -122,7 +122,7 @@ func (f *coolifyEmulator) getPrivateKey(w http.ResponseWriter, uuid string) {
 	writeJSON(w, http.StatusOK, privateKeyJSON(k))
 }
 
-func (f *coolifyEmulator) listPrivateKeys(w http.ResponseWriter) {
+func (f *Emulator) listPrivateKeys(w http.ResponseWriter) {
 	list := []map[string]any{}
 	for _, k := range f.privateKeys {
 		list = append(list, privateKeyJSON(k))
@@ -146,7 +146,7 @@ func privateKeyJSON(k *emulatedPrivateKey) map[string]any {
 	}
 }
 
-func (f *coolifyEmulator) updatePrivateKey(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+func (f *Emulator) updatePrivateKey(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok {
 		return
@@ -197,7 +197,7 @@ func (f *coolifyEmulator) updatePrivateKey(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": k.UUID})
 }
 
-func (f *coolifyEmulator) deletePrivateKey(w http.ResponseWriter, uuid string) {
+func (f *Emulator) deletePrivateKey(w http.ResponseWriter, uuid string) {
 	if _, ok := f.privateKeys[uuid]; !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Private Key not found."})
 		return

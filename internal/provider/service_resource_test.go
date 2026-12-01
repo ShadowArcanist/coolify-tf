@@ -17,7 +17,7 @@ import (
 )
 
 // The service tests follow the project tests: TestAccService_<case> against a real Coolify,
-// TestService_<case> against the Coolify emulator. Each config creates a project and places the
+// TestService_<case> against the Coolify emu. Each config creates a project and places the
 // service in its production environment on the localhost server. Nothing is started.
 
 const serviceAddr = "coolify_service.test"
@@ -41,7 +41,7 @@ func TestService_import(t *testing.T)     { serviceEmulatorTest(t, testServiceIm
 func TestService_disappears(t *testing.T) { serviceEmulatorTest(t, testServiceDisappears) }
 
 func TestService_validation(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testServiceValidation(t))
 }
 
@@ -61,8 +61,8 @@ func TestService_schema(t *testing.T) {
 // TestService_readBackFails: a service whose read-back fails after create stays in the state
 // (tainted) and is replaced on the next apply.
 func TestService_readBackFails(t *testing.T) {
-	emulator := newDestinationTestEmulator(t)
-	emulator.expectRejections = true
+	emu := newDestinationTestEmulator(t)
+	emu.ExpectRejections = true
 	project := acctest.RandomWithPrefix("tfacc")
 	config := testServiceConfig(project, `  type = "it-tools"`)
 	tfresource.UnitTest(t, tfresource.TestCase{
@@ -72,10 +72,7 @@ func TestService_readBackFails(t *testing.T) {
 			{Config: testApplicationPlacement(project)},
 			{
 				PreConfig: func() {
-					emulator.mu.Lock()
-					defer emulator.mu.Unlock()
-					emulator.failReadAfterCreate = true
-					emulator.justCreated = ""
+					emu.FailNextReadBack()
 				},
 				Config:      config,
 				ExpectError: regexp.MustCompile(`Error reading service after create`),
@@ -83,9 +80,7 @@ func TestService_readBackFails(t *testing.T) {
 			{
 				Config: config,
 				Check: func(*terraform.State) error {
-					emulator.mu.Lock()
-					defer emulator.mu.Unlock()
-					if n := len(emulator.services); n != 1 {
+					if n := emu.Count("services"); n != 1 {
 						return fmt.Errorf("Coolify has %d services, want 1 (the tainted one replaced)", n)
 					}
 					return nil

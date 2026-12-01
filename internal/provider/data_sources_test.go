@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/emulator"
 	"regexp"
 	"testing"
 
@@ -14,7 +15,7 @@ import (
 )
 
 // Data source tests: TestAcc<Name>DataSource_<case> against a real Coolify,
-// Test<Name>DataSource_<case> against the Coolify emulator. Each case creates what it reads.
+// Test<Name>DataSource_<case> against the Coolify emu. Each case creates what it reads.
 //   - _basic: find by uuid and by name; the values equal the resource's.
 //   - _notFound: an unknown name, a name of two objects, and a wrong set of lookup attributes.
 
@@ -45,12 +46,12 @@ func TestAccProjectDataSource_notFound(t *testing.T) {
 }
 
 func TestProjectDataSource_basic(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testProjectDataSourceBasic(t))
 }
 
 func TestProjectDataSource_notFound(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testProjectDataSourceNotFound(t))
 }
 
@@ -115,12 +116,12 @@ func TestAccProjectEnvironmentDataSource_notFound(t *testing.T) {
 }
 
 func TestProjectEnvironmentDataSource_basic(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testProjectEnvironmentDataSourceBasic(t))
 }
 
 func TestProjectEnvironmentDataSource_notFound(t *testing.T) {
-	newCoolifyEmulator(t).expectRejections = true
+	emulator.New(t).ExpectRejections = true
 	tfresource.UnitTest(t, testProjectEnvironmentDataSourceNotFound(t))
 }
 
@@ -182,12 +183,12 @@ func TestAccPrivateKeyDataSource_notFound(t *testing.T) {
 }
 
 func TestPrivateKeyDataSource_basic(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testPrivateKeyDataSourceBasic(t))
 }
 
 func TestPrivateKeyDataSource_notFound(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testPrivateKeyDataSourceNotFound(t))
 }
 

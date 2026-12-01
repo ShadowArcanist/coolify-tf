@@ -1,4 +1,4 @@
-package provider
+package emulator
 
 import (
 	"net/http"
@@ -81,7 +81,7 @@ func validProxyType(proxyType string) bool {
 }
 
 // sshEndpointInUse copies Server::sshEndpointInUse().
-func (f *coolifyEmulator) sshEndpointInUse(ip string, port int64, exceptUUID string) bool {
+func (f *Emulator) sshEndpointInUse(ip string, port int64, exceptUUID string) bool {
 	for _, srv := range f.servers {
 		if srv.IP == normalizeServerIP(ip) && srv.Port == port && srv.UUID != exceptUUID {
 			return true
@@ -90,7 +90,7 @@ func (f *coolifyEmulator) sshEndpointInUse(ip string, port int64, exceptUUID str
 	return false
 }
 
-func (f *coolifyEmulator) hasBuildServer(exceptUUID string) bool {
+func (f *Emulator) hasBuildServer(exceptUUID string) bool {
 	for _, srv := range f.servers {
 		if srv.ServerRole == "build" && srv.UUID != exceptUUID {
 			return true
@@ -99,7 +99,7 @@ func (f *coolifyEmulator) hasBuildServer(exceptUUID string) bool {
 	return false
 }
 
-func (f *coolifyEmulator) createServer(w http.ResponseWriter, r *http.Request, body []byte) {
+func (f *Emulator) createServer(w http.ResponseWriter, r *http.Request, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok || !validateServer(w, input, true) {
 		return
@@ -155,7 +155,7 @@ func (f *coolifyEmulator) createServer(w http.ResponseWriter, r *http.Request, b
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": srv.UUID})
 }
 
-func (f *coolifyEmulator) getServer(w http.ResponseWriter, uuid string) {
+func (f *Emulator) getServer(w http.ResponseWriter, uuid string) {
 	if f.failingReadBack(w, uuid) {
 		return
 	}
@@ -167,7 +167,7 @@ func (f *coolifyEmulator) getServer(w http.ResponseWriter, uuid string) {
 	writeJSON(w, http.StatusOK, f.serverJSON(srv))
 }
 
-func (f *coolifyEmulator) listServers(w http.ResponseWriter) {
+func (f *Emulator) listServers(w http.ResponseWriter) {
 	list := []map[string]any{}
 	for _, srv := range f.servers {
 		list = append(list, f.serverJSON(srv))
@@ -175,7 +175,7 @@ func (f *coolifyEmulator) listServers(w http.ResponseWriter) {
 	writeJSON(w, http.StatusOK, list)
 }
 
-func (f *coolifyEmulator) serverJSON(srv *emulatedServer) map[string]any {
+func (f *Emulator) serverJSON(srv *emulatedServer) map[string]any {
 	privateKeyID := 0
 	if key, ok := f.privateKeys[srv.PrivateKeyUUID]; ok {
 		privateKeyID = key.ID
@@ -191,7 +191,7 @@ func (f *coolifyEmulator) serverJSON(srv *emulatedServer) map[string]any {
 	}
 }
 
-func (f *coolifyEmulator) updateServer(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+func (f *Emulator) updateServer(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok || !validateServer(w, input, false) {
 		return
@@ -261,7 +261,7 @@ func (f *coolifyEmulator) updateServer(w http.ResponseWriter, r *http.Request, u
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": srv.UUID})
 }
 
-func (f *coolifyEmulator) deleteServer(w http.ResponseWriter, uuid string) {
+func (f *Emulator) deleteServer(w http.ResponseWriter, uuid string) {
 	// An emulated server never has resources, so delete never answers 400.
 	if _, ok := f.servers[uuid]; !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Server not found."})
@@ -271,9 +271,11 @@ func (f *coolifyEmulator) deleteServer(w http.ResponseWriter, uuid string) {
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Server deleted."})
 }
 
-// addLocalhostServer adds the server that Coolify runs on, as ProductionSeeder creates it: id 0,
+// AddLocalhostServer adds the server that Coolify runs on, as ProductionSeeder creates it: id 0,
 // validated, with the destination "localhost-coolify" (network coolify).
-func (f *coolifyEmulator) addLocalhostServer() *emulatedServer {
+// AddLocalhostServer adds the server and the destination that every Coolify has: localhost with
+// the coolify network.
+func (f *Emulator) AddLocalhostServer() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	srv := &emulatedServer{
@@ -283,7 +285,6 @@ func (f *coolifyEmulator) addLocalhostServer() *emulatedServer {
 	f.servers[srv.UUID] = srv
 	d := &emulatedDestination{UUID: emulatorUUID(), Name: "localhost-coolify", Network: "coolify", ServerUUID: srv.UUID}
 	f.destinations[d.UUID] = d
-	return srv
 }
 
 // Destinations copy create, show, update and delete of
@@ -313,7 +314,7 @@ func destinationName(errs validationErrors, input map[string]any, required bool)
 	}
 }
 
-func (f *coolifyEmulator) createDestination(w http.ResponseWriter, r *http.Request, serverUUID string, body []byte) {
+func (f *Emulator) createDestination(w http.ResponseWriter, r *http.Request, serverUUID string, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok {
 		return
@@ -374,7 +375,7 @@ func (f *coolifyEmulator) createDestination(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusCreated, destinationJSON(d))
 }
 
-func (f *coolifyEmulator) findDestination(w http.ResponseWriter, uuid string) *emulatedDestination {
+func (f *Emulator) findDestination(w http.ResponseWriter, uuid string) *emulatedDestination {
 	d, ok := f.destinations[uuid]
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "No query results for model [App\\Models\\SwarmDocker]."})
@@ -382,13 +383,13 @@ func (f *coolifyEmulator) findDestination(w http.ResponseWriter, uuid string) *e
 	return d
 }
 
-func (f *coolifyEmulator) getDestination(w http.ResponseWriter, uuid string) {
+func (f *Emulator) getDestination(w http.ResponseWriter, uuid string) {
 	if d := f.findDestination(w, uuid); d != nil {
 		writeJSON(w, http.StatusOK, destinationJSON(d))
 	}
 }
 
-func (f *coolifyEmulator) updateDestination(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+func (f *Emulator) updateDestination(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok {
 		return
@@ -407,7 +408,7 @@ func (f *coolifyEmulator) updateDestination(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, destinationJSON(d))
 }
 
-func (f *coolifyEmulator) listServerDestinations(w http.ResponseWriter, serverUUID string) {
+func (f *Emulator) listServerDestinations(w http.ResponseWriter, serverUUID string) {
 	if _, ok := f.servers[serverUUID]; !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "No query results for model [App\\Models\\Server]."})
 		return
@@ -421,7 +422,7 @@ func (f *coolifyEmulator) listServerDestinations(w http.ResponseWriter, serverUU
 	writeJSON(w, http.StatusOK, list)
 }
 
-func (f *coolifyEmulator) deleteDestination(w http.ResponseWriter, uuid string) {
+func (f *Emulator) deleteDestination(w http.ResponseWriter, uuid string) {
 	if d := f.findDestination(w, uuid); d != nil {
 		delete(f.destinations, uuid)
 		writeJSON(w, http.StatusOK, map[string]any{"message": "Deleted."})

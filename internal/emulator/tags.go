@@ -1,4 +1,4 @@
-package provider
+package emulator
 
 import (
 	"net/http"
@@ -26,7 +26,7 @@ func normalizeTagName(name string) string {
 
 // routeTags handles /tags, /tags/{uuid} and the tags of applications, databases and services. It
 // reports false for other paths.
-func (f *coolifyEmulator) routeTags(w http.ResponseWriter, r *http.Request, path string, body []byte) bool {
+func (f *Emulator) routeTags(w http.ResponseWriter, r *http.Request, path string, body []byte) bool {
 	if f.tags == nil {
 		f.tags, f.taggings = map[string]*emulatedTag{}, map[string][]string{}
 	}
@@ -89,7 +89,7 @@ func validateTagName(w http.ResponseWriter, input map[string]any) string {
 }
 
 // writeTag creates a tag (tag nil) or renames it.
-func (f *coolifyEmulator) writeTag(w http.ResponseWriter, r *http.Request, tag *emulatedTag, body []byte) {
+func (f *Emulator) writeTag(w http.ResponseWriter, r *http.Request, tag *emulatedTag, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok {
 		return
@@ -114,7 +114,7 @@ func (f *coolifyEmulator) writeTag(w http.ResponseWriter, r *http.Request, tag *
 }
 
 // listTags copies tags(): the team's tags ordered by name.
-func (f *coolifyEmulator) listTags(w http.ResponseWriter) {
+func (f *Emulator) listTags(w http.ResponseWriter) {
 	list := make([]*emulatedTag, 0, len(f.tags))
 	for _, t := range f.tags {
 		list = append(list, t)
@@ -122,7 +122,7 @@ func (f *coolifyEmulator) listTags(w http.ResponseWriter) {
 	writeJSON(w, http.StatusOK, serializeTags(list))
 }
 
-func (f *coolifyEmulator) tagByName(name string) *emulatedTag {
+func (f *Emulator) tagByName(name string) *emulatedTag {
 	for _, t := range f.tags {
 		if t.Name == name {
 			return t
@@ -146,7 +146,7 @@ func serializeTags(list []*emulatedTag) []map[string]any {
 
 // routeResourceTags handles GET and POST /<kind>/{uuid}/tags and DELETE /<kind>/{uuid}/tags/{tag_uuid}
 // (HandlesTagsApi).
-func (f *coolifyEmulator) routeResourceTags(w http.ResponseWriter, r *http.Request, parts []string, body []byte) bool {
+func (f *Emulator) routeResourceTags(w http.ResponseWriter, r *http.Request, parts []string, body []byte) bool {
 	kind, uuid := parts[0], parts[1]
 	exists := false
 	switch kind {
@@ -201,7 +201,7 @@ func (f *coolifyEmulator) routeResourceTags(w http.ResponseWriter, r *http.Reque
 
 // addResourceTags copies createTag(): tag_name or tag_names (not both), normalized, at least 2
 // characters each; it answers 201 with all tags of the resource.
-func (f *coolifyEmulator) addResourceTags(w http.ResponseWriter, uuid string, input map[string]any) {
+func (f *Emulator) addResourceTags(w http.ResponseWriter, uuid string, input map[string]any) {
 	if _, one := input["tag_name"]; one {
 		if _, many := input["tag_names"]; many {
 			validationErrors{"tag_name": {"Provide either tag_name or tag_names, not both."}}.reject(w)
@@ -270,7 +270,7 @@ func normalizeTagNames(list []any) ([]string, bool) {
 }
 
 // attachTags copies attachTagsToResource(): it creates missing tags and adds them to the resource.
-func (f *coolifyEmulator) attachTags(uuid string, names []string) {
+func (f *Emulator) attachTags(uuid string, names []string) {
 	if f.tags == nil {
 		f.tags, f.taggings = map[string]*emulatedTag{}, map[string][]string{}
 	}
@@ -288,7 +288,7 @@ func (f *coolifyEmulator) attachTags(uuid string, names []string) {
 }
 
 // resourceTags returns the tags of the resource, as listTags() serializes them.
-func (f *coolifyEmulator) resourceTags(uuid string) []map[string]any {
+func (f *Emulator) resourceTags(uuid string) []map[string]any {
 	var list []*emulatedTag
 	for _, tagUUID := range f.taggings[uuid] {
 		if t, ok := f.tags[tagUUID]; ok { // a deleted tag cascades

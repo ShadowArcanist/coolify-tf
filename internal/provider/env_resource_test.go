@@ -18,7 +18,7 @@ import (
 )
 
 // The environment variable tests run the same cases for every kind: TestAcc<Kind>Env_<case>
-// against a real Coolify, Test<Kind>Env_<case> against the Coolify emulator. Each config creates
+// against a real Coolify, Test<Kind>Env_<case> against the Coolify emu. Each config creates
 // the parent (an application, a database, ...) and the variable.
 
 // envType describes one variable resource for the shared cases.
@@ -226,7 +226,7 @@ func TestApplicationEnv_disappears(t *testing.T) {
 	envEmulatorTest(t, applicationEnvType, testEnvDisappears)
 }
 func TestApplicationEnv_validation(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testEnvValidation(t, applicationEnvType))
 }
 
@@ -237,7 +237,7 @@ func TestDatabaseEnv_replace(t *testing.T)    { envEmulatorTest(t, databaseEnvTy
 func TestDatabaseEnv_import(t *testing.T)     { envEmulatorTest(t, databaseEnvType, testEnvImport) }
 func TestDatabaseEnv_disappears(t *testing.T) { envEmulatorTest(t, databaseEnvType, testEnvDisappears) }
 func TestDatabaseEnv_validation(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testEnvValidation(t, databaseEnvType))
 }
 
@@ -248,7 +248,7 @@ func TestServiceEnv_replace(t *testing.T)    { envEmulatorTest(t, serviceEnvType
 func TestServiceEnv_import(t *testing.T)     { envEmulatorTest(t, serviceEnvType, testEnvImport) }
 func TestServiceEnv_disappears(t *testing.T) { envEmulatorTest(t, serviceEnvType, testEnvDisappears) }
 func TestServiceEnv_validation(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testEnvValidation(t, serviceEnvType))
 }
 
@@ -259,7 +259,7 @@ func TestTeamEnv_replace(t *testing.T)    { envEmulatorTest(t, teamEnvType, test
 func TestTeamEnv_import(t *testing.T)     { envEmulatorTest(t, teamEnvType, testEnvImport) }
 func TestTeamEnv_disappears(t *testing.T) { envEmulatorTest(t, teamEnvType, testEnvDisappears) }
 func TestTeamEnv_validation(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testEnvValidation(t, teamEnvType))
 }
 
@@ -270,7 +270,7 @@ func TestProjectEnv_replace(t *testing.T)    { envEmulatorTest(t, projectEnvType
 func TestProjectEnv_import(t *testing.T)     { envEmulatorTest(t, projectEnvType, testEnvImport) }
 func TestProjectEnv_disappears(t *testing.T) { envEmulatorTest(t, projectEnvType, testEnvDisappears) }
 func TestProjectEnv_validation(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testEnvValidation(t, projectEnvType))
 }
 
@@ -293,7 +293,7 @@ func TestProjectEnvironmentEnv_disappears(t *testing.T) {
 	envEmulatorTest(t, projectEnvironmentEnvType, testEnvDisappears)
 }
 func TestProjectEnvironmentEnv_validation(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testEnvValidation(t, projectEnvironmentEnvType))
 }
 
@@ -304,7 +304,7 @@ func TestServerEnv_replace(t *testing.T)    { envEmulatorTest(t, serverEnvType, 
 func TestServerEnv_import(t *testing.T)     { envEmulatorTest(t, serverEnvType, testEnvImport) }
 func TestServerEnv_disappears(t *testing.T) { envEmulatorTest(t, serverEnvType, testEnvDisappears) }
 func TestServerEnv_validation(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testEnvValidation(t, serverEnvType))
 }
 

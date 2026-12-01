@@ -1,4 +1,4 @@
-package provider
+package emulator
 
 import (
 	"net/http"
@@ -27,7 +27,7 @@ var (
 )
 
 // routeEnv handles the variable routes and reports false for other paths.
-func (f *coolifyEmulator) routeEnv(w http.ResponseWriter, r *http.Request, path string, body []byte) bool {
+func (f *Emulator) routeEnv(w http.ResponseWriter, r *http.Request, path string, body []byte) bool {
 	if m := emulatorResourceEnvRoute.FindStringSubmatch(path); m != nil {
 		if !f.envParentExists(m[1], m[2]) {
 			names := map[string]string{"applications": "Application not found", "databases": "Database not found.", "services": "Service not found."}
@@ -48,7 +48,7 @@ func (f *coolifyEmulator) routeEnv(w http.ResponseWriter, r *http.Request, path 
 	return false
 }
 
-func (f *coolifyEmulator) envParentExists(kind, uuid string) bool {
+func (f *Emulator) envParentExists(kind, uuid string) bool {
 	switch kind {
 	case "applications":
 		_, ok := f.applications[uuid]
@@ -62,7 +62,7 @@ func (f *coolifyEmulator) envParentExists(kind, uuid string) bool {
 	}
 }
 
-func (f *coolifyEmulator) sharedEnvScopeExists(scope string) bool {
+func (f *Emulator) sharedEnvScopeExists(scope string) bool {
 	parts := strings.Split(strings.TrimPrefix(scope, "/"), "/")
 	switch {
 	case parts[0] == "team":
@@ -112,7 +112,7 @@ func envFields(e *emulatedEnv, input map[string]any, withKey bool) {
 	}
 }
 
-func (f *coolifyEmulator) handleEnv(w http.ResponseWriter, r *http.Request, list, item, kind string, body []byte) {
+func (f *Emulator) handleEnv(w http.ResponseWriter, r *http.Request, list, item, kind string, body []byte) {
 	if f.envs == nil {
 		f.envs = map[string][]*emulatedEnv{}
 	}

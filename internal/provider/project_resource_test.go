@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/emulator"
 	"os"
 	"regexp"
 	"strings"
@@ -22,7 +23,7 @@ import (
 
 // Every resource test case is a function that returns a TestCase. It runs twice:
 //   - TestAccProject_<case>: against a real Coolify (TF_ACC=1, COOLIFY_ENDPOINT, COOLIFY_TOKEN).
-//   - TestProject_<case>: against the Coolify emulator, in memory (coolify_emulator_test.go), always.
+//   - TestProject_<case>: against the Coolify emulator, in memory (internal/emulator), always.
 
 const projectAddr = "coolify_project.test"
 
@@ -48,29 +49,29 @@ func TestAccProject_import(t *testing.T)     { tfresource.Test(t, testProjectImp
 func TestAccProject_disappears(t *testing.T) { tfresource.Test(t, testProjectDisappears(t)) }
 
 func TestProject_basic(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testProjectBasic(t))
 }
 
 func TestProject_update(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testProjectUpdate(t))
 }
 
 func TestProject_import(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testProjectImport(t))
 }
 
 func TestProject_disappears(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testProjectDisappears(t))
 }
 
 // TestProject_validation checks that plan-time validation catches what Coolify's nameRules() and
 // descriptionRules() refuse: an empty description, whitespace around values, a short name.
 func TestProject_validation(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, tfresource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -115,9 +116,9 @@ resource "coolify_project" "test" {
 // stays in the state (tainted) and is replaced on the next apply, so no project is
 // left in Coolify that Terraform does not know.
 func TestProject_readBackFails(t *testing.T) {
-	emulator := newCoolifyEmulator(t)
-	emulator.expectRejections = true
-	emulator.failReadAfterCreate = true
+	emu := emulator.New(t)
+	emu.ExpectRejections = true
+	emu.FailNextReadBack()
 	config := testProjectConfig(acctest.RandomWithPrefix("tfacc"), "")
 	tfresource.UnitTest(t, tfresource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
@@ -130,9 +131,7 @@ func TestProject_readBackFails(t *testing.T) {
 			{
 				Config: config,
 				Check: func(*terraform.State) error {
-					emulator.mu.Lock()
-					defer emulator.mu.Unlock()
-					if n := len(emulator.projects); n != 1 {
+					if n := emu.Count("projects"); n != 1 {
 						return fmt.Errorf("Coolify has %d projects, want 1 (the tainted one replaced)", n)
 					}
 					return nil

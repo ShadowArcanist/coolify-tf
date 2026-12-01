@@ -1,4 +1,4 @@
-package provider
+package emulator
 
 import (
 	"encoding/base64"
@@ -48,7 +48,7 @@ func normalizeApplicationDomains(domains string) any {
 	return strings.Join(out, ",")
 }
 
-func (f *coolifyEmulator) createApplication(w http.ResponseWriter, r *http.Request, variant string, body []byte) {
+func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, variant string, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok {
 		return
@@ -237,7 +237,7 @@ func (f *coolifyEmulator) createApplication(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": uuid, "domains": app["fqdn"]})
 }
 
-func (f *coolifyEmulator) getApplication(w http.ResponseWriter, uuid string) {
+func (f *Emulator) getApplication(w http.ResponseWriter, uuid string) {
 	if f.failingReadBack(w, uuid) {
 		return
 	}
@@ -256,7 +256,7 @@ func (f *coolifyEmulator) getApplication(w http.ResponseWriter, uuid string) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (f *coolifyEmulator) updateApplication(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+func (f *Emulator) updateApplication(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok {
 		return
@@ -300,7 +300,7 @@ func (f *coolifyEmulator) updateApplication(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, map[string]any{"uuid": a.UUID})
 }
 
-func (f *coolifyEmulator) deleteApplication(w http.ResponseWriter, uuid string) {
+func (f *Emulator) deleteApplication(w http.ResponseWriter, uuid string) {
 	if _, ok := f.applications[uuid]; !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Application not found."})
 		return

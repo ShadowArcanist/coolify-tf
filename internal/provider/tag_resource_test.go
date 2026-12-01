@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/emulator"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/compare"
@@ -22,28 +23,28 @@ func TestAccTag_disappears(t *testing.T) { tfresource.Test(t, testTagDisappears(
 func TestAccTag_conflict(t *testing.T)   { tfresource.Test(t, testTagConflict(t)) }
 
 func TestTag_basic(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testTagBasic(t))
 }
 
 func TestTag_import(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testTagImport(t))
 }
 
 func TestTag_disappears(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testTagDisappears(t))
 }
 
 func TestTag_conflict(t *testing.T) {
-	newCoolifyEmulator(t).expectRejections = true
+	emulator.New(t).ExpectRejections = true
 	tfresource.UnitTest(t, testTagConflict(t))
 }
 
 // TestTag_validation: names that Coolify would change fail at plan time.
 func TestTag_validation(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	step := func(name, want string) tfresource.TestStep {
 		return tfresource.TestStep{Config: testTagConfig(name), ExpectError: errorText(want)}
 	}

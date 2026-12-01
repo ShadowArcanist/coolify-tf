@@ -1,4 +1,4 @@
-package provider
+package emulator
 
 import (
 	"net/http"
@@ -17,7 +17,7 @@ func validateProject(w http.ResponseWriter, input map[string]any, nameRequired b
 	return !errs.reject(w)
 }
 
-func (f *coolifyEmulator) createProject(w http.ResponseWriter, r *http.Request, body []byte) {
+func (f *Emulator) createProject(w http.ResponseWriter, r *http.Request, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok || !validateProject(w, input, true) {
 		return
@@ -40,7 +40,7 @@ func (f *coolifyEmulator) createProject(w http.ResponseWriter, r *http.Request, 
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": p.UUID})
 }
 
-func (f *coolifyEmulator) getProject(w http.ResponseWriter, uuid string) {
+func (f *Emulator) getProject(w http.ResponseWriter, uuid string) {
 	if f.failingReadBack(w, uuid) {
 		return
 	}
@@ -62,7 +62,7 @@ func (f *coolifyEmulator) getProject(w http.ResponseWriter, uuid string) {
 }
 
 // listProjects copies ProjectController::projects(): id, name, description, uuid.
-func (f *coolifyEmulator) listProjects(w http.ResponseWriter) {
+func (f *Emulator) listProjects(w http.ResponseWriter) {
 	list := []map[string]any{}
 	for _, p := range f.projects {
 		list = append(list, map[string]any{"id": p.ID, "uuid": p.UUID, "name": p.Name, "description": p.Description})
@@ -70,7 +70,7 @@ func (f *coolifyEmulator) listProjects(w http.ResponseWriter) {
 	writeJSON(w, http.StatusOK, list)
 }
 
-func (f *coolifyEmulator) updateProject(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+func (f *Emulator) updateProject(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok || !validateProject(w, input, false) {
 		return
@@ -90,7 +90,7 @@ func (f *coolifyEmulator) updateProject(w http.ResponseWriter, r *http.Request, 
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": p.UUID, "name": p.Name, "description": p.Description})
 }
 
-func (f *coolifyEmulator) deleteProject(w http.ResponseWriter, uuid string) {
+func (f *Emulator) deleteProject(w http.ResponseWriter, uuid string) {
 	if _, ok := f.projects[uuid]; !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Project not found."})
 		return
@@ -112,7 +112,7 @@ func (f *coolifyEmulator) deleteProject(w http.ResponseWriter, uuid string) {
 
 // routeEnvironment handles /projects/{uuid}/environments (POST), /projects/{uuid}/{env} (GET)
 // and /projects/{uuid}/environments/{env} (PATCH, DELETE). It reports false for other paths.
-func (f *coolifyEmulator) routeEnvironment(w http.ResponseWriter, r *http.Request, parts []string, body []byte) bool {
+func (f *Emulator) routeEnvironment(w http.ResponseWriter, r *http.Request, parts []string, body []byte) bool {
 	switch {
 	case len(parts) == 2 && parts[1] == "environments" && r.Method == http.MethodPost:
 		f.createEnvironment(w, r, parts[0], body)
@@ -128,7 +128,7 @@ func (f *coolifyEmulator) routeEnvironment(w http.ResponseWriter, r *http.Reques
 	return true
 }
 
-func (f *coolifyEmulator) projectEnvironments(projectUUID string) []map[string]any {
+func (f *Emulator) projectEnvironments(projectUUID string) []map[string]any {
 	var list []*emulatedEnvironment
 	for _, e := range f.environments {
 		if e.ProjectUUID == projectUUID {
@@ -157,7 +157,7 @@ func customizeEnvironmentName(name string) string {
 
 // findEnvironment looks for the project, then for the environment by name and then by uuid,
 // as every environment route does. It writes the 404 and returns nil when one is missing.
-func (f *coolifyEmulator) findEnvironment(w http.ResponseWriter, projectUUID, nameOrUUID string) *emulatedEnvironment {
+func (f *Emulator) findEnvironment(w http.ResponseWriter, projectUUID, nameOrUUID string) *emulatedEnvironment {
 	if _, ok := f.projects[projectUUID]; !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Project not found."})
 		return nil
@@ -181,7 +181,7 @@ func (f *coolifyEmulator) findEnvironment(w http.ResponseWriter, projectUUID, na
 }
 
 // environmentNamed returns another environment of the project with exactly this name.
-func (f *coolifyEmulator) environmentNamed(projectUUID, name, exceptUUID string) bool {
+func (f *Emulator) environmentNamed(projectUUID, name, exceptUUID string) bool {
 	for _, e := range f.environments {
 		if e.ProjectUUID == projectUUID && e.Name == name && e.UUID != exceptUUID {
 			return true
@@ -190,7 +190,7 @@ func (f *coolifyEmulator) environmentNamed(projectUUID, name, exceptUUID string)
 	return false
 }
 
-func (f *coolifyEmulator) createEnvironment(w http.ResponseWriter, r *http.Request, projectUUID string, body []byte) {
+func (f *Emulator) createEnvironment(w http.ResponseWriter, r *http.Request, projectUUID string, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok {
 		return
@@ -221,7 +221,7 @@ func (f *coolifyEmulator) createEnvironment(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": e.UUID})
 }
 
-func (f *coolifyEmulator) getEnvironment(w http.ResponseWriter, projectUUID, nameOrUUID string) {
+func (f *Emulator) getEnvironment(w http.ResponseWriter, projectUUID, nameOrUUID string) {
 	if f.failingReadBack(w, nameOrUUID) {
 		return
 	}
@@ -237,7 +237,7 @@ func (f *coolifyEmulator) getEnvironment(w http.ResponseWriter, projectUUID, nam
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (f *coolifyEmulator) updateEnvironment(w http.ResponseWriter, r *http.Request, projectUUID, nameOrUUID string, body []byte) {
+func (f *Emulator) updateEnvironment(w http.ResponseWriter, r *http.Request, projectUUID, nameOrUUID string, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok {
 		return
@@ -266,7 +266,7 @@ func (f *coolifyEmulator) updateEnvironment(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, map[string]any{"uuid": e.UUID, "name": e.Name, "description": e.Description})
 }
 
-func (f *coolifyEmulator) deleteEnvironment(w http.ResponseWriter, projectUUID, nameOrUUID string) {
+func (f *Emulator) deleteEnvironment(w http.ResponseWriter, projectUUID, nameOrUUID string) {
 	e := f.findEnvironment(w, projectUUID, nameOrUUID)
 	if e == nil {
 		return

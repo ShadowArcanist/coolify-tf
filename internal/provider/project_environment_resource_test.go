@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/emulator"
 	"regexp"
 	"testing"
 
@@ -17,7 +18,7 @@ import (
 )
 
 // The environment tests follow the project tests: TestAccProjectEnvironment_<case> runs against
-// a real Coolify, TestProjectEnvironment_<case> against the Coolify emulator. Each test config
+// a real Coolify, TestProjectEnvironment_<case> against the Coolify emu. Each test config
 // also creates the project.
 
 const projectEnvironmentAddr = "coolify_project_environment.test"
@@ -42,41 +43,41 @@ func TestAccProjectEnvironment_validation(t *testing.T) {
 }
 
 func TestProjectEnvironment_basic(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testProjectEnvironmentBasic(t))
 }
 
 func TestProjectEnvironment_update(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testProjectEnvironmentUpdate(t))
 }
 
 func TestProjectEnvironment_replace(t *testing.T) {
 	checkRequiresReplace(t, resourceSchema(t, NewProjectEnvironmentResource()), "project_uuid")
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testProjectEnvironmentReplace(t))
 }
 
 func TestProjectEnvironment_import(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testProjectEnvironmentImport(t))
 }
 
 func TestProjectEnvironment_disappears(t *testing.T) {
-	newCoolifyEmulator(t)
+	emulator.New(t)
 	tfresource.UnitTest(t, testProjectEnvironmentDisappears(t))
 }
 
 func TestProjectEnvironment_validation(t *testing.T) {
-	newCoolifyEmulator(t).expectRejections = true
+	emulator.New(t).ExpectRejections = true
 	tfresource.UnitTest(t, testProjectEnvironmentValidation(t))
 }
 
 // TestProjectEnvironment_readBackFails: an environment whose read-back fails after create stays
 // in the state (tainted) and is replaced on the next apply.
 func TestProjectEnvironment_readBackFails(t *testing.T) {
-	emulator := newCoolifyEmulator(t)
-	emulator.expectRejections = true
+	emu := emulator.New(t)
+	emu.ExpectRejections = true
 	project := acctest.RandomWithPrefix("tfacc")
 	config := testProjectEnvironmentConfig(project, acctest.RandomWithPrefix("tfacc"), "with description")
 	tfresource.UnitTest(t, tfresource.TestCase{
@@ -87,10 +88,7 @@ func TestProjectEnvironment_readBackFails(t *testing.T) {
 			{Config: testProjectConfig(project, "")},
 			{
 				PreConfig: func() {
-					emulator.mu.Lock()
-					defer emulator.mu.Unlock()
-					emulator.failReadAfterCreate = true
-					emulator.justCreated = ""
+					emu.FailNextReadBack()
 				},
 				Config:      config,
 				ExpectError: regexp.MustCompile(`Error reading environment after create`),
@@ -98,16 +96,9 @@ func TestProjectEnvironment_readBackFails(t *testing.T) {
 			{
 				Config: config,
 				Check: func(*terraform.State) error {
-					emulator.mu.Lock()
-					defer emulator.mu.Unlock()
-					var extra int
-					for _, e := range emulator.environments {
-						if e.Name != "production" {
-							extra++
-						}
-					}
-					if extra != 1 {
-						return fmt.Errorf("Coolify has %d environments besides production, want 1 (the tainted one replaced)", extra)
+					// The project's production environment and the replaced one.
+					if n := emu.Count("environments"); n != 2 {
+						return fmt.Errorf("Coolify has %d environments, want 2: production and the replaced tainted one", n)
 					}
 					return nil
 				},

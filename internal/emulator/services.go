@@ -1,4 +1,4 @@
-package provider
+package emulator
 
 import (
 	"encoding/base64"
@@ -83,7 +83,7 @@ func (s *emulatedService) applyURLs(w http.ResponseWriter, urls any) bool {
 	return true
 }
 
-func (f *coolifyEmulator) createService(w http.ResponseWriter, r *http.Request, body []byte) {
+func (f *Emulator) createService(w http.ResponseWriter, r *http.Request, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok {
 		return
@@ -173,7 +173,7 @@ func (f *coolifyEmulator) createService(w http.ResponseWriter, r *http.Request, 
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": s.UUID})
 }
 
-func (f *coolifyEmulator) getService(w http.ResponseWriter, uuid string) {
+func (f *Emulator) getService(w http.ResponseWriter, uuid string) {
 	if f.failingReadBack(w, uuid) {
 		return
 	}
@@ -206,7 +206,7 @@ func (f *coolifyEmulator) getService(w http.ResponseWriter, uuid string) {
 	})
 }
 
-func (f *coolifyEmulator) updateService(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+func (f *Emulator) updateService(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok {
 		return
@@ -247,7 +247,7 @@ func (f *coolifyEmulator) updateService(w http.ResponseWriter, r *http.Request, 
 	writeJSON(w, http.StatusOK, map[string]any{"uuid": s.UUID})
 }
 
-func (f *coolifyEmulator) deleteService(w http.ResponseWriter, uuid string) {
+func (f *Emulator) deleteService(w http.ResponseWriter, uuid string) {
 	if _, ok := f.services[uuid]; !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Service not found."})
 		return

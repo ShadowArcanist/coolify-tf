@@ -19,7 +19,7 @@ import (
 )
 
 // The database tests run the same cases for every database type: TestAcc<Type>_<case> against a
-// real Coolify, Test<Type>_<case> against the Coolify emulator. Each config creates a project and
+// real Coolify, Test<Type>_<case> against the Coolify emu. Each config creates a project and
 // places the database in its production environment on the localhost server. Nothing is started.
 
 // databaseType describes one database resource for the shared cases.
@@ -107,7 +107,7 @@ func TestPostgresql_writeOnly(t *testing.T) {
 	databaseEmulatorTest(t, postgresqlType, testDatabaseWriteOnly)
 }
 func TestPostgresql_public(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testDatabasePublic(t, postgresqlType))
 }
 func TestPostgresql_replace(t *testing.T) {
@@ -132,7 +132,7 @@ func TestRedis_disappears(t *testing.T) { databaseEmulatorTest(t, redisType, tes
 func TestRedis_validation(t *testing.T) { databaseEmulatorTest(t, redisType, testDatabaseValidation) }
 func TestRedis_writeOnly(t *testing.T)  { databaseEmulatorTest(t, redisType, testDatabaseWriteOnly) }
 func TestRedis_public(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testDatabasePublic(t, redisType))
 }
 func TestRedis_replace(t *testing.T) {
@@ -155,7 +155,7 @@ func TestKeydb_disappears(t *testing.T) { databaseEmulatorTest(t, keydbType, tes
 func TestKeydb_validation(t *testing.T) { databaseEmulatorTest(t, keydbType, testDatabaseValidation) }
 func TestKeydb_writeOnly(t *testing.T)  { databaseEmulatorTest(t, keydbType, testDatabaseWriteOnly) }
 func TestKeydb_public(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testDatabasePublic(t, keydbType))
 }
 func TestKeydb_replace(t *testing.T) {
@@ -190,7 +190,7 @@ func TestDragonfly_writeOnly(t *testing.T) {
 	databaseEmulatorTest(t, dragonflyType, testDatabaseWriteOnly)
 }
 func TestDragonfly_public(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testDatabasePublic(t, dragonflyType))
 }
 func TestDragonfly_replace(t *testing.T) {
@@ -213,7 +213,7 @@ func TestMysql_disappears(t *testing.T) { databaseEmulatorTest(t, mysqlType, tes
 func TestMysql_validation(t *testing.T) { databaseEmulatorTest(t, mysqlType, testDatabaseValidation) }
 func TestMysql_writeOnly(t *testing.T)  { databaseEmulatorTest(t, mysqlType, testDatabaseWriteOnly) }
 func TestMysql_public(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testDatabasePublic(t, mysqlType))
 }
 func TestMysql_replace(t *testing.T) {
@@ -246,7 +246,7 @@ func TestMariadb_validation(t *testing.T) {
 }
 func TestMariadb_writeOnly(t *testing.T) { databaseEmulatorTest(t, mariadbType, testDatabaseWriteOnly) }
 func TestMariadb_public(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testDatabasePublic(t, mariadbType))
 }
 func TestMariadb_replace(t *testing.T) {
@@ -279,7 +279,7 @@ func TestMongodb_validation(t *testing.T) {
 }
 func TestMongodb_writeOnly(t *testing.T) { databaseEmulatorTest(t, mongodbType, testDatabaseWriteOnly) }
 func TestMongodb_public(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testDatabasePublic(t, mongodbType))
 }
 func TestMongodb_replace(t *testing.T) {
@@ -320,7 +320,7 @@ func TestClickhouse_writeOnly(t *testing.T) {
 	databaseEmulatorTest(t, clickhouseType, testDatabaseWriteOnly)
 }
 func TestClickhouse_public(t *testing.T) {
-	newDestinationTestEmulator(t).expectRejections = true
+	newDestinationTestEmulator(t).ExpectRejections = true
 	tfresource.UnitTest(t, testDatabasePublic(t, clickhouseType))
 }
 func TestClickhouse_replace(t *testing.T) {
@@ -350,7 +350,7 @@ func TestSqlite_replace(t *testing.T) {
 }
 func TestSqlite_schema(t *testing.T) { testDatabaseSchema(t, NewSqliteResource(), sqliteType) }
 
-// databaseEmulatorTest runs a shared case against the emulator.
+// databaseEmulatorTest runs a shared case against the emu.
 func databaseEmulatorTest(t *testing.T, d databaseType, testCase func(*testing.T, databaseType) tfresource.TestCase) {
 	t.Helper()
 	newDestinationTestEmulator(t)
@@ -358,8 +358,8 @@ func databaseEmulatorTest(t *testing.T, d databaseType, testCase func(*testing.T
 }
 
 func TestPostgresql_readBackFails(t *testing.T) {
-	emulator := newDestinationTestEmulator(t)
-	emulator.expectRejections = true
+	emu := newDestinationTestEmulator(t)
+	emu.ExpectRejections = true
 	project := acctest.RandomWithPrefix("tfacc")
 	tfresource.UnitTest(t, tfresource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
@@ -368,10 +368,7 @@ func TestPostgresql_readBackFails(t *testing.T) {
 			{Config: testApplicationPlacement(project)},
 			{
 				PreConfig: func() {
-					emulator.mu.Lock()
-					defer emulator.mu.Unlock()
-					emulator.failReadAfterCreate = true
-					emulator.justCreated = ""
+					emu.FailNextReadBack()
 				},
 				Config:      postgresqlType.config(project, ""),
 				ExpectError: regexp.MustCompile(`Error reading PostgreSQL database after create`),
@@ -379,9 +376,7 @@ func TestPostgresql_readBackFails(t *testing.T) {
 			{
 				Config: postgresqlType.config(project, ""),
 				Check: func(*terraform.State) error {
-					emulator.mu.Lock()
-					defer emulator.mu.Unlock()
-					if n := len(emulator.databases); n != 1 {
+					if n := emu.Count("databases"); n != 1 {
 						return fmt.Errorf("Coolify has %d databases, want 1 (the tainted one replaced)", n)
 					}
 					return nil

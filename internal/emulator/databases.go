@@ -1,4 +1,4 @@
-package provider
+package emulator
 
 import (
 	"encoding/base64"
@@ -36,7 +36,7 @@ var (
 		"mongo_initdb_root_password", "mongo_conf", "clickhouse_admin_password"}
 )
 
-func (f *coolifyEmulator) publicPortUsed(serverUUID string, port any, exceptUUID string) bool {
+func (f *Emulator) publicPortUsed(serverUUID string, port any, exceptUUID string) bool {
 	for _, d := range f.databases {
 		if d.ServerUUID == serverUUID && d.UUID != exceptUUID && d.Fields["is_public"] == true && fmt.Sprint(d.Fields["public_port"]) == fmt.Sprint(port) {
 			return true
@@ -68,7 +68,7 @@ func storeDatabaseInput(w http.ResponseWriter, d *emulatedDatabase, input map[st
 	return true
 }
 
-func (f *coolifyEmulator) createDatabase(w http.ResponseWriter, r *http.Request, dbType string, body []byte) {
+func (f *Emulator) createDatabase(w http.ResponseWriter, r *http.Request, dbType string, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok {
 		return
@@ -167,7 +167,7 @@ func (f *coolifyEmulator) createDatabase(w http.ResponseWriter, r *http.Request,
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": uuid})
 }
 
-func (f *coolifyEmulator) getDatabase(w http.ResponseWriter, uuid string) {
+func (f *Emulator) getDatabase(w http.ResponseWriter, uuid string) {
 	if f.failingReadBack(w, uuid) {
 		return
 	}
@@ -183,7 +183,7 @@ func (f *coolifyEmulator) getDatabase(w http.ResponseWriter, uuid string) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (f *coolifyEmulator) updateDatabase(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+func (f *Emulator) updateDatabase(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
 	input, ok := readInput(w, r, body)
 	if !ok {
 		return
@@ -214,7 +214,7 @@ func (f *coolifyEmulator) updateDatabase(w http.ResponseWriter, r *http.Request,
 	}
 }
 
-func (f *coolifyEmulator) deleteDatabase(w http.ResponseWriter, uuid string) {
+func (f *Emulator) deleteDatabase(w http.ResponseWriter, uuid string) {
 	if _, ok := f.databases[uuid]; !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Database not found."})
 		return
