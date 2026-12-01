@@ -1,6 +1,7 @@
 package project_test
 
 import (
+	"fmt"
 	"path"
 	"regexp"
 	"strings"
@@ -11,7 +12,10 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/emulator"
 	tfacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 // Race tests (acctest.RaceCase): a second side changes or deletes the project at an exact point of
@@ -221,4 +225,86 @@ func TestAccProjectEnvironment_raceDuplicateName(t *testing.T) {
 func TestProjectEnvironment_raceDuplicateName(t *testing.T) {
 	emulator.New(t).ExpectRejections = true // the 409 of the create
 	tfresource.UnitTest(t, testEnvironmentRaceDuplicateName(t))
+}
+
+// Two applies at the same time on one project: the first apply writes its description, then a
+// second configuration (which imports the project) runs its whole apply before the first apply
+// gets the answer of its write. Coolify keeps the second value: the second apply succeeds, the
+// first one's read-back finds the other value and fails with the clear error, and its next apply
+// sets its value again.
+
+func TestAccProject_raceConcurrentApply(t *testing.T) {
+	tfresource.Test(t, testProjectRaceConcurrentApply(t, acctest.RaceProxy(t), true))
+}
+func TestProject_raceConcurrentApply(t *testing.T) {
+	tfresource.UnitTest(t, testProjectRaceConcurrentApply(t, emulator.New(t).Hooks(), false))
+}
+
+func testProjectRaceConcurrentApply(t *testing.T, hooks *emulator.Hooks, acceptance bool) tfresource.TestCase {
+	name := tfacctest.RandomWithPrefix("tfacc-race")
+	var uuid string
+	return tfresource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		CheckDestroy:             testCheckProjectDestroyed(t),
+		Steps: []tfresource.TestStep{{
+			Config: acctest.ProjectConfig(name, "first"),
+			Check: func(s *terraform.State) error {
+				uuid = s.RootModule().Resources[projectAddr].Primary.Attributes["uuid"]
+				return nil
+			},
+		}, {
+			PreConfig: func() {
+				hooks.After("PATCH", `/projects/[^/]+`, 1, func(string) {
+					t.Run("second apply", func(t *testing.T) {
+						acctest.RunCase(t, acceptance, secondProjectConfiguration(t, uuid, name))
+					})
+				})
+			},
+			Config:      acctest.ProjectConfig(name, "first configuration"),
+			ExpectError: acctest.ChangedInCoolify,
+		}, {
+			Config:            acctest.ProjectConfig(name, "first configuration"),
+			ConfigStateChecks: projectConfigured(name, "first configuration"),
+			Check:             testCheckProjectMatchesAPI(t),
+		}},
+	}
+}
+
+// secondProjectConfiguration imports the project, sets its description, and then forgets it
+// without deleting it (a removed block).
+func secondProjectConfiguration(t *testing.T, uuid, name string) tfresource.TestCase {
+	return tfresource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		Steps: []tfresource.TestStep{
+			{
+				Config: fmt.Sprintf("import {\n  to = coolify_project.second\n  id = %q\n}\n", uuid) + fmt.Sprintf(`
+resource "coolify_project" "second" {
+  name        = %q
+  description = "second configuration"
+}
+`, name),
+				Check: func(*terraform.State) error {
+					got, err := acctest.Outside(t).GetProject(t.Context(), uuid)
+					if err != nil {
+						return err
+					}
+					if got.Description == nil || *got.Description != "second configuration" {
+						return fmt.Errorf("Coolify does not have the description of the second configuration: %v", got.Description)
+					}
+					return nil
+				},
+			},
+			{Config: "removed {\n  from = coolify_project.second\n  lifecycle {\n    destroy = false\n  }\n}\n"},
+		},
+	}
+}
+
+// projectConfigured checks that the state holds the configuration.
+func projectConfigured(name, description string) []statecheck.StateCheck {
+	return []statecheck.StateCheck{
+		statecheck.ExpectKnownValue(projectAddr, tfjsonpath.New("name"), knownvalue.StringExact(name)),
+		statecheck.ExpectKnownValue(projectAddr, tfjsonpath.New("description"), knownvalue.StringExact(description)),
+	}
 }
