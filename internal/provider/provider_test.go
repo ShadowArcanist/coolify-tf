@@ -1,6 +1,9 @@
 package provider_test
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -60,7 +63,7 @@ func TestProvider_configure(t *testing.T) {
 			t.Setenv(provider.EnvToken, tt.envToken)
 			t.Setenv(provider.EnvAllowInsecure, tt.envAllowInsecure)
 
-			resp := configureProvider(t, tt.cfgEndpoint, tt.cfgToken, tt.cfgAllowInsecure)
+			resp := configureProvider(t, true, tt.cfgEndpoint, tt.cfgToken, tt.cfgAllowInsecure)
 
 			var got []string
 			for _, d := range resp.Diagnostics.Errors() {
@@ -81,8 +84,17 @@ func TestProvider_configure(t *testing.T) {
 	}
 }
 
-func configureProvider(t *testing.T, endpoint, token *string, allowInsecure *bool) *fwprovider.ConfigureResponse {
+// configureProvider runs Configure with the given settings. Configure also reads GET /version;
+// with offline set the context is canceled, so that request fails at once without leaving the
+// machine (Configure ignores the error).
+func configureProvider(t *testing.T, offline bool, endpoint, token *string, allowInsecure *bool) *fwprovider.ConfigureResponse {
 	t.Helper()
+	ctx := t.Context()
+	if offline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		cancel()
+	}
 	p := provider.New("test")()
 	schemaResp := &fwprovider.SchemaResponse{}
 	p.Schema(t.Context(), fwprovider.SchemaRequest{}, schemaResp)
@@ -104,8 +116,35 @@ func configureProvider(t *testing.T, endpoint, token *string, allowInsecure *boo
 	})
 
 	resp := &fwprovider.ConfigureResponse{}
-	p.Configure(t.Context(), fwprovider.ConfigureRequest{Config: tfsdk.Config{Schema: schemaResp.Schema, Raw: raw}}, resp)
+	p.Configure(ctx, fwprovider.ConfigureRequest{Config: tfsdk.Config{Schema: schemaResp.Schema, Raw: raw}}, resp)
 	return resp
+}
+
+// TestProvider_versionWarning: Configure warns when Coolify is older than the tested version, and
+// says nothing for the tested version, a newer one or a failed version request.
+func TestProvider_versionWarning(t *testing.T) {
+	for version, warn := range map[string]bool{"4.6.0": true, client.TestedVersion: false, "4.8.0": false, "": false} {
+		t.Run(version, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if version == "" {
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				_, _ = w.Write([]byte(version))
+			}))
+			t.Cleanup(srv.Close)
+			t.Setenv(provider.EnvEndpoint, srv.URL+"/api/v1") // loopback: http is allowed
+			t.Setenv(provider.EnvToken, "t")
+			t.Setenv(provider.EnvAllowInsecure, "")
+			resp := configureProvider(t, false, nil, nil, nil)
+			if resp.Diagnostics.HasError() {
+				t.Fatalf("errors: %v", resp.Diagnostics.Errors())
+			}
+			if got := len(resp.Diagnostics.Warnings()) == 1; got != warn {
+				t.Errorf("warning = %v, want %v (%v)", got, warn, resp.Diagnostics.Warnings())
+			}
+		})
+	}
 }
 
 func TestProvider_versionOlder(t *testing.T) {
