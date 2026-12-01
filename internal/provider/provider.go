@@ -24,6 +24,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/project"
 	"github.com/coollabsio/coolify-terraform/internal/s3storage"
 	"github.com/coollabsio/coolify-terraform/internal/scheduledtask"
+	"github.com/coollabsio/coolify-terraform/internal/secretmanager"
 	"github.com/coollabsio/coolify-terraform/internal/server"
 	"github.com/coollabsio/coolify-terraform/internal/serversetting"
 	"github.com/coollabsio/coolify-terraform/internal/service"
@@ -262,6 +263,9 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		application.NewApplicationDestinationResource,
 		service.NewServiceApplicationResource,
 		service.NewServiceDatabaseResource,
+		secretmanager.NewApplicationSecretManagerResource,
+		secretmanager.NewServiceSecretManagerResource,
+		secretmanager.NewDatabaseSecretManagerResource,
 	}
 }
 
@@ -282,6 +286,9 @@ func (p *CoolifyProvider) DataSources(ctx context.Context) []func() datasource.D
 		cloud.NewCloudTokenDataSource,
 		cloud.NewCloudInitScriptDataSource,
 		dns.NewDNSZoneDataSource,
+		secretmanager.NewApplicationSecretManagerKeysDataSource,
+		secretmanager.NewServiceSecretManagerKeysDataSource,
+		secretmanager.NewDatabaseSecretManagerKeysDataSource,
 	}
 }
 
