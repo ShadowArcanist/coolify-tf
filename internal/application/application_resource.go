@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/common"
@@ -33,6 +35,7 @@ var (
 	_ resource.ResourceWithConfigure        = &applicationResource{}
 	_ resource.ResourceWithImportState      = &applicationResource{}
 	_ resource.ResourceWithConfigValidators = &applicationResource{}
+	_ resource.ResourceWithValidateConfig   = &applicationResource{}
 )
 
 // NewApplicationResource returns the coolify_application resource.
@@ -96,17 +99,20 @@ type gitAppModel struct {
 }
 
 type healthCheckModel struct {
-	Enabled     types.Bool   `tfsdk:"enabled"`
-	Path        types.String `tfsdk:"path"`
-	Port        types.String `tfsdk:"port"`
-	Host        types.String `tfsdk:"host"`
-	Method      types.String `tfsdk:"method"`
-	ReturnCode  types.Int64  `tfsdk:"return_code"`
-	Scheme      types.String `tfsdk:"scheme"`
-	Interval    types.Int64  `tfsdk:"interval"`
-	Timeout     types.Int64  `tfsdk:"timeout"`
-	Retries     types.Int64  `tfsdk:"retries"`
-	StartPeriod types.Int64  `tfsdk:"start_period"`
+	Enabled      types.Bool   `tfsdk:"enabled"`
+	Path         types.String `tfsdk:"path"`
+	Port         types.String `tfsdk:"port"`
+	Host         types.String `tfsdk:"host"`
+	Method       types.String `tfsdk:"method"`
+	ReturnCode   types.Int64  `tfsdk:"return_code"`
+	Scheme       types.String `tfsdk:"scheme"`
+	Interval     types.Int64  `tfsdk:"interval"`
+	Timeout      types.Int64  `tfsdk:"timeout"`
+	Retries      types.Int64  `tfsdk:"retries"`
+	StartPeriod  types.Int64  `tfsdk:"start_period"`
+	Type         types.String `tfsdk:"type"`
+	Command      types.String `tfsdk:"command"`
+	ResponseText types.String `tfsdk:"response_text"`
 }
 
 var (
@@ -123,6 +129,7 @@ var (
 		"enabled": types.BoolType, "path": types.StringType, "port": types.StringType, "host": types.StringType,
 		"method": types.StringType, "return_code": types.Int64Type, "scheme": types.StringType, "interval": types.Int64Type,
 		"timeout": types.Int64Type, "retries": types.Int64Type, "start_period": types.Int64Type,
+		"type": types.StringType, "command": types.StringType, "response_text": types.StringType,
 	}
 )
 
@@ -132,6 +139,9 @@ var (
 	// repositoryPathPattern is the form in which Coolify stores the repository of a GitHub or Gitea
 	// app (gitRepositorySlug, giteaRepositoryPath).
 	repositoryPathPattern = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
+	// sharedDataApplications() rules of health_check_command and health_check_response_text.
+	healthCheckCommandPattern = regexp.MustCompile(`^[a-zA-Z0-9 \-_./:=@,+]+$`)
+	noControlCharacters       = regexp.MustCompile(`^[^\x00-\x1F\x7F]*$`)
 )
 
 func (r *applicationResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -196,8 +206,12 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 				},
 				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 			},
-			"ports_exposes": common.ComputedString("Container ports that the application listens on, comma separated, e.g. `3000` or `80,443`.",
-				stringvalidator.RegexMatches(portsExposesPattern, "must be port numbers separated by commas")),
+			"ports_exposes": schema.StringAttribute{
+				MarkdownDescription: "Container ports that the application listens on, comma separated, e.g. `3000` or `80,443`. A static site (`is_static`) uses `80`.",
+				Optional:            true, Computed: true,
+				Validators:    []validator.String{stringvalidator.RegexMatches(portsExposesPattern, "must be port numbers separated by commas")},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown(), staticPort{}},
+			},
 			"docker_image": schema.SingleNestedAttribute{
 				MarkdownDescription: "Run a Docker image.",
 				Optional:            true,
@@ -281,9 +295,10 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 			"gitea_app": gitAppAttribute("gitea_app_uuid", "Build a repository that a Gitea app (data source `coolify_gitea_app`) can read. "+
 				"Coolify checks the repository with the Gitea API when it creates the application and when the app or the repository changes.", "Gitea"),
 			"health_check": schema.SingleNestedAttribute{
-				MarkdownDescription: "HTTP health check of the container. Values that are not set keep Coolify's values.",
-				Optional:            true,
-				Computed:            true,
+				MarkdownDescription: "Health check of the container: an HTTP request (`type = \"http\"`) or a command (`type = \"cmd\"`). " +
+					"Values that are not set keep Coolify's values.",
+				Optional: true,
+				Computed: true,
 				Attributes: map[string]schema.Attribute{
 					"enabled": schema.BoolAttribute{
 						MarkdownDescription: "Whether Coolify checks the health.", Optional: true, Computed: true,
@@ -299,11 +314,28 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 					"timeout":      common.ComputedInt64("Seconds before a check fails."),
 					"retries":      common.ComputedInt64("Failed checks before the container is unhealthy."),
 					"start_period": common.ComputedInt64("Seconds after the start in which failures do not count."),
+					"type":         common.ComputedString("`http` (default) or `cmd`.", stringvalidator.OneOf("http", "cmd")),
+					"command": schema.StringAttribute{
+						MarkdownDescription: "Command of a `cmd` health check, e.g. `pg_isready`. Coolify returns it only to tokens with `read:sensitive`, " +
+							"so a change made outside Terraform does not show in the plan.",
+						Optional: true,
+						Validators: []validator.String{stringvalidator.UTF8LengthBetween(1, 1000), common.Trimmed(), stringvalidator.RegexMatches(healthCheckCommandPattern,
+							"must contain only letters, numbers, spaces and - _ . / : = @ , +")},
+					},
+					"response_text": schema.StringAttribute{
+						MarkdownDescription: "Text that the HTTP answer must contain. Coolify returns it only to tokens with `read:sensitive`, " +
+							"so a change made outside Terraform does not show in the plan.",
+						Optional:   true,
+						Validators: []validator.String{stringvalidator.UTF8LengthBetween(1, 255), common.Trimmed(), stringvalidator.RegexMatches(noControlCharacters, "must not contain control characters")},
+					},
 				},
 				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 			},
 			"limits": common.LimitsAttribute(),
 		},
+	}
+	for name, attribute := range flatAttributes() {
+		resp.Schema.Attributes[name] = attribute
 	}
 	resp.Schema.Attributes["tags"] = common.TagsAttribute("application")
 	for name, attribute := range common.PlacementAttributes("application") {
@@ -374,6 +406,40 @@ func (r *applicationResource) ConfigValidators(ctx context.Context) []resource.C
 	}
 }
 
+// ValidateConfig refuses combinations that Coolify refuses or silently changes.
+func (r *applicationResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	c := common.ValuesFrom(ctx, req.Config.Get, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	set := func(name string) bool { v, ok := c[name]; return ok && !v.IsNull() }
+	isFalse := func(name string) bool { v := c.Bool(name); return !v.IsUnknown() && !v.IsNull() && !v.ValueBool() }
+	if ports := c.Str("ports_exposes"); c.Bool("is_static").ValueBool() && !ports.IsNull() && !ports.IsUnknown() && ports.ValueString() != "80" {
+		resp.Diagnostics.AddAttributeError(path.Root("ports_exposes"), "Invalid port of a static site",
+			"Coolify sets the port of a static site (is_static = true) to 80: remove ports_exposes or set it to \"80\".")
+	}
+	if set("custom_labels") && !isFalse("is_container_label_readonly_enabled") {
+		resp.Diagnostics.AddAttributeError(path.Root("custom_labels"), "Labels are read-only",
+			"Coolify replaces custom_labels with its own labels unless is_container_label_readonly_enabled = false: set it.")
+	}
+	if set("custom_internal_name") && isFalse("is_consistent_container_name_enabled") {
+		resp.Diagnostics.AddAttributeError(path.Root("custom_internal_name"), "Consistent container names are off",
+			"Coolify uses custom_internal_name only with is_consistent_container_name_enabled = true.")
+	}
+	githubCom := false
+	gitPublic, _ := c["git_public"].(types.Object)
+	if git, ok := gitPublicFrom(ctx, gitPublic, &resp.Diagnostics); ok && !git.Repository.IsUnknown() {
+		u, err := url.Parse(git.Repository.ValueString())
+		githubCom = err == nil && strings.EqualFold(u.Host, "github.com")
+	}
+	for _, name := range []string{"git_https_username", "git_https_password", "git_https_password_wo"} {
+		if set(name) && (!set("git_public") || githubCom) {
+			resp.Diagnostics.AddAttributeError(path.Root(name), "HTTPS credentials need git_public",
+				"Coolify accepts HTTPS credentials only for a public git source (git_public) on a host that is not github.com.")
+		}
+	}
+}
+
 func (r *applicationResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return // The provider is not configured yet (e.g. during validation).
@@ -387,9 +453,13 @@ func (r *applicationResource) Configure(ctx context.Context, req resource.Config
 }
 
 func (r *applicationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan applicationResourceModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	plan, planFlat := splitModel(ctx, req.Plan.Get, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	fields := applicationFields(ctx, plan, &resp.Diagnostics)
+	maps.Copy(fields.Extra, flatRequest(ctx, req.Config, planFlat, nil, &resp.Diagnostics))
+	addHealthCheckHidden(fields.Extra, plan.HealthCheck, types.ObjectNull(healthCheckAttrTypes))
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -447,7 +517,9 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 	saved := plan
 	saved.UUID = types.StringValue(uuid)
 	nullUnknown(&saved)
-	resp.Diagnostics.Append(resp.State.Set(ctx, saved)...)
+	savedFlat := flatOnly(planFlat)
+	nullUnknownFlat(ctx, savedFlat)
+	resp.Diagnostics.Append(resp.State.Set(ctx, joinModel(ctx, saved, savedFlat, &resp.Diagnostics))...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -465,12 +537,12 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 		resp.Diagnostics.AddError("Error reading application after create", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, applicationToModel(ctx, app, plan, &resp.Diagnostics))...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, joinModel(ctx, applicationToModel(ctx, app, plan, &resp.Diagnostics),
+		flatState(ctx, app, planFlat, &resp.Diagnostics), &resp.Diagnostics))...)
 }
 
 func (r *applicationResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state applicationResourceModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	state, stateFlat := splitModel(ctx, req.State.Get, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -485,17 +557,21 @@ func (r *applicationResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 	state.Tags = common.ReadTags(ctx, r.client, common.ResourcePath("application", app.UUID), &resp.Diagnostics)
-	model := applicationToModel(ctx, app, state, &resp.Diagnostics)
+	model := joinModel(ctx, applicationToModel(ctx, app, state, &resp.Diagnostics), flatState(ctx, app, stateFlat, &resp.Diagnostics), &resp.Diagnostics)
 	if !resp.Diagnostics.HasError() {
 		resp.Diagnostics.Append(resp.State.Set(ctx, model)...)
 	}
 }
 
 func (r *applicationResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state applicationResourceModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	plan, planFlat := splitModel(ctx, req.Plan.Get, &resp.Diagnostics)
+	state, stateFlat := splitModel(ctx, req.State.Get, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	update := client.UpdateApplicationRequest{ApplicationFields: applicationFields(ctx, plan, &resp.Diagnostics)}
+	maps.Copy(update.Extra, flatRequest(ctx, req.Config, planFlat, stateFlat, &resp.Diagnostics))
+	addHealthCheckHidden(update.Extra, plan.HealthCheck, state.HealthCheck)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -552,12 +628,12 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 		resp.Diagnostics.AddError("Error reading application after update", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, applicationToModel(ctx, app, plan, &resp.Diagnostics))...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, joinModel(ctx, applicationToModel(ctx, app, plan, &resp.Diagnostics),
+		flatState(ctx, app, planFlat, &resp.Diagnostics), &resp.Diagnostics))...)
 }
 
 func (r *applicationResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state applicationResourceModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	state, _ := splitModel(ctx, req.State.Get, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -580,6 +656,7 @@ func applicationFields(ctx context.Context, plan applicationResourceModel, diags
 		Name:         common.KnownStringPointer(plan.Name),
 		Description:  common.KnownStringPointer(plan.Description),
 		PortsExposes: common.KnownStringPointer(plan.PortsExposes),
+		Extra:        map[string]any{},
 	}
 	if !plan.Domains.IsNull() && !plan.Domains.IsUnknown() {
 		var domains []string
@@ -596,6 +673,9 @@ func applicationFields(ctx context.Context, plan applicationResourceModel, diags
 		fields.HealthCheckReturnCode, fields.HealthCheckInterval = common.KnownInt64Pointer(h.ReturnCode), common.KnownInt64Pointer(h.Interval)
 		fields.HealthCheckTimeout, fields.HealthCheckRetries = common.KnownInt64Pointer(h.Timeout), common.KnownInt64Pointer(h.Retries)
 		fields.HealthCheckStartPeriod = common.KnownInt64Pointer(h.StartPeriod)
+		if t := common.KnownStringPointer(h.Type); t != nil {
+			fields.Extra["health_check_type"] = *t
+		}
 	}
 	fields.LimitsFields = common.LimitsRequest(ctx, plan.Limits, diags)
 	return fields
@@ -731,13 +811,20 @@ func applicationToModel(ctx context.Context, a *client.Application, prior applic
 	}
 	diags.Append(d2...)
 
+	// The command and the response text are hidden without read:sensitive: they come from prior.
+	priorHealthCheck := healthCheckModel{Command: types.StringNull(), ResponseText: types.StringNull()}
+	if !prior.HealthCheck.IsNull() && !prior.HealthCheck.IsUnknown() {
+		h := common.Values(prior.HealthCheck.Attributes())
+		priorHealthCheck.Command, priorHealthCheck.ResponseText = h.Str("command"), h.Str("response_text")
+	}
 	m.HealthCheck, d = types.ObjectValueFrom(ctx, healthCheckAttrTypes, healthCheckModel{
 		Enabled: types.BoolValue(a.HealthCheckEnabled), Path: types.StringValue(a.HealthCheckPath),
 		Port: types.StringPointerValue(a.HealthCheckPort), Host: types.StringPointerValue(a.HealthCheckHost),
 		Method: types.StringValue(a.HealthCheckMethod), ReturnCode: types.Int64Value(a.HealthCheckReturnCode),
 		Scheme: types.StringValue(a.HealthCheckScheme), Interval: types.Int64Value(a.HealthCheckInterval),
 		Timeout: types.Int64Value(a.HealthCheckTimeout), Retries: types.Int64Value(a.HealthCheckRetries),
-		StartPeriod: types.Int64Value(a.HealthCheckStartPeriod),
+		StartPeriod: types.Int64Value(a.HealthCheckStartPeriod), Type: types.StringValue(a.HealthCheckType),
+		Command: priorHealthCheck.Command, ResponseText: priorHealthCheck.ResponseText,
 	})
 	diags.Append(d...)
 	m.Limits = common.LimitsState(ctx, a.Limits, diags)
@@ -749,4 +836,105 @@ func derefString(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+// appAttrTypes are the attribute types of the whole schema.
+var appAttrTypes = sync.OnceValue(func() map[string]attr.Type {
+	resp := &resource.SchemaResponse{}
+	(&applicationResource{}).Schema(context.Background(), resource.SchemaRequest{}, resp)
+	return resp.Schema.Type().(attr.TypeWithAttributeTypes).AttributeTypes()
+})
+
+// typedAttrTypes are the attribute types of applicationResourceModel: the schema without the flat attributes.
+var typedAttrTypes = sync.OnceValue(func() map[string]attr.Type {
+	out := map[string]attr.Type{}
+	for name, t := range appAttrTypes() {
+		if !isFlat(name) {
+			out[name] = t
+		}
+	}
+	return out
+})
+
+// splitModel reads a plan or state (get is its Get method): the typed attributes as
+// applicationResourceModel, and all attributes by name (for the flat ones).
+func splitModel(ctx context.Context, get func(context.Context, any) diag.Diagnostics, diags *diag.Diagnostics) (applicationResourceModel, common.Values) {
+	var m applicationResourceModel
+	all := common.ValuesFrom(ctx, get, diags)
+	if diags.HasError() {
+		return m, all
+	}
+	typed := map[string]attr.Value{}
+	for name := range typedAttrTypes() {
+		typed[name] = all[name]
+	}
+	obj, d := types.ObjectValue(typedAttrTypes(), typed)
+	diags.Append(d...)
+	if !diags.HasError() {
+		diags.Append(obj.As(ctx, &m, basetypes.ObjectAsOptions{})...)
+	}
+	return m, all
+}
+
+// joinModel is the whole state: the typed attributes and the flat ones.
+func joinModel(ctx context.Context, m applicationResourceModel, flat map[string]attr.Value, diags *diag.Diagnostics) types.Object {
+	typed, d := types.ObjectValueFrom(ctx, typedAttrTypes(), m)
+	diags.Append(d...)
+	all := maps.Clone(typed.Attributes())
+	maps.Copy(all, flat)
+	obj, d := types.ObjectValue(appAttrTypes(), all)
+	diags.Append(d...)
+	return obj
+}
+
+// flatOnly returns the flat attributes of all.
+func flatOnly(all common.Values) map[string]attr.Value {
+	out := map[string]attr.Value{}
+	for name, v := range all {
+		if isFlat(name) {
+			out[name] = v
+		}
+	}
+	return out
+}
+
+// addHealthCheckHidden adds the health check command and response text to the request: like the
+// hidden flat fields, on create when set, on update when changed (null clears).
+func addHealthCheckHidden(out map[string]any, plan, state types.Object) {
+	if plan.IsNull() || plan.IsUnknown() {
+		return
+	}
+	p := common.Values(plan.Attributes())
+	s := common.Values(nil)
+	if !state.IsNull() && !state.IsUnknown() {
+		s = state.Attributes()
+	}
+	for attrName, field := range map[string]string{"command": "health_check_command", "response_text": "health_check_response_text"} {
+		v := p.Str(attrName)
+		if v.IsUnknown() || v.Equal(s.Str(attrName)) {
+			continue
+		}
+		out[field] = v.ValueStringPointer()
+	}
+}
+
+// staticPort plans ports_exposes = "80" for a static site when the port is not configured:
+// Coolify sets it when is_static is turned on (ApplicationSetting::isStatic).
+type staticPort struct{}
+
+func (staticPort) Description(context.Context) string {
+	return "Coolify sets the port of a static site to 80."
+}
+
+func (m staticPort) MarkdownDescription(ctx context.Context) string { return m.Description(ctx) }
+
+func (staticPort) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if !req.ConfigValue.IsNull() {
+		return
+	}
+	var static types.Bool
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("is_static"), &static)...)
+	if static.ValueBool() {
+		resp.PlanValue = types.StringValue("80")
+	}
 }

@@ -69,6 +69,7 @@ Read-Only:
 - `scheme` (String) `http` or `https`.
 - `start_period` (Number) Seconds after the start in which failures do not count.
 - `timeout` (Number) Seconds before a check fails.
+- `type` (String) `http` or `cmd` (a command, which Coolify returns only to tokens with `read:sensitive`).
 
 
 <a id="nestedatt--limits"></a>

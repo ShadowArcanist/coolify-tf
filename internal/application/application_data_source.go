@@ -2,12 +2,14 @@ package application
 
 import (
 	"context"
+	"maps"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -101,6 +103,7 @@ func (d *applicationDataSource) Schema(ctx context.Context, req datasource.Schem
 					"timeout":      number("Seconds before a check fails."),
 					"retries":      number("Failed checks before the container is unhealthy."),
 					"start_period": number("Seconds after the start in which failures do not count."),
+					"type":         computed("`http` or `cmd` (a command, which Coolify returns only to tokens with `read:sensitive`)."),
 				},
 			},
 			"limits": common.LimitsDataSourceAttribute(),
@@ -153,8 +156,17 @@ func (d *applicationDataSource) Read(ctx context.Context, req datasource.ReadReq
 	state := applicationDataSourceModel{
 		UUID: m.UUID, Name: m.Name, Description: m.Description, Domains: m.Domains, PortsExposes: m.PortsExposes,
 		BuildPack: common.EmptyIsNull(app.BuildPack), GitRepository: types.StringNull(), GitBranch: types.StringNull(),
-		DockerImage: m.DockerImage, HealthCheck: m.HealthCheck, Limits: m.Limits, Status: common.EmptyIsNull(app.Status),
+		DockerImage: m.DockerImage, Limits: m.Limits, Status: common.EmptyIsNull(app.Status),
 	}
+	// The data source leaves out the hidden command and response text of the resource's health check.
+	healthCheck, healthCheckTypes := maps.Clone(m.HealthCheck.Attributes()), maps.Clone(healthCheckAttrTypes)
+	for _, hidden := range []string{"command", "response_text"} {
+		delete(healthCheck, hidden)
+		delete(healthCheckTypes, hidden)
+	}
+	var diags diag.Diagnostics
+	state.HealthCheck, diags = types.ObjectValue(healthCheckTypes, healthCheck)
+	resp.Diagnostics.Append(diags...)
 	if app.BuildPack != "dockerimage" { // Coolify stores coollabsio/coolify and main for Docker images.
 		state.GitRepository, state.GitBranch = common.EmptyIsNull(app.GitRepository), common.EmptyIsNull(app.GitBranch)
 	}

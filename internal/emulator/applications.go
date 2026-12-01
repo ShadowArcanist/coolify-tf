@@ -2,6 +2,7 @@ package emulator
 
 import (
 	"encoding/base64"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -57,21 +58,6 @@ func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, var
 		writeJSON(w, http.StatusForbidden, map[string]any{"message": "Missing required permissions: deploy"})
 		return
 	}
-	allowed := append([]string{"project_uuid", "environment_name", "environment_uuid", "server_uuid", "destination_uuid", "tags"}, emulatorApplicationSharedFields...)
-	switch variant {
-	case "dockerimage":
-		allowed = append(allowed, "docker_registry_image_name", "docker_registry_image_tag")
-	case "dockerfile":
-		allowed = append(allowed, "dockerfile")
-	case "private-deploy-key":
-		allowed = append(allowed, "git_repository", "git_branch", "build_pack", "private_key_uuid")
-	case "private-github-app":
-		allowed = append(allowed, "git_repository", "git_branch", "build_pack", "github_app_uuid")
-	case "private-gitea-app":
-		allowed = append(allowed, "git_repository", "git_branch", "build_pack", "gitea_app_uuid")
-	default:
-		allowed = append(allowed, "git_repository", "git_branch", "build_pack")
-	}
 	errs := validationErrors{}
 	errs.checkNameDescription(input, false, false)
 	for _, field := range []string{"project_uuid", "server_uuid"} {
@@ -79,8 +65,20 @@ func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, var
 			errs.add(field, "The "+strings.ReplaceAll(field, "_", " ")+" field is required.")
 		}
 	}
-	errs.checkAllowed(input, allowed...)
+	errs.checkAllowed(input, emulatorApplicationCreateAllowed...)
 	if errs.reject(w) {
+		return
+	}
+	if variant != "public" && (input["git_https_username"] != nil || input["git_https_password"] != nil) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+			"errors": map[string]any{"git_https_password": "HTTPS credentials can only be used with a public or custom Git host repository (POST /applications/public)."}})
+		return
+	}
+	buildPack := stringOrEmpty(input["build_pack"])
+	if variant == "dockerimage" || variant == "dockerfile" {
+		buildPack = variant
+	}
+	if errs := applicationFieldErrors(input, buildPack, true, nil); errs.reject(w) {
 		return
 	}
 	tags, ok := createTags(w, input)
@@ -156,6 +154,7 @@ func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, var
 		"limits_memory": "0", "limits_memory_swap": "0", "limits_memory_swappiness": 60, "limits_memory_reservation": "0",
 		"limits_cpus": "0", "limits_cpuset": nil, "limits_cpu_shares": 1024,
 	}
+	maps.Copy(app, emulatorApplicationDefaults())
 	switch variant {
 	case "dockerfile":
 		dockerfile, err := base64.StdEncoding.DecodeString(stringOrEmpty(input["dockerfile"]))
@@ -247,6 +246,7 @@ func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, var
 			app[field] = v
 		}
 	}
+	applyApplicationFields(app, input, true)
 	app["fqdn"] = nil
 	if domains, ok := input["domains"].(string); ok {
 		app["fqdn"] = normalizeApplicationDomains(domains)
@@ -277,20 +277,24 @@ func (f *Emulator) getApplication(w http.ResponseWriter, uuid string) {
 func (f *Emulator) listApplications(w http.ResponseWriter) {
 	out := []map[string]any{}
 	for _, uuid := range sortedKeys(f.applications) {
-		out = append(out, f.applications[uuid].answer())
+		out = append(out, f.applications[uuid].answerWith(false))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 // answer is the application as the API returns it to a token without read:sensitive.
 func (a *emulatedApplication) answer() map[string]any {
-	out := map[string]any{"uuid": a.UUID, "environment_id": 1, "destination_id": 1, "destination_type": "App\\Models\\StandaloneDocker"}
-	for k, v := range a.Fields {
-		// Hidden from tokens without read:sensitive (Application::$hidden, removeSensitiveData).
-		if k != "dockerfile" && k != "private_key_uuid" && k != "github_app_uuid" && k != "gitea_app_uuid" {
-			out[k] = v
-		}
+	return a.answerWith(true)
+}
+
+// answerWith is the answer with or without the settings; the provider's own markers (the key and
+// the app of the source) are left out too.
+func (a *emulatedApplication) answerWith(settings bool) map[string]any {
+	out := applicationAnswer(a.Fields, settings)
+	for _, k := range []string{"private_key_uuid", "github_app_uuid", "gitea_app_uuid"} {
+		delete(out, k)
 	}
+	out["uuid"], out["environment_id"], out["destination_id"], out["destination_type"] = a.UUID, 1, 1, "App\\Models\\StandaloneDocker"
 	return out
 }
 
@@ -301,9 +305,7 @@ func (f *Emulator) updateApplication(w http.ResponseWriter, r *http.Request, uui
 	}
 	errs := validationErrors{}
 	errs.checkNameDescription(input, false, true)
-	errs.checkAllowed(input, append([]string{"git_repository", "git_branch", "build_pack", "docker_registry_image_name", "docker_registry_image_tag", "dockerfile",
-		"github_app_uuid", "gitea_app_uuid"},
-		emulatorApplicationSharedFields...)...)
+	errs.checkAllowed(input, emulatorApplicationUpdateAllowed...)
 	if errs.reject(w) {
 		return
 	}
@@ -311,6 +313,25 @@ func (f *Emulator) updateApplication(w http.ResponseWriter, r *http.Request, uui
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Application not found."})
 		return
+	}
+	buildPack := stringOrEmpty(a.Fields["build_pack"])
+	if v, sent := input["build_pack"]; sent {
+		buildPack = stringOrEmpty(v)
+	}
+	if errs := applicationFieldErrors(input, buildPack, false, a.Fields); errs.reject(w) {
+		return
+	}
+	if enabled, _ := input["is_http_basic_auth_enabled"].(bool); enabled && (a.Fields["http_basic_auth_username"] == nil || a.Fields["http_basic_auth_password"] == nil) {
+		errs := validationErrors{}
+		if stringOrEmpty(input["http_basic_auth_username"]) == "" {
+			errs["http_basic_auth_username"] = []string{"The http_basic_auth_username is required."}
+		}
+		if stringOrEmpty(input["http_basic_auth_password"]) == "" {
+			errs["http_basic_auth_password"] = []string{"The http_basic_auth_password is required."}
+		}
+		if errs.reject(w) {
+			return
+		}
 	}
 	if v, sent := input["dockerfile"]; sent {
 		dockerfile, err := base64.StdEncoding.DecodeString(stringOrEmpty(v))
@@ -357,13 +378,15 @@ func (f *Emulator) updateApplication(w http.ResponseWriter, r *http.Request, uui
 			input["git_repository"] = stored
 		}
 	}
+	applyApplicationFields(a.Fields, input, false)
 	// Unlike create, update stores a github.com URL as sent.
 	for k, v := range input {
-		switch k {
-		case "domains":
+		switch {
+		case k == "domains":
 			a.Fields["fqdn"] = normalizeApplicationDomains(stringOrEmpty(v))
-		case "instant_deploy":
-		default:
+		case slices.Contains(emulatorApplicationSharedFields, k) && k != "instant_deploy",
+			slices.Contains([]string{"git_repository", "git_branch", "build_pack", "docker_registry_image_name", "docker_registry_image_tag",
+				"dockerfile", "github_app_uuid", "gitea_app_uuid"}, k):
 			a.Fields[k] = v
 		}
 	}

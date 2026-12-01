@@ -48,7 +48,13 @@ resource "coolify_application" "web" {
   }
 }
 
-# A public git repository, built with Nixpacks.
+# A public git repository, built with Nixpacks and served as a static site behind a password.
+variable "docs_password" {
+  type      = string
+  sensitive = true
+  ephemeral = true
+}
+
 resource "coolify_application" "docs" {
   project_uuid     = coolify_project.example.uuid
   environment_uuid = data.coolify_project_environment.production.uuid
@@ -59,6 +65,18 @@ resource "coolify_application" "docs" {
     branch     = "main"
     build_pack = "nixpacks"
   }
+
+  base_directory    = "/docs"
+  build_command     = "npm run build"
+  publish_directory = "/dist"
+  is_static         = true
+  is_spa            = true
+  watch_paths       = ["docs/**"]
+
+  is_http_basic_auth_enabled          = true
+  http_basic_auth_username            = "team"
+  http_basic_auth_password_wo         = var.docs_password
+  http_basic_auth_password_wo_version = 1
 }
 
 # A private repository that Coolify clones with a deploy key.
@@ -132,20 +150,114 @@ resource "coolify_application" "shop" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
+- `base_directory` (String) Directory in the repository to build, starting with `/`. Default: `/`.
+- `build_command` (String) Command that builds the application (Nixpacks, Railpack). Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
+- `connect_to_docker_network` (Boolean) Connect the container to the predefined Docker network of the destination too. Default: Coolify's.
+- `custom_container_name_prefix` (String) Prefix of the container names, unique on the server; lower-case letters, numbers and `-`.
+- `custom_docker_run_options` (String) Extra `docker run` options, e.g. `--cap-add SYS_ADMIN`. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
+- `custom_internal_name` (String) Container name instead of the uuid; turns on `is_consistent_container_name_enabled`.
+- `custom_labels` (String) Container labels, one per line, instead of the ones Coolify generates. Needs `is_container_label_readonly_enabled = false`: otherwise Coolify writes its own labels. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
+- `custom_network_aliases` (List of String) Extra network aliases of the container in the Docker network.
+- `custom_nginx_configuration` (String) Nginx configuration of a static site, instead of Coolify's. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
 - `deploy_key` (Attributes) Build a private git repository that Coolify clones with a deploy key (a `coolify_private_key` whose public key the git host accepts). (see [below for nested schema](#nestedatt--deploy_key))
 - `description` (String) Description of the application, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' " + = * / @ &`. Omit it for no description (`""` is not allowed).
 - `destination_uuid` (String) UUID of the destination (Docker network) on the server. Needed when the server has more than one; Coolify ignores it when the server has only one. Changing it creates a new application. Coolify does not return it, so after an import the first apply only stores it.
+- `disable_build_cache` (Boolean) Build without the Docker build cache. Default: Coolify's.
+- `docker_compose_custom_build_command` (String) Command instead of `docker compose build` (build pack `dockercompose`). Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
+- `docker_compose_custom_start_command` (String) Command instead of `docker compose up` (build pack `dockercompose`). Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
+- `docker_compose_location` (String) Path of the Compose file in the repository (build pack `dockercompose`). Default: `/docker-compose.yaml`.
 - `docker_image` (Attributes) Run a Docker image. (see [below for nested schema](#nestedatt--docker_image))
+- `docker_images_to_keep` (Number) Images of earlier deployments to keep for rollbacks, 0 to 100.
 - `dockerfile` (Attributes) Build a Dockerfile that is not in a repository. Coolify reads the health check from its `HEALTHCHECK` and, on create, the port from its `EXPOSE`; a configured `ports_exposes` is set after the create. (see [below for nested schema](#nestedatt--dockerfile))
+- `dockerfile_location` (String) Path of the Dockerfile in the repository (build pack `dockerfile`). Default: `/Dockerfile`.
+- `dockerfile_target_build` (String) Build stage of the Dockerfile (`--target`).
 - `domains` (List of String) URLs that the proxy routes to the application, e.g. `https://app.example.com`, in the form Coolify stores them: lower case, without a port (set the container port in `ports_exposes`). Default: a generated URL on the server's wildcard or sslip.io domain.
+- `git_commit_sha` (String) Commit to build. Default: `HEAD`, the newest commit of the branch.
+- `git_https_password` (String, Sensitive) Password or token for a private repository over HTTPS on a git host that is not github.com (`git_public` only). Terraform stores it in the state; use `git_https_password_wo` to keep it out. Coolify does not return it, so a change made outside Terraform does not show in the plan.
+- `git_https_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `git_https_password`, but write-only: Terraform never stores it. Needs `git_https_password_wo_version`; change the version to send a new value.
+- `git_https_password_wo_version` (Number) Any number that you change together with `git_https_password_wo`: a new version sends the value.
+- `git_https_username` (String) User name for a private repository over HTTPS on a git host that is not github.com (`git_public` only).
 - `git_public` (Attributes) Build a public git repository. (see [below for nested schema](#nestedatt--git_public))
 - `gitea_app` (Attributes) Build a repository that a Gitea app (data source `coolify_gitea_app`) can read. Coolify checks the repository with the Gitea API when it creates the application and when the app or the repository changes. (see [below for nested schema](#nestedatt--gitea_app))
 - `github_app` (Attributes) Build a repository that a GitHub app (`coolify_github_app`) can read. Creating it needs a connected GitHub app: Coolify asks GitHub for a token and checks the repository. (see [below for nested schema](#nestedatt--github_app))
-- `health_check` (Attributes) HTTP health check of the container. Values that are not set keep Coolify's values. (see [below for nested schema](#nestedatt--health_check))
+- `gpu_count` (String) Number of GPUs, or `all`.
+- `gpu_device_ids` (String) GPU device IDs, comma separated (when `gpu_count` is not set).
+- `gpu_driver` (String) GPU driver, e.g. `nvidia`.
+- `gpu_options` (String) GPU driver options: `key=value` lines or a YAML mapping.
+- `health_check` (Attributes) Health check of the container: an HTTP request (`type = "http"`) or a command (`type = "cmd"`). Values that are not set keep Coolify's values. (see [below for nested schema](#nestedatt--health_check))
+- `http_basic_auth_argon2id_memory_cost` (Number) Argon2id memory cost in KiB, 8192 to 262144.
+- `http_basic_auth_argon2id_time_cost` (Number) Argon2id time cost (iterations), 1 to 12.
+- `http_basic_auth_bcrypt_cost` (Number) Bcrypt cost, 4 to 14.
+- `http_basic_auth_hash_algorithm` (String) Hash of the basic authentication password in the proxy labels: `bcrypt` or `argon2id` (Caddy 2.11 or newer only).
+- `http_basic_auth_password` (String, Sensitive) Password of the HTTP basic authentication (up to 72 characters: bcrypt ignores the rest). Terraform stores it in the state; use `http_basic_auth_password_wo` to keep it out. Coolify does not return it, so a change made outside Terraform does not show in the plan.
+- `http_basic_auth_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `http_basic_auth_password`, but write-only: Terraform never stores it. Needs `http_basic_auth_password_wo_version`; change the version to send a new value.
+- `http_basic_auth_password_wo_version` (Number) Any number that you change together with `http_basic_auth_password_wo`: a new version sends the value.
+- `http_basic_auth_username` (String) User name of the HTTP basic authentication.
+- `include_coolify_default_variables` (Boolean) Add Coolify's variables (`COOLIFY_URL`, ...) to the container. Default: Coolify's.
+- `include_network_hosts_in_build` (Boolean) Add the containers of the destination network as build hosts. Default: Coolify's.
+- `include_source_commit_in_build` (Boolean) Pass the commit as `SOURCE_COMMIT` to the build. Default: Coolify's.
+- `inject_build_args_to_dockerfile` (Boolean) Add the build arguments to the Dockerfile. Default: Coolify's.
+- `install_command` (String) Command that installs the dependencies (Nixpacks, Railpack). Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
+- `is_auto_cancel_building_deployments_enabled` (Boolean) Cancel a running build when a newer deployment starts. Default: Coolify's.
+- `is_auto_cancel_queued_deployments_enabled` (Boolean) Cancel queued deployments when a newer one starts. Default: Coolify's.
+- `is_auto_deploy_enabled` (Boolean) Deploy when the branch gets new commits (webhooks). Default: Coolify's.
+- `is_consistent_container_name_enabled` (Boolean) Keep the container name across deployments (needed for `custom_internal_name`). Default: Coolify's.
+- `is_container_label_escape_enabled` (Boolean) Escape `$` in labels. Default: Coolify's.
+- `is_container_label_readonly_enabled` (Boolean) Coolify generates the container labels (on by default); set it to `false` to use `custom_labels`. Default: Coolify's.
+- `is_env_sorting_enabled` (Boolean) Sort the environment variables. Default: Coolify's.
+- `is_force_https_enabled` (Boolean) Redirect HTTP to HTTPS. Default: Coolify's.
+- `is_git_lfs_enabled` (Boolean) Fetch Git LFS files. Default: Coolify's.
+- `is_git_shallow_clone_enabled` (Boolean) Clone only the newest commit. Default: Coolify's.
+- `is_git_submodules_enabled` (Boolean) Clone git submodules. Default: Coolify's.
+- `is_gpu_enabled` (Boolean) Give the container GPUs. Default: Coolify's.
+- `is_gzip_enabled` (Boolean) Compress answers in the proxy. Default: Coolify's.
+- `is_http_basic_auth_enabled` (Boolean) Whether the proxy asks for a user name and password. Needs `http_basic_auth_username` and a password. Default: Coolify's.
+- `is_image_scan_enabled` (Boolean) Scan the image for vulnerabilities after a build. Default: Coolify's.
+- `is_log_drain_enabled` (Boolean) Send the logs to the log drain of the server. Default: Coolify's.
+- `is_permanent_redirect_enabled` (Boolean) Use permanent (301/308) instead of temporary proxy redirects. Default: Coolify's.
+- `is_pr_deployments_public_enabled` (Boolean) Deploy previews of pull requests from anyone, not only team members. Default: Coolify's.
+- `is_preserve_repository_enabled` (Boolean) Keep the cloned repository in the container. Default: Coolify's.
+- `is_preview_deployments_enabled` (Boolean) Deploy pull requests as previews. Default: Coolify's.
+- `is_raw_compose_deployment_enabled` (Boolean) Deploy the Compose file as written (build pack `dockercompose` only). Default: Coolify's.
+- `is_spa` (Boolean) The static site is a single-page application: unknown paths serve `index.html`. Default: Coolify's.
+- `is_static` (Boolean) Serve the build output as a static site (with `static_image`). Coolify then sets `ports_exposes` to `80`. Default: Coolify's.
+- `is_stripprefix_enabled` (Boolean) Remove the path of the domain before the request reaches the container. Default: Coolify's.
 - `limits` (Attributes) Resource limits of the container, as Docker takes them. `0` means no limit. Values that are not set keep Coolify's values. (see [below for nested schema](#nestedatt--limits))
+- `manual_webhook_secret_bitbucket` (String, Sensitive) Secret of the manual Bitbucket webhook, at least 16 characters. Default: a random one. Terraform stores it in the state; use `manual_webhook_secret_bitbucket_wo` to keep it out. Coolify does not return it, so a change made outside Terraform does not show in the plan.
+- `manual_webhook_secret_bitbucket_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `manual_webhook_secret_bitbucket`, but write-only: Terraform never stores it. Needs `manual_webhook_secret_bitbucket_wo_version`; change the version to send a new value.
+- `manual_webhook_secret_bitbucket_wo_version` (Number) Any number that you change together with `manual_webhook_secret_bitbucket_wo`: a new version sends the value.
+- `manual_webhook_secret_gitea` (String, Sensitive) Secret of the manual Gitea webhook, at least 16 characters. Default: a random one. Terraform stores it in the state; use `manual_webhook_secret_gitea_wo` to keep it out. Coolify does not return it, so a change made outside Terraform does not show in the plan.
+- `manual_webhook_secret_gitea_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `manual_webhook_secret_gitea`, but write-only: Terraform never stores it. Needs `manual_webhook_secret_gitea_wo_version`; change the version to send a new value.
+- `manual_webhook_secret_gitea_wo_version` (Number) Any number that you change together with `manual_webhook_secret_gitea_wo`: a new version sends the value.
+- `manual_webhook_secret_github` (String, Sensitive) Secret of the manual GitHub webhook, at least 16 characters. Default: a random one. Terraform stores it in the state; use `manual_webhook_secret_github_wo` to keep it out. Coolify does not return it, so a change made outside Terraform does not show in the plan.
+- `manual_webhook_secret_github_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `manual_webhook_secret_github`, but write-only: Terraform never stores it. Needs `manual_webhook_secret_github_wo_version`; change the version to send a new value.
+- `manual_webhook_secret_github_wo_version` (Number) Any number that you change together with `manual_webhook_secret_github_wo`: a new version sends the value.
+- `manual_webhook_secret_gitlab` (String, Sensitive) Secret of the manual GitLab webhook, at least 16 characters. Default: a random one. Terraform stores it in the state; use `manual_webhook_secret_gitlab_wo` to keep it out. Coolify does not return it, so a change made outside Terraform does not show in the plan.
+- `manual_webhook_secret_gitlab_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `manual_webhook_secret_gitlab`, but write-only: Terraform never stores it. Needs `manual_webhook_secret_gitlab_wo_version`; change the version to send a new value.
+- `manual_webhook_secret_gitlab_wo_version` (Number) Any number that you change together with `manual_webhook_secret_gitlab_wo`: a new version sends the value.
+- `max_restart_count` (Number) Restarts after which Coolify stops a crashing container; `0` never stops it.
 - `name` (String) Name of the application. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. Default: a name that Coolify makes from the image or the repository.
-- `ports_exposes` (String) Container ports that the application listens on, comma separated, e.g. `3000` or `80,443`.
+- `ports_exposes` (String) Container ports that the application listens on, comma separated, e.g. `3000` or `80,443`. A static site (`is_static`) uses `80`.
+- `ports_mappings` (String) Ports that the server publishes, `host:container`, comma separated, e.g. `8080:80,127.0.0.1:5432:5432`.
+- `post_deployment_command` (String) Command that Coolify runs in the new container after a deployment. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
+- `post_deployment_command_container` (String) Container of the post-deployment command (for Docker Compose).
+- `pre_deployment_command` (String) Command that Coolify runs in the old container before a deployment. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
+- `pre_deployment_command_container` (String) Container of the pre-deployment command (for Docker Compose).
+- `preview_url_template` (String) URL template of preview deployments, e.g. `{{pr_id}}.{{domain}}`.
+- `publish_directory` (String) Directory of the build output that a static site serves, starting with `/`, e.g. `/dist`.
+- `redact_all_env_values_in_logs` (Boolean) Hide every environment variable value in logs, not only locked ones. Default: Coolify's.
+- `redirect` (String) Redirect between `www.` and the domain without it: `both` (default, no redirect), `www` or `non-www`.
+- `rolling_update_drain_seconds` (Number) Seconds between the new container being healthy and the old one stopping, 0 to 300.
+- `start_command` (String) Command that starts the application (Nixpacks, Railpack). Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
+- `static_image` (String) Web server image of a static site. Coolify allows only `nginx:alpine`.
+- `stop_grace_period` (Number) Seconds that a container gets to stop, 1 to 3600. Default: 30.
 - `tags` (Set of String) Names of the tags of the application (lower case, 2 to 255 characters, without `<`). Coolify creates a missing tag and keeps it when it is removed from the application; use `coolify_tag` to own a tag. Tags added outside Terraform are removed on the next apply. Omit it for no tags (an empty set is not allowed).
+- `traefik_certificate_resolver` (String) Traefik certificate resolver; `none` uses none. Default: the server's.
+- `use_build_secrets` (Boolean) Pass build-time variables as Docker build secrets instead of build arguments. Default: Coolify's.
+- `use_build_server` (Boolean) Build on a build server of the team. Default: Coolify's.
+- `watch_paths` (List of String) Paths in the repository whose changes start an automatic deployment, e.g. `src/**`; `!` excludes a path. Without a leading `/` (Coolify removes it).
 
 ### Read-Only
 
@@ -219,17 +331,20 @@ Required:
 
 Optional:
 
+- `command` (String) Command of a `cmd` health check, e.g. `pg_isready`. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan.
 - `enabled` (Boolean) Whether Coolify checks the health.
 - `host` (String) Host header, e.g. `localhost`.
 - `interval` (Number) Seconds between checks.
 - `method` (String) HTTP method, e.g. `GET`.
 - `path` (String) Path, e.g. `/health`.
 - `port` (String) Port; default: the first of `ports_exposes`.
+- `response_text` (String) Text that the HTTP answer must contain. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan.
 - `retries` (Number) Failed checks before the container is unhealthy.
 - `return_code` (Number) Expected HTTP status, e.g. `200`.
 - `scheme` (String) `http` or `https`.
 - `start_period` (Number) Seconds after the start in which failures do not count.
 - `timeout` (Number) Seconds before a check fails.
+- `type` (String) `http` (default) or `cmd`.
 
 
 <a id="nestedatt--limits"></a>

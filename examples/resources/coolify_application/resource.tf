@@ -33,7 +33,13 @@ resource "coolify_application" "web" {
   }
 }
 
-# A public git repository, built with Nixpacks.
+# A public git repository, built with Nixpacks and served as a static site behind a password.
+variable "docs_password" {
+  type      = string
+  sensitive = true
+  ephemeral = true
+}
+
 resource "coolify_application" "docs" {
   project_uuid     = coolify_project.example.uuid
   environment_uuid = data.coolify_project_environment.production.uuid
@@ -44,6 +50,18 @@ resource "coolify_application" "docs" {
     branch     = "main"
     build_pack = "nixpacks"
   }
+
+  base_directory    = "/docs"
+  build_command     = "npm run build"
+  publish_directory = "/dist"
+  is_static         = true
+  is_spa            = true
+  watch_paths       = ["docs/**"]
+
+  is_http_basic_auth_enabled          = true
+  http_basic_auth_username            = "team"
+  http_basic_auth_password_wo         = var.docs_password
+  http_basic_auth_password_wo_version = 1
 }
 
 # A private repository that Coolify clones with a deploy key.

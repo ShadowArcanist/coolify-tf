@@ -3,6 +3,8 @@ package application_test
 import (
 	"fmt"
 	"regexp"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
@@ -89,10 +91,28 @@ func TestApplication_validation(t *testing.T) {
 	tfresource.UnitTest(t, testApplicationValidation(t))
 }
 
+// TestApplication_schema: only the secrets are Sensitive, and only their _wo attributes are write-only.
 func TestApplication_schema(t *testing.T) {
+	secrets := map[string]bool{}
+	for _, name := range application.SecretNames() {
+		secrets[name], secrets[name+"_wo"] = true, true
+	}
 	for name, attr := range acctest.ResourceSchema(t, application.NewApplicationResource()).Attributes {
-		if attr.IsSensitive() {
-			t.Errorf("attribute %s is Sensitive; the first version of the application has no secrets", name)
+		if attr.IsSensitive() != secrets[name] {
+			t.Errorf("attribute %s: Sensitive = %t, want %t", name, attr.IsSensitive(), secrets[name])
+		}
+		if want := secrets[name] && strings.HasSuffix(name, "_wo"); attr.IsWriteOnly() != want {
+			t.Errorf("attribute %s: WriteOnly = %t, want %t", name, attr.IsWriteOnly(), want)
+		}
+	}
+}
+
+// TestApplication_fieldsMatchClient: every flat attribute is a field that the client may send.
+func TestApplication_fieldsMatchClient(t *testing.T) {
+	allowed := append(slices.Clone(client.ApplicationExtraFields), client.ApplicationGitHTTPSFields...)
+	for _, name := range append(application.FieldNames(), application.SecretNames()...) {
+		if !slices.Contains(allowed, name) {
+			t.Errorf("attribute %s is not in client.ApplicationExtraFields", name)
 		}
 	}
 }

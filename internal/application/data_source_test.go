@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
+	"github.com/hashicorp/terraform-plugin-testing/compare"
 	tfacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
@@ -36,7 +37,7 @@ func TestApplicationDataSource_notFound(t *testing.T) {
 }
 
 // applicationDataSourceAttrs are the attributes that the data source and the resource share.
-var applicationDataSourceAttrs = []string{"uuid", "name", "description", "domains", "ports_exposes", "docker_image", "health_check", "limits"}
+var applicationDataSourceAttrs = []string{"uuid", "name", "description", "domains", "ports_exposes", "docker_image", "limits"}
 
 func testApplicationDataSourceBasic(t *testing.T) tfresource.TestCase {
 	name := tfacctest.RandomWithPrefix("tfacc")
@@ -65,6 +66,11 @@ data "coolify_application" "git" {
 		ConfigStateChecks: append(append(
 			acctest.SameAs("data.coolify_application.by_uuid", applicationAddr, applicationDataSourceAttrs...),
 			acctest.SameAs("data.coolify_application.by_name", applicationAddr, applicationDataSourceAttrs...)...),
+			// The resource's health check has the hidden command and response text too.
+			statecheck.CompareValuePairs("data.coolify_application.by_name", tfjsonpath.New("health_check").AtMapKey("path"),
+				applicationAddr, tfjsonpath.New("health_check").AtMapKey("path"), compare.ValuesSame()),
+			statecheck.CompareValuePairs("data.coolify_application.by_name", tfjsonpath.New("health_check").AtMapKey("type"),
+				applicationAddr, tfjsonpath.New("health_check").AtMapKey("type"), compare.ValuesSame()),
 			statecheck.ExpectKnownValue("data.coolify_application.by_name", tfjsonpath.New("build_pack"), knownvalue.StringExact("dockerimage")),
 			statecheck.ExpectKnownValue("data.coolify_application.by_name", tfjsonpath.New("git_repository"), knownvalue.Null()),
 			statecheck.ExpectKnownValue("data.coolify_application.by_name", tfjsonpath.New("git_branch"), knownvalue.Null()),
