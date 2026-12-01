@@ -443,6 +443,16 @@ func (r *cloudServerResource) ImportState(ctx context.Context, req resource.Impo
 	resource.ImportStatePassthroughID(ctx, path.Root("uuid"), req, resp)
 }
 
+var _ resource.ResourceWithMoveState = &cloudServerResource{}
+
+// MoveState takes the server from coolify-terraform's coolify_server_<cloud> (`moved {}` blocks,
+// todo/13-migration.md). The cloud token does not move: without it the state is that of an import,
+// so the configured machine fields are taken without a replace (a replace would buy a new machine).
+func (r *cloudServerResource) MoveState(ctx context.Context) []resource.StateMover {
+	return common.MoveFrom(common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_server_" + r.kind.name,
+		Copy: map[string]string{"uuid": "uuid"}, Optional: map[string]string{"private_key_uuid": "private_key_uuid"}})
+}
+
 // setState writes the values as the state.
 func (r *cloudServerResource) setState(ctx context.Context, v common.Values, state *tfsdk.State, diags *diag.Diagnostics) {
 	obj, d := types.ObjectValue(r.attrTypes(), v)
