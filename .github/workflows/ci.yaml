@@ -127,6 +127,7 @@ jobs:
           docker run --rm --volume "$PWD:/mnt:ro"
           koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d
           --severity=style .github/scripts/coolify-up.sh .github/scripts/acceptance-packages.sh
+          .github/scripts/ci-services.sh
 
   unit:
     name: Emulator tests (${{ matrix.cli }} ${{ matrix.version }})
@@ -291,6 +292,23 @@ jobs:
           done
           echo "$output" >> "$GITHUB_ENV"
 
+      # The outside services that some tests need, on this runner with fresh credentials
+      # (.github/scripts/ci-services.sh): Gitea and OpenBao for the apps group, a registry for the
+      # server registry tests in the full group (they need deploy and read:sensitive).
+      - name: Start the test services
+        if: ${{ matrix.group == 'apps' || matrix.group == 'full' }}
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          services=(registry)
+          if [ "$GROUP" = apps ]; then services=(gitea openbao); fi
+          output="$(.github/scripts/ci-services.sh "${services[@]}")"
+          for secret in COOLIFY_TEST_REGISTRY_PASSWORD COOLIFY_TEST_SECRET_MANAGER_TOKEN; do
+            value="$(sed -n "s/^$secret=//p" <<< "$output")"
+            if [ -n "$value" ]; then echo "::add-mask::$value"; fi
+          done
+          echo "$output" >> "$GITHUB_ENV"
+
       # -p 1: one package at a time; the tests of the group share its Coolify.
       - name: Run the acceptance tests
         env:
@@ -302,7 +320,11 @@ jobs:
 
       - name: Show the Coolify logs
         if: ${{ failure() }}
-        run: sudo docker logs --tail 300 coolify
+        run: |
+          sudo docker logs --tail 300 coolify
+          for name in $(sudo docker ps -a --filter name=coolify-ci- --format '{{.Names}}'); do
+            echo "== $name"; sudo docker logs --tail 100 "$name"
+          done
 
   # The end-to-end test of `moved {}` from the coolify-terraform provider. It downloads and runs
   # that third-party provider (an exact Registry version; Terraform checks the Registry

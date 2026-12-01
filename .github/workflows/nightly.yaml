@@ -101,6 +101,23 @@ jobs:
           done
           echo "$output" >> "$GITHUB_ENV"
 
+      # The outside services that some tests need, on this runner with fresh credentials
+      # (.github/scripts/ci-services.sh): Gitea and OpenBao for the apps group, a registry for the
+      # server registry tests in the full group (they need deploy and read:sensitive).
+      - name: Start the test services
+        if: ${{ matrix.group == 'apps' || matrix.group == 'full' }}
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          services=(registry)
+          if [ "$GROUP" = apps ]; then services=(gitea openbao); fi
+          output="$(.github/scripts/ci-services.sh "${services[@]}")"
+          for secret in COOLIFY_TEST_REGISTRY_PASSWORD COOLIFY_TEST_SECRET_MANAGER_TOKEN; do
+            value="$(sed -n "s/^$secret=//p" <<< "$output")"
+            if [ -n "$value" ]; then echo "::add-mask::$value"; fi
+          done
+          echo "$output" >> "$GITHUB_ENV"
+
       # Many random inputs (COOLIFY_TEST_RANDOM, also all strange texts). A failed run prints
       # COOLIFY_TEST_SEED to repeat it.
       - name: Run the acceptance tests
@@ -114,7 +131,11 @@ jobs:
 
       - name: Show the Coolify logs
         if: ${{ failure() }}
-        run: sudo docker logs --tail 300 coolify
+        run: |
+          sudo docker logs --tail 300 coolify
+          for name in $(sudo docker ps -a --filter name=coolify-ci- --format '{{.Names}}'); do
+            echo "== $name"; sudo docker logs --tail 100 "$name"
+          done
 
   # Many random inputs on the emulator: every Test*_random with a new seed.
   random:
