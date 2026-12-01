@@ -798,7 +798,7 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
   Hetzner, DigitalOcean and Vultr; Hostinger cannot be cancelled through Coolify (422), so the
   provider only removes it from Coolify and warns. DO, Vultr and Hostinger store the placeholder IP
   `1.2.3.4` until the cloud has one: `ip` is null then. The DO/Vultr/Hostinger creates wait for the
-  IP inside the request: close to the client's 60 s timeout.
+  IP inside the request: the client gives them 5 minutes (`slowRequestTimeout`), other requests 60 s.
 - Tests: server tests buy machines and skip unless `COOLIFY_TEST_CLOUD_PROVIDER`,
   `COOLIFY_TEST_CLOUD_TOKEN` and `COOLIFY_TEST_CLOUD_SERVERS=1` are set (Hostinger server tests
   always skip: no cancel); catalog tests need only the cloud token.

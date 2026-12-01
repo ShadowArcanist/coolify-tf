@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -122,6 +123,24 @@ func TestClient_notFoundOnlyFromCoolify(t *testing.T) {
 				t.Errorf("IsNotFound(%v) = true, want an error that is not \"not found\"", err)
 			}
 		})
+	}
+}
+
+// TestClient_timeouts: a request stops at requestTimeout; a slow call (a cloud server create) gets
+// slowRequestTimeout.
+func TestClient_timeouts(t *testing.T) {
+	oldNormal, oldSlow := requestTimeout, slowRequestTimeout
+	requestTimeout, slowRequestTimeout = 50*time.Millisecond, 2*time.Second
+	t.Cleanup(func() { requestTimeout, slowRequestTimeout = oldNormal, oldSlow })
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(200 * time.Millisecond)
+		_, _ = w.Write([]byte(`{"uuid":"x"}`))
+	}, "")
+	if _, err := c.GetProject(t.Context(), "x"); err == nil || !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("GetProject error = %v, want the deadline", err)
+	}
+	if _, err := c.CreateCloudServer(t.Context(), "hetzner", map[string]any{"name": "x"}); err != nil {
+		t.Errorf("CreateCloudServer error = %v, want none (slow timeout)", err)
 	}
 }
 

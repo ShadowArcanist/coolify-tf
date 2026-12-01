@@ -114,7 +114,8 @@ type UpdateCloudServerRequest struct {
 // adds it as a server. req is the Create<Cloud>ServerRequest of the cloud.
 func (c *Client) CreateCloudServer(ctx context.Context, cloud string, req any) (*CreatedCloudServer, error) {
 	var out CreatedCloudServer
-	if err := c.do(ctx, http.MethodPost, "/servers/"+url.PathEscape(cloud), req, &out); err != nil {
+	// The DigitalOcean, Vultr and Hostinger creates wait for the machine's IP inside the request.
+	if err := c.doWithTimeout(ctx, slowRequestTimeout, http.MethodPost, "/servers/"+url.PathEscape(cloud), req, &out); err != nil {
 		return nil, err
 	}
 	if out.UUID == "" {

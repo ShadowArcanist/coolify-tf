@@ -84,7 +84,8 @@ func New(cfg Config) (*Client, error) {
 	httpClient := cfg.HTTPClient
 	if httpClient == nil {
 		httpClient = &http.Client{
-			Timeout: 60 * time.Second,
+			// No Timeout here: send gives every request a deadline (requestTimeout, or a longer one
+			// for the few slow calls).
 			// The API does not redirect. A redirect means a wrong endpoint (e.g. http to https),
 			// and following it turns a POST, PATCH or DELETE into a GET that "succeeds".
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -99,9 +100,21 @@ func New(cfg Config) (*Client, error) {
 	}, nil
 }
 
+// requestTimeout limits one request. slowRequestTimeout is for the calls that wait for an
+// outside service inside the request (cloud server creates wait for the machine's IP).
+var (
+	requestTimeout     = 60 * time.Second
+	slowRequestTimeout = 5 * time.Minute
+)
+
 // do sends a JSON request and decodes a JSON response into out (if not nil).
 // Any non-2xx answer is returned as *APIError. A 429 is sent again after the Retry-After wait.
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	return c.doWithTimeout(ctx, requestTimeout, method, path, in, out)
+}
+
+// doWithTimeout is do with another limit for each attempt.
+func (c *Client) doWithTimeout(ctx context.Context, timeout time.Duration, method, path string, in, out any) error {
 	var payload []byte
 	if in != nil {
 		var err error
@@ -109,7 +122,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 			return fmt.Errorf("encoding request body: %w", err)
 		}
 	}
-	respBody, err := c.roundTrip(ctx, method, path, payload)
+	respBody, err := c.roundTrip(ctx, timeout, method, path, payload)
 	if err != nil {
 		return err
 	}
@@ -124,14 +137,14 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 
 // Version returns the version of the Coolify instance (GET /version answers it as plain text).
 func (c *Client) Version(ctx context.Context) (string, error) {
-	body, err := c.roundTrip(ctx, http.MethodGet, "/version", nil)
+	body, err := c.roundTrip(ctx, requestTimeout, http.MethodGet, "/version", nil)
 	return strings.TrimSpace(string(body)), err
 }
 
 // roundTrip sends the request, sends it again after a 429, and returns the body of a 2xx answer.
-func (c *Client) roundTrip(ctx context.Context, method, path string, payload []byte) ([]byte, error) {
+func (c *Client) roundTrip(ctx context.Context, timeout time.Duration, method, path string, payload []byte) ([]byte, error) {
 	for attempt := 1; ; attempt++ {
-		resp, respBody, err := c.send(ctx, method, path, payload)
+		resp, respBody, err := c.send(ctx, timeout, method, path, payload)
 		if err != nil {
 			return nil, err
 		}
@@ -161,7 +174,9 @@ func (c *Client) roundTrip(ctx context.Context, method, path string, payload []b
 }
 
 // send sends one request and reads the whole answer.
-func (c *Client) send(ctx context.Context, method, path string, payload []byte) (*http.Response, []byte, error) {
+func (c *Client) send(ctx context.Context, timeout time.Duration, method, path string, payload []byte) (*http.Response, []byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	var body io.Reader
 	if payload != nil {
 		body = bytes.NewReader(payload)
