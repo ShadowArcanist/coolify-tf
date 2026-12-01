@@ -46,3 +46,15 @@ Coolify keeps its SSH connection to a server open for a while and reuses it. So 
 after a key rotation to a key that the server does not know still works; the new key is used when
 that connection closes. `TestAccValidateServer_wait` proves the wrong-key failure only on the
 emulator; the unreachable port fails on a real Coolify too.
+
+## Import secret manager keys
+
+`POST /{applications|services|databases}/{uuid}/secret-manager/import`
+([routes/api.php#L282](https://github.com/coollabsio/coolify/blob/v4.7.10/routes/api.php#L282),
+`write`) runs `SecretManagerLink::importMissingReferences`
+([SecretManagerLink.php#L93](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/SecretManagerLink.php#L93));
+the answer is `{imported, skipped}` with the keys sorted. Keys that do not match
+`ENVIRONMENT_VARIABLE_KEY_PATTERN` are skipped on every run. An application also gets a preview
+copy of each imported variable. The same at v4.6.0. `TestAccImportSecretManagerKeys_basic` runs in
+the group `apps` against OpenBao and writes its own secret through
+`COOLIFY_TEST_SECRET_MANAGER_API_URL`.

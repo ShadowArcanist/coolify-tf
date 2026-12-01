@@ -169,6 +169,8 @@ echo $vault->validate() && $keys === ["API_KEY", "DB_PASSWORD"] ? "openbao-ok" :
 	echo "COOLIFY_TEST_SECRET_MANAGER_BASE_URL=$url"
 	echo 'COOLIFY_TEST_SECRET_MANAGER_SETTINGS={"mount":"secret","path":"web"}'
 	echo "COOLIFY_TEST_SECRET_MANAGER_KEY=API_KEY"
+	# The test process writes its own secrets through OpenBao's API; the runner reaches it here.
+	echo "COOLIFY_TEST_SECRET_MANAGER_API_URL=http://127.0.0.1:8200"
 }
 
 for service in "$@"; do
