@@ -3,6 +3,7 @@ package client
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -155,6 +156,61 @@ func listProjects(c *Client) func() error {
 		_, err := c.ListProjects(context.Background())
 		return err
 	}
+}
+
+// TestFaults_slowServers: a request ends at its timeout, also while the answer drips in, and a
+// slow answer that comes in time is read.
+func TestFaults_slowServers(t *testing.T) {
+	old := requestTimeout
+	requestTimeout = 500 * time.Millisecond
+	t.Cleanup(func() { requestTimeout = old })
+
+	t.Run("never answers", func(t *testing.T) {
+		s := newRawServer(t, func(_ net.Conn, _ string, done <-chan struct{}) { <-done })
+		c := newFaultClient(t, s.url)
+		err := within(t, 5*time.Second, listProjects(c))
+		wantError(t, err, "GET /projects", "no answer in 500ms")
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("error = %v, want context.DeadlineExceeded", err)
+		}
+		// A change may still happen in Coolify after the timeout.
+		wantError(t, within(t, 5*time.Second, createProject(c)), "POST /projects", "no answer in 500ms", "may still do the change")
+	})
+
+	t.Run("a drip that never ends", func(t *testing.T) {
+		s := newRawServer(t, func(conn net.Conn, _ string, done <-chan struct{}) {
+			_, _ = conn.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n["))
+			for {
+				select {
+				case <-done:
+					return
+				case <-time.After(20 * time.Millisecond):
+				}
+				if _, err := conn.Write([]byte(" ")); err != nil {
+					return
+				}
+			}
+		})
+		c := newFaultClient(t, s.url)
+		wantError(t, within(t, 5*time.Second, listProjects(c)), "GET /projects", "no answer in 500ms")
+	})
+
+	t.Run("a slow answer in time", func(t *testing.T) {
+		requestTimeout = 5 * time.Second
+		s := newRawServer(t, func(conn net.Conn, _ string, _ <-chan struct{}) {
+			time.Sleep(200 * time.Millisecond)
+			_, _ = conn.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n"))
+			for _, part := range []string{`[{"uuid"`, `:"p1"}]`} {
+				time.Sleep(200 * time.Millisecond)
+				_, _ = conn.Write([]byte(part))
+			}
+		})
+		c := newFaultClient(t, s.url)
+		projects, err := c.ListProjects(t.Context())
+		if err != nil || len(projects) != 1 || projects[0].UUID != "p1" {
+			t.Errorf("ListProjects = %v, %v; want p1", projects, err)
+		}
+	})
 }
 
 // TestFaults_answersThatAreNotJSON: the API answers JSON. Anything else in a 2xx answer (a page of

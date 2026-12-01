@@ -203,8 +203,8 @@ func (c *Client) roundTrip(ctx context.Context, timeout time.Duration, method, p
 }
 
 // send sends one request and reads the whole answer.
-func (c *Client) send(ctx context.Context, timeout time.Duration, method, path string, payload []byte) (*http.Response, []byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+func (c *Client) send(parent context.Context, timeout time.Duration, method, path string, payload []byte) (*http.Response, []byte, error) {
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	var body io.Reader
 	if payload != nil {
@@ -228,13 +228,13 @@ func (c *Client) send(ctx context.Context, timeout time.Duration, method, path s
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s %s: %w", method, path, err)
+		return nil, nil, requestError(parent, method, path, timeout, err)
 	}
 	defer resp.Body.Close()
 
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxResponseSize)+1))
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s %s: reading response: %w", method, path, err)
+		return nil, nil, requestError(parent, method, path, timeout, fmt.Errorf("reading response: %w", err))
 	}
 	if len(respBody) > maxResponseSize {
 		return nil, nil, fmt.Errorf("%s %s: the answer is larger than %d MiB, which no Coolify API answer is: check the endpoint", method, path, maxResponseSize>>20)
@@ -256,4 +256,17 @@ func retryWait(header string, attempt int) (time.Duration, bool) {
 		}
 	}
 	return wait, true
+}
+
+// requestError adds the request to err. When the timeout of the request ended it (not the
+// caller's context), it says so: Coolify can still do a change after the provider gave up.
+func requestError(parent context.Context, method, path string, timeout time.Duration, err error) error {
+	if !errors.Is(err, context.DeadlineExceeded) || parent.Err() != nil {
+		return fmt.Errorf("%s %s: %w", method, path, err)
+	}
+	hint := ""
+	if method != http.MethodGet {
+		hint = ": Coolify may still do the change, check it before you apply again"
+	}
+	return fmt.Errorf("%s %s: no answer in %v%s: %w", method, path, timeout, hint, context.DeadlineExceeded)
 }
