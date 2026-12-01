@@ -491,7 +491,7 @@ var (
 )
 
 // readInput copies validateIncomingRequest() and Laravel's global
-// TrimStrings and ConvertEmptyStringsToNull middleware.
+// TrimStrings and ConvertEmptyStringsToNull middleware (for top-level fields only).
 func readInput(w http.ResponseWriter, r *http.Request, body []byte) (map[string]any, bool) {
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Invalid request.", "error": "Content-Type must be application/json."})
@@ -508,12 +508,7 @@ func readInput(w http.ResponseWriter, r *http.Request, body []byte) (map[string]
 	}
 	for k, v := range input {
 		if s, ok := v.(string); ok {
-			s = strings.TrimSpace(s)
-			if s == "" {
-				input[k] = nil
-			} else {
-				input[k] = s
-			}
+			input[k] = trimInputString(k, s)
 		}
 	}
 	return input, true

@@ -100,6 +100,9 @@ func envFields(e *emulatedEnv, input map[string]any, withKey bool) {
 	}
 	if v, sent := input["value"]; sent {
 		e.Value = stringOrNil(v)
+		if e.Value != nil {
+			*e.Value = withoutEdgeLineBreaks(*e.Value)
+		}
 	}
 	if v, sent := input["comment"]; sent {
 		e.Comment = stringOrNil(v)
@@ -110,6 +113,32 @@ func envFields(e *emulatedEnv, input map[string]any, withKey bool) {
 			*target = v
 		}
 	}
+}
+
+// withoutEdgeLineBreaks copies EnvironmentVariable::withoutEdgeLineBreaks(): a single-line value
+// loses the line breaks at its edges (not spaces or tabs); a value with a line break inside stays
+// as it is. The TrimStrings middleware leaves values alone.
+// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/EnvironmentVariable.php#L907-L921
+func withoutEdgeLineBreaks(value string) string {
+	if trimmed := strings.Trim(value, "\r\n"); !strings.Contains(trimmed, "\n") {
+		return trimmed
+	}
+	return value
+}
+
+// EnvValue returns the stored value of the variable with the key (in any list), for tests that
+// check what Coolify keeps of a value: the API never returns it to the emulator's token.
+func (f *Emulator) EnvValue(key string) (value *string, found bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, envs := range f.envs {
+		for _, e := range envs {
+			if e.Key == key {
+				return e.Value, true
+			}
+		}
+	}
+	return nil, false
 }
 
 func (f *Emulator) handleEnv(w http.ResponseWriter, r *http.Request, list, item, kind string, body []byte) {
