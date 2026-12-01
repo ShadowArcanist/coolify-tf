@@ -4,7 +4,7 @@ page_title: "coolify Provider"
 description: |-
   Manage Coolify https://coolify.io resources through the Coolify API.
   The provider supports Coolify v4.5.1 and newer and is tested with every minor version from there. Items that need a newer Coolify than the instance runs fail at plan time with the version they need.
-  Token permissions. read, write and delete cover most resources. Some need more:
+  Token permissions. read, write and delete cover most resources. Coolify v4.5 has no delete permission: there write allows destroying, and destroying an application, database or service also needs deploy. Some need more:
   deploy: the actions that deploy, start, stop or restart, enabled scheduled tasks, file content of storages, log drains, Sentinel, public databases, registry logins, deleting cloud server machines and instant_validate.read:sensitive: reading secrets Coolify generated (database passwords and connection URLs) and registry logins. Without it the provider keeps secrets from the configuration and shows generated ones as null.write:sensitive and a root-team token: the instance email settings (coolify_setting_email).A team admin or owner: S3 storages, cloud tokens, integration tokens, notification settings and some application, database and service flags.
   Coolify allows 200 API requests per minute per token by default. When Coolify answers 429, the provider waits and tries again (up to 5 times), so a large configuration gets slower instead of failing. To raise the limit, set API_RATE_LIMIT in Coolify's .env (/data/coolify/source/.env) and restart Coolify.
 ---
@@ -15,7 +15,7 @@ Manage [Coolify](https://coolify.io) resources through the Coolify API.
 
 The provider supports Coolify v4.5.1 and newer and is tested with every minor version from there. Items that need a newer Coolify than the instance runs fail at plan time with the version they need.
 
-**Token permissions.** `read`, `write` and `delete` cover most resources. Some need more:
+**Token permissions.** `read`, `write` and `delete` cover most resources. Coolify v4.5 has no `delete` permission: there `write` allows destroying, and destroying an application, database or service also needs `deploy`. Some need more:
 
 - `deploy`: the actions that deploy, start, stop or restart, enabled scheduled tasks, file content of storages, log drains, Sentinel, public databases, registry logins, deleting cloud server machines and `instant_validate`.
 - `read:sensitive`: reading secrets Coolify generated (database passwords and connection URLs) and registry logins. Without it the provider keeps secrets from the configuration and shows generated ones as null.
@@ -42,4 +42,4 @@ provider "coolify" {
 
 - `allow_insecure` (Boolean) Allow an `http` endpoint on another machine. Without it, the provider refuses such an endpoint, because the token and secrets such as private keys would go over the network unencrypted. `http` to this machine (`localhost`, `127.0.0.1`, `::1`) is always allowed. Can also be set with the `COOLIFY_ALLOW_INSECURE` environment variable (`true` or `false`).
 - `endpoint` (String) Base URL of the Coolify API, including `/api/v1`, e.g. `https://coolify.example.com/api/v1`. Can also be set with the `COOLIFY_ENDPOINT` environment variable.
-- `token` (String, Sensitive) Coolify API token. Create one in the Coolify UI under **Keys & Tokens > API tokens** with the `read`, `write` and `delete` permissions (`delete` is needed to destroy resources). Can also be set with the `COOLIFY_TOKEN` environment variable (recommended, so the token is not in your configuration).
+- `token` (String, Sensitive) Coolify API token. Create one in the Coolify UI under **Keys & Tokens > API tokens** with the `read`, `write` and `delete` permissions (`delete` is needed to destroy resources; Coolify v4.5 has no `delete`, there `write` allows it). Can also be set with the `COOLIFY_TOKEN` environment variable (recommended, so the token is not in your configuration).

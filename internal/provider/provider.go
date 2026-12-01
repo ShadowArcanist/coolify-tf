@@ -84,7 +84,8 @@ func (p *CoolifyProvider) Schema(ctx context.Context, req provider.SchemaRequest
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manage [Coolify](https://coolify.io) resources through the Coolify API.\n\n" +
 			"The provider supports Coolify v" + client.MinimumVersion + " and newer and is tested with every minor version from there. Items that need a newer Coolify than the instance runs fail at plan time with the version they need.\n\n" +
-			"**Token permissions.** `read`, `write` and `delete` cover most resources. Some need more:\n\n" +
+			"**Token permissions.** `read`, `write` and `delete` cover most resources. Coolify v4.5 has no `delete` permission: " +
+			"there `write` allows destroying, and destroying an application, database or service also needs `deploy`. Some need more:\n\n" +
 			"- `deploy`: the actions that deploy, start, stop or restart, enabled scheduled tasks, file content of storages, " +
 			"log drains, Sentinel, public databases, registry logins, deleting cloud server machines and `instant_validate`.\n" +
 			"- `read:sensitive`: reading secrets Coolify generated (database passwords and connection URLs) and registry logins. " +
@@ -103,7 +104,8 @@ func (p *CoolifyProvider) Schema(ctx context.Context, req provider.SchemaRequest
 			},
 			"token": schema.StringAttribute{
 				MarkdownDescription: "Coolify API token. Create one in the Coolify UI under **Keys & Tokens > API tokens** " +
-					"with the `read`, `write` and `delete` permissions (`delete` is needed to destroy resources). " +
+					"with the `read`, `write` and `delete` permissions (`delete` is needed to destroy resources; Coolify v4.5 has no " +
+					"`delete`, there `write` allows it). " +
 					"Can also be set with the `" + EnvToken + "` environment variable (recommended, so the token is not in your configuration).",
 				Optional:  true,
 				Sensitive: true,

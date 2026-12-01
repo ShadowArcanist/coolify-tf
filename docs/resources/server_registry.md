@@ -3,12 +3,12 @@
 page_title: "coolify_server_registry Resource - coolify"
 subcategory: ""
 description: |-
-  A Docker registry login of a server. Coolify runs docker login on the server over SSH and Docker saves the credentials in the Docker config of the SSH user (~/.docker/config.json), which deployments use to pull private images and to push built images. Creating and changing it needs a token with the write and deploy permissions, reading it a token with read:sensitive (Coolify reads the Docker config of the server), destroying it the delete permission; the server must be validated and reachable. Destroying it runs docker logout on the server.
+  A Docker registry login of a server. Coolify runs docker login on the server over SSH and Docker saves the credentials in the Docker config of the SSH user (~/.docker/config.json), which deployments use to pull private images and to push built images. Creating and changing it needs a token with the write and deploy permissions, reading it a token with read:sensitive (Coolify reads the Docker config of the server), destroying it the delete permission (write on Coolify v4.5); the server must be validated and reachable. Destroying it runs docker logout on the server.
 ---
 
 # coolify_server_registry (Resource)
 
-A Docker registry login of a server. Coolify runs `docker login` on the server over SSH and Docker saves the credentials in the Docker config of the SSH user (`~/.docker/config.json`), which deployments use to pull private images and to push built images. Creating and changing it needs a token with the `write` and `deploy` permissions, reading it a token with `read:sensitive` (Coolify reads the Docker config of the server), destroying it the `delete` permission; the server must be validated and reachable. Destroying it runs `docker logout` on the server.
+A Docker registry login of a server. Coolify runs `docker login` on the server over SSH and Docker saves the credentials in the Docker config of the SSH user (`~/.docker/config.json`), which deployments use to pull private images and to push built images. Creating and changing it needs a token with the `write` and `deploy` permissions, reading it a token with `read:sensitive` (Coolify reads the Docker config of the server), destroying it the `delete` permission (`write` on Coolify v4.5); the server must be validated and reachable. Destroying it runs `docker logout` on the server.
 
 ## Example Usage
 
