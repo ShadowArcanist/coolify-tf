@@ -414,7 +414,15 @@ and `COOLIFY_TEST_DEPLOY=1`), once for each supported Coolify minor version (the
 (`.github/scripts/acceptance-packages.sh`; a new package goes into the group `rest` by itself).
 The group `full` runs the packages whose tests need more permissions with a token that has all
 of them (`COOLIFY_TEST_DEPLOY`, `_READ_SENSITIVE`, `_WRITE_SENSITIVE` set): a test step that
-proves a refusal without `deploy` takes `SkipFunc: acctest.WithDeploy`. The `migration` job runs the end-to-end
+proves a refusal without `deploy` takes `SkipFunc: acctest.WithDeploy`.
+Tests that need an outside service get it on the runner: `.github/scripts/ci-services.sh
+<service>...` (after `coolify-up.sh`; images pinned by digest, credentials made fresh, output
+`KEY=value` for `$GITHUB_ENV`, secrets masked in the workflow step). Group `apps`: `gitea` (a
+private repository in Gitea and a Gitea app in Coolify written with tinker, because the API cannot
+create one) and `openbao` (Vault-compatible, its host in the instance setting
+`webhook_allowed_internal_hosts`, because Coolify's Vault client refuses private addresses
+otherwise). Group `full`: `registry` (registry:3 with htpasswd at `localhost:5000`). A new
+outside service goes into this script, not into a secret. The `migration` job runs the end-to-end
 migration test in a job of its own (it runs a third-party provider). No test job uses a secret,
 so pull requests from forks get the same checks. A new Coolify version: new `api/openapi.json`
 and table, and a new line in the matrix.
