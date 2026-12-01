@@ -459,6 +459,24 @@ var specMissingFields = map[string][]string{
 		"enable_ipv6", "disable_public_ipv4", "vultr_ssh_key_ids", "cloud_init_script", "instant_validate"},
 	"create-hostinger-server": {"cloud_provider_token_uuid", "item_id", "data_center_id", "template_id", "name",
 		"private_key_uuid", "enable_backups", "public_key_ids", "post_install_script_id", "instant_validate"},
+	// One $allowedFields serves every create variant, and the update has its own; the spec lists
+	// fewer fields per variant:
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L1617
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L3668
+	"create-dockerfile-application": {"publish_directory", "install_command", "build_command", "start_command", "is_static", "is_spa",
+		"static_image", "custom_network_aliases", "custom_nginx_configuration", "git_commit_sha", "watch_paths", "is_auto_deploy_enabled",
+		"is_preserve_repository_enabled", "health_check_type", "health_check_command", "dockerfile_location", "dockerfile_target_build",
+		"docker_compose_location", "docker_compose_custom_start_command", "docker_compose_custom_build_command"},
+	"create-dockerimage-application": {"base_directory", "publish_directory", "install_command", "build_command", "start_command", "is_static",
+		"is_spa", "static_image", "custom_network_aliases", "custom_nginx_configuration", "git_commit_sha", "watch_paths",
+		"is_auto_deploy_enabled", "is_preserve_repository_enabled", "health_check_type", "health_check_command", "dockerfile_location",
+		"dockerfile_target_build", "docker_compose_location", "docker_compose_custom_start_command", "docker_compose_custom_build_command"},
+	"create-private-deploy-key-application": {"custom_network_aliases", "custom_nginx_configuration", "health_check_type", "health_check_command"},
+	"create-private-gitea-app-application":  {"custom_network_aliases", "custom_nginx_configuration", "health_check_type", "health_check_command"},
+	"create-private-github-app-application": {"custom_network_aliases", "custom_nginx_configuration", "health_check_type", "health_check_command"},
+	"create-public-application":             {"custom_network_aliases", "custom_nginx_configuration", "health_check_type", "health_check_command"},
+	"update-application-by-uuid": {"static_image", "custom_network_aliases", "custom_nginx_configuration", "is_http_basic_auth_enabled",
+		"http_basic_auth_username", "http_basic_auth_password", "health_check_type", "health_check_command"},
 }
 
 // TestSettingsFieldsMatchSpec: the fields that the settings updates may send are accepted by the
@@ -603,6 +621,24 @@ func TestDatabaseTypeFieldsMatchSpec(t *testing.T) {
 		for _, field := range fields {
 			if !update[field] {
 				t.Errorf("update-database-by-uuid does not accept %q", field)
+			}
+		}
+	}
+}
+
+// TestApplicationExtraFieldsMatchSpec: every create variant and the update accept the extra
+// fields; the HTTPS credentials only the public variant and the update.
+func TestApplicationExtraFieldsMatchSpec(t *testing.T) {
+	ops := map[string][]string{"update-application-by-uuid": append(slices.Clone(ApplicationExtraFields), ApplicationGitHTTPSFields...),
+		"create-public-application": append(slices.Clone(ApplicationExtraFields), ApplicationGitHTTPSFields...)}
+	for _, op := range []string{"dockerimage", "dockerfile", "private-deploy-key", "private-github-app", "private-gitea-app"} {
+		ops["create-"+op+"-application"] = ApplicationExtraFields
+	}
+	for op, fields := range ops {
+		allowed := specRequestFields(t, op)
+		for _, field := range fields {
+			if !allowed[field] {
+				t.Errorf("%s does not accept %q", op, field)
 			}
 		}
 	}

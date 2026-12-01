@@ -2,6 +2,8 @@ package client
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 )
@@ -34,9 +36,45 @@ type Application struct {
 	HealthCheckTimeout     int64   `json:"health_check_timeout"`
 	HealthCheckRetries     int64   `json:"health_check_retries"`
 	HealthCheckStartPeriod int64   `json:"health_check_start_period"`
+	HealthCheckType        string  `json:"health_check_type"`
 
 	Limits
+
+	// Extra is the whole answer by field name, with the application settings under "settings".
+	// GetApplication fills it.
+	Extra map[string]any `json:"-"`
 }
+
+// ApplicationExtraFields are the fields that every create variant and the update accept besides
+// the typed ones of ApplicationFields; the provider sends them in ApplicationFields.Extra
+// (create_application and update_by_uuid $allowedFields, with APPLICATION_SETTING_FIELDS).
+var ApplicationExtraFields = []string{
+	"base_directory", "publish_directory", "install_command", "build_command", "start_command", "ports_mappings",
+	"is_static", "is_spa", "static_image", "custom_labels", "custom_docker_run_options", "custom_network_aliases",
+	"custom_nginx_configuration", "git_commit_sha", "watch_paths", "pre_deployment_command", "pre_deployment_command_container",
+	"post_deployment_command", "post_deployment_command_container", "redirect", "is_auto_deploy_enabled", "is_force_https_enabled",
+	"is_preview_deployments_enabled", "preview_url_template", "max_restart_count", "connect_to_docker_network",
+	"is_container_label_escape_enabled", "use_build_server", "use_build_secrets", "is_preserve_repository_enabled",
+	"is_http_basic_auth_enabled", "http_basic_auth_username", "http_basic_auth_password", "http_basic_auth_hash_algorithm",
+	"http_basic_auth_bcrypt_cost", "http_basic_auth_argon2id_memory_cost", "http_basic_auth_argon2id_time_cost",
+	"manual_webhook_secret_github", "manual_webhook_secret_gitlab", "manual_webhook_secret_bitbucket", "manual_webhook_secret_gitea",
+	"health_check_type", "health_check_command", "health_check_response_text",
+	"dockerfile_location", "dockerfile_target_build", "docker_compose_location", "docker_compose_custom_start_command",
+	"docker_compose_custom_build_command",
+	// APPLICATION_SETTING_FIELDS
+	"is_git_submodules_enabled", "is_git_lfs_enabled", "is_git_shallow_clone_enabled", "is_auto_cancel_queued_deployments_enabled",
+	"is_auto_cancel_building_deployments_enabled", "disable_build_cache", "inject_build_args_to_dockerfile",
+	"include_source_commit_in_build", "include_network_hosts_in_build", "is_env_sorting_enabled", "redact_all_env_values_in_logs",
+	"include_coolify_default_variables", "is_pr_deployments_public_enabled", "stop_grace_period", "rolling_update_drain_seconds",
+	"docker_images_to_keep", "is_gzip_enabled", "is_stripprefix_enabled", "is_permanent_redirect_enabled",
+	"traefik_certificate_resolver", "is_container_label_readonly_enabled", "is_raw_compose_deployment_enabled",
+	"is_log_drain_enabled", "is_gpu_enabled", "gpu_driver", "gpu_count", "gpu_device_ids", "gpu_options",
+	"is_consistent_container_name_enabled", "custom_internal_name", "custom_container_name_prefix", "is_image_scan_enabled",
+}
+
+// ApplicationGitHTTPSFields are the HTTPS credentials of a public git repository on a host that is
+// not github.com: only POST /applications/public and the update accept them (in Extra).
+var ApplicationGitHTTPSFields = []string{"git_https_username", "git_https_password"}
 
 // ApplicationFields are the fields that every create variant and the update accept. Nil
 // pointers are not sent: Coolify keeps its value (on create, its default).
@@ -59,6 +97,10 @@ type ApplicationFields struct {
 	HealthCheckStartPeriod *int64  `json:"health_check_start_period,omitempty"`
 
 	LimitsFields
+
+	// Extra are fields of ApplicationExtraFields (and ApplicationGitHTTPSFields) by name; a nil
+	// value is sent as null.
+	Extra map[string]any `json:"-"`
 }
 
 // LimitsFields are the container limits that applications and databases accept.
@@ -212,6 +254,48 @@ func (c *Client) CreateGiteaAppApplication(ctx context.Context, req CreateGiteaA
 	return c.createApplication(ctx, "/applications/private-gitea-app", req)
 }
 
+// MarshalJSON sends the extra fields next to the typed ones.
+func (r CreateDockerImageApplicationRequest) MarshalJSON() ([]byte, error) {
+	type plain CreateDockerImageApplicationRequest
+	return withFields(plain(r), r.Extra)
+}
+
+// MarshalJSON sends the extra fields next to the typed ones.
+func (r CreatePublicApplicationRequest) MarshalJSON() ([]byte, error) {
+	type plain CreatePublicApplicationRequest
+	return withFields(plain(r), r.Extra)
+}
+
+// MarshalJSON sends the extra fields next to the typed ones.
+func (r CreateDockerfileApplicationRequest) MarshalJSON() ([]byte, error) {
+	type plain CreateDockerfileApplicationRequest
+	return withFields(plain(r), r.Extra)
+}
+
+// MarshalJSON sends the extra fields next to the typed ones.
+func (r CreateDeployKeyApplicationRequest) MarshalJSON() ([]byte, error) {
+	type plain CreateDeployKeyApplicationRequest
+	return withFields(plain(r), r.Extra)
+}
+
+// MarshalJSON sends the extra fields next to the typed ones.
+func (r CreateGithubAppApplicationRequest) MarshalJSON() ([]byte, error) {
+	type plain CreateGithubAppApplicationRequest
+	return withFields(plain(r), r.Extra)
+}
+
+// MarshalJSON sends the extra fields next to the typed ones.
+func (r CreateGiteaAppApplicationRequest) MarshalJSON() ([]byte, error) {
+	type plain CreateGiteaAppApplicationRequest
+	return withFields(plain(r), r.Extra)
+}
+
+// MarshalJSON sends the extra fields next to the typed ones.
+func (r UpdateApplicationRequest) MarshalJSON() ([]byte, error) {
+	type plain UpdateApplicationRequest
+	return withFields(plain(r), r.Extra)
+}
+
 func (c *Client) createApplication(ctx context.Context, path string, req any) (string, error) {
 	var out struct {
 		UUID string `json:"uuid"`
@@ -233,9 +317,16 @@ func (c *Client) ListApplications(ctx context.Context) ([]Application, error) {
 
 // GetApplication returns the application. A missing application is an *APIError with status 404.
 func (c *Client) GetApplication(ctx context.Context, uuid string) (*Application, error) {
-	var out Application
-	if err := c.do(ctx, http.MethodGet, "/applications/"+url.PathEscape(uuid), nil, &out); err != nil {
+	var raw json.RawMessage
+	if err := c.do(ctx, http.MethodGet, "/applications/"+url.PathEscape(uuid), nil, &raw); err != nil {
 		return nil, err
+	}
+	var out Application
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("GET /applications/%s: decoding response: %w", uuid, err)
+	}
+	if err := json.Unmarshal(raw, &out.Extra); err != nil {
+		return nil, fmt.Errorf("GET /applications/%s: decoding response: %w", uuid, err)
 	}
 	return &out, nil
 }
