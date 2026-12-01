@@ -19,6 +19,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/env"
 	"github.com/coollabsio/coolify-terraform/internal/gitapp"
 	"github.com/coollabsio/coolify-terraform/internal/integration"
+	"github.com/coollabsio/coolify-terraform/internal/notification"
 	"github.com/coollabsio/coolify-terraform/internal/privatekey"
 	"github.com/coollabsio/coolify-terraform/internal/project"
 	"github.com/coollabsio/coolify-terraform/internal/s3storage"
@@ -240,6 +241,12 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		integration.NewIntegrationTokenResource,
 		dns.NewApplicationDNSResource,
 		dns.NewServiceDNSResource,
+		notification.NewEmailResource,
+		notification.NewDiscordResource,
+		notification.NewSlackResource,
+		notification.NewTelegramResource,
+		notification.NewPushoverResource,
+		notification.NewWebhookResource,
 	}
 }
 
