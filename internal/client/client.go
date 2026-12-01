@@ -85,6 +85,12 @@ func New(cfg Config) (*Client, error) {
 	if cfg.Token == "" {
 		return nil, errors.New("token is empty")
 	}
+	// A Coolify token is "<id>|<letters and digits>". A line break (from file() without
+	// trimspace()) can't go into a header: every request would fail with an unclear error.
+	if strings.ContainsFunc(cfg.Token, func(r rune) bool { return r < ' ' || r > '~' }) {
+		return nil, errors.New("token has characters that a Coolify API token can't have (a line break, a control character " +
+			"or a non-ASCII character): copy it again from Coolify, and use trimspace() when you read it with file()")
+	}
 	httpClient := cfg.HTTPClient
 	if httpClient == nil {
 		httpClient = &http.Client{

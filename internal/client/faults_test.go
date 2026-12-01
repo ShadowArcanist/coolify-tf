@@ -317,3 +317,20 @@ func TestFaults_answersThatAreNotJSON(t *testing.T) {
 		})
 	}
 }
+
+// TestNew_refusesATokenWithControlCharacters: a token with a control character (a line break at
+// the end of a file) can't be sent in a header. New refuses it without showing it.
+func TestNew_refusesATokenWithControlCharacters(t *testing.T) {
+	for _, token := range []string{faultToken + "\n", faultToken + "\r\n", "\t" + faultToken, "9|Fault\x00Test", "9|Fault\x7fTest", "9|FaultTöken"} {
+		_, err := New(Config{Endpoint: "https://coolify.example.com/api/v1", Token: token})
+		if err == nil || !strings.Contains(err.Error(), "token has characters") {
+			t.Errorf("New(%q) error = %v, want the token error", token, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "Fault") {
+			t.Errorf("the error shows the token: %v", err)
+		}
+	}
+	if _, err := New(Config{Endpoint: "https://coolify.example.com/api/v1", Token: faultToken}); err != nil {
+		t.Errorf("New with a valid token: %v", err)
+	}
+}
