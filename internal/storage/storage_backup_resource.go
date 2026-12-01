@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"time"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/common"
@@ -277,7 +278,13 @@ func (r *storageBackupResource) Delete(ctx context.Context, req resource.DeleteR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.DeleteStorageBackup(ctx, r.path(state)); err != nil && !client.IsNotFound(err) {
+	// Coolify answers 409 while a backup of the schedule is queued or running
+	// (https://github.com/coollabsio/coolify/blob/v4.7.10/app/Actions/Shared/DeleteScheduledVolumeBackup.php#L25),
+	// e.g. right after the coolify_run_storage_backup action: wait for it.
+	err := common.RetryOnConflict(ctx, 10*time.Minute, func() error {
+		return r.client.DeleteStorageBackup(ctx, r.path(state))
+	})
+	if err != nil && !client.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting storage backup schedule", err.Error())
 	}
 }
