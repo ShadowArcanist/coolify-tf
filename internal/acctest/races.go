@@ -155,6 +155,9 @@ func raceTestCase(t *testing.T, r RaceTarget, c RaceCase, hooks *emulator.Hooks)
 // change (provider.appliedServer).
 var ChangedInCoolify = regexp.MustCompile(`changed\s+in\s+Coolify\s+during\s+the\s+apply`)
 
+// gone matches the error of a read-back that does not find the object.
+var gone = regexp.MustCompile(`(?i)not\s+found|is\s+not\s+in\s+the\s+list`)
+
 // raceConverged is the last step of every case: the configuration applies, the state and Coolify
 // have it, the next plan is empty.
 func raceConverged(r RaceTarget, value string, plan ...plancheck.PlanCheck) tfresource.TestStep {
@@ -236,7 +239,7 @@ var RaceCreateDeleted = RaceCase{build: func(t *testing.T, r RaceTarget, hooks *
 				hooks.Before(m, p, 1, func(path string) { r.Remove(t, path) })
 			},
 			Config:      r.Config(r.Values[0]),
-			ExpectError: regexp.MustCompile(`(?i)after\s+create`),
+			ExpectError: gone,
 		},
 		raceConverged(r, r.Values[0], plancheck.ExpectResourceAction(r.Addr, plancheck.ResourceActionCreate)),
 	}
@@ -276,7 +279,7 @@ var RaceUpdateDeleted = RaceCase{build: func(t *testing.T, r RaceTarget, hooks *
 		Config: r.Config(r.Values[1]),
 	}
 	if r.UpdateReadsBack {
-		step.ExpectError = regexp.MustCompile(`(?i)after\s+update`)
+		step.ExpectError = gone
 	} else {
 		step.ExpectNonEmptyPlan = true
 		step.ConfigPlanChecks.PostApplyPostRefresh = []plancheck.PlanCheck{plancheck.ExpectResourceAction(r.Addr, plancheck.ResourceActionCreate)}
