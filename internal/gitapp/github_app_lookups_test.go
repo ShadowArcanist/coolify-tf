@@ -154,8 +154,10 @@ data "coolify_github_app_branches" "test" {
 	}
 	return acctest.DataSourceCase(t,
 		step("tfacc-org/web", githubAppNotFound),
-		// Names with dots pass the check (only "." and ".." are refused).
-		step("tfacc-org/.github", githubAppNotFound),
+		// Dots inside a part pass; a part that starts with a dot is refused: Coolify's nginx answers
+		// 403 to such paths before Coolify sees them.
+		step("tfacc-org/web.site", githubAppNotFound),
+		step("tfacc-org/.github", regexp.MustCompile(`must not have a part that starts with a dot`)),
 		step("tfacc-org", invalid),
 		step("tfacc-org/web/extra", invalid),
 		step("../web", invalid),

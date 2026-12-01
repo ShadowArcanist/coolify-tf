@@ -41,6 +41,11 @@ type githubBranchModel struct {
 // character that is not a dot, or be three or more dots.
 var githubRepositoryPattern = regexp.MustCompile(`^(?:[A-Za-z0-9_.-]*[A-Za-z0-9_-][A-Za-z0-9_.-]*|\.{3,})/(?:[A-Za-z0-9_.-]*[A-Za-z0-9_-][A-Za-z0-9_.-]*|\.{3,})$`)
 
+// githubPathDotPattern refuses a part that starts with a dot: the nginx in the Coolify container
+// answers 403 to every path with such a segment (e.g. /repositories/acme/.github/branches), so the
+// request never reaches Coolify.
+var githubPathDotPattern = regexp.MustCompile(`^[^./][^/]*/[^.]`)
+
 func (d *githubAppBranchesDataSource) Metadata(ctx context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_github_app_branches"
 }
@@ -53,10 +58,14 @@ func (d *githubAppBranchesDataSource) Schema(ctx context.Context, req datasource
 			"github_app_id": githubAppIDAttribute(),
 			"repository": schema.StringAttribute{
 				MarkdownDescription: "Owner and name of the repository, e.g. `coollabsio/coolify` (`full_name` in `coolify_github_app_repositories`). " +
-					"Letters, digits, `_`, `.` and `-` only.",
+					"Letters, digits, `_`, `.` and `-` only; a part must not start with a dot (Coolify's web server refuses such paths, e.g. `acme/.github`).",
 				Required: true,
-				Validators: []validator.String{stringvalidator.RegexMatches(githubRepositoryPattern,
-					"must be <owner>/<name> of letters, digits, _, . and -, and neither part may be . or ..")},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(githubRepositoryPattern,
+						"must be <owner>/<name> of letters, digits, _, . and -, and neither part may be . or .."),
+					stringvalidator.RegexMatches(githubPathDotPattern,
+						"must not have a part that starts with a dot: the web server in the Coolify container refuses such paths (HTTP 403)"),
+				},
 			},
 			"branches": schema.ListNestedAttribute{
 				MarkdownDescription: "The branches, in GitHub's order.",

@@ -30,7 +30,7 @@ output "branch_names" {
 ### Required
 
 - `github_app_id` (Number) Numeric ID of a GitHub app of the API token's team (`coolify_github_app.id`). System-wide apps of other teams and the public GitHub source (id `0`, no installation) do not work.
-- `repository` (String) Owner and name of the repository, e.g. `coollabsio/coolify` (`full_name` in `coolify_github_app_repositories`). Letters, digits, `_`, `.` and `-` only.
+- `repository` (String) Owner and name of the repository, e.g. `coollabsio/coolify` (`full_name` in `coolify_github_app_repositories`). Letters, digits, `_`, `.` and `-` only; a part must not start with a dot (Coolify's web server refuses such paths, e.g. `acme/.github`).
 
 ### Read-Only
 

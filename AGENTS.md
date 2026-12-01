@@ -903,6 +903,9 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
 - GitHub repositories and branches: Coolify makes an installation token and asks GitHub on
   **every read** (500 on failure); only apps of the token's team; branches are GitHub's first page
   (30). Tests skip without `COOLIFY_TEST_GITHUB_APP` (the app name) and `COOLIFY_TEST_GITHUB_REPOSITORY`.
+- The nginx in the Coolify container answers its own 403 (HTML) to any path with a segment that
+  starts with a dot, before Coolify sees the request (found in CI with `acme/.github`): every
+  user value that goes into a URL path must refuse a leading dot at plan time.
 
 ### Migration from the community providers
 
