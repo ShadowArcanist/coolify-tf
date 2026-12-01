@@ -125,6 +125,18 @@ func TestClient_notFoundOnlyFromCoolify(t *testing.T) {
 	}
 }
 
+func TestClient_answerTooLarge(t *testing.T) {
+	old := maxResponseSize
+	maxResponseSize = 10
+	t.Cleanup(func() { maxResponseSize = old })
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"uuid":"0123456789"}`))
+	}, "")
+	if _, err := c.GetProject(t.Context(), "x"); err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Errorf("error = %v, want the size error", err)
+	}
+}
+
 func TestClient_validationErrorKeepsMessages(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnprocessableEntity)

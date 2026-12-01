@@ -54,6 +54,10 @@ const (
 	maxRetryWait = 60 * time.Second
 )
 
+// maxResponseSize limits how much of an answer the client reads. The biggest Coolify answers (a
+// service with its Compose file, a list of all tags) are far smaller.
+var maxResponseSize = 32 << 20
+
 // retryBackoff is the shortest wait before the first retry; it doubles for every retry. At the
 // end of a rate limit window Coolify answers Retry-After: 0, and a retry in the same second gets
 // 429 again. Tests make it shorter.
@@ -167,9 +171,12 @@ func (c *Client) send(ctx context.Context, method, path string, payload []byte) 
 	}
 	defer resp.Body.Close()
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxResponseSize)+1))
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s %s: reading response: %w", method, path, err)
+	}
+	if len(respBody) > maxResponseSize {
+		return nil, nil, fmt.Errorf("%s %s: the answer is larger than %d MiB, which no Coolify API answer is: check the endpoint", method, path, maxResponseSize>>20)
 	}
 	return resp, respBody, nil
 }
