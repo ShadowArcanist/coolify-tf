@@ -691,6 +691,29 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
   422 while the parent still uses the hostname: Delete then only drops the state (with a warning).
   Import ID `<parent_uuid>/<hostname>[/<address>]`.
 
+### Settings (notifications, team, instance email)
+
+- One implementation for objects Coolify cannot create or delete: `common.NewSettingsResource`
+  (`internal/common/settings.go`), used by `internal/notification` (6 channels), `internal/team`
+  and `internal/setting`. Create = PATCH of the configured values (no PATCH when nothing is set:
+  Coolify refuses an empty body), Update = PATCH of changed values, Read = GET, **Delete only
+  removes the state** (resetting would turn off notifications others rely on). Import IDs are
+  fixed: the channel name, `team`, `instance`.
+- Routes `GET/PATCH /team`, `/notifications/{email,discord,slack,telegram,pushover,webhook}`,
+  `/settings/email` ([routes/api.php#L79-L98](https://github.com/coollabsio/coolify/blob/v4.7.10/routes/api.php#L79-L98)). PATCH of
+  `/settings/email` needs **`write:sensitive`** and a root-team token of an instance admin: those
+  tests skip unless `COOLIFY_TEST_WRITE_SENSITIVE=1`.
+- Notification PATCH allows the model's `$fillable` and answers 200 with the object
+  ([NotificationsController.php#L255-L303](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/NotificationsController.php#L255-L303)); the spec has
+  no body fields for it (`TestSettingsFieldsMatchSpec`). Secrets and some plain fields (SMTP host,
+  Telegram chat and thread ids) are hidden without `read:sensitive`: kept from state. Webhook URLs
+  go through the DNS check of `SafeWebhookUrl`, the team SMTP host through `SafeSmtpHost`.
+- No test message is sent, but an enabled channel gets real notifications and Coolify turns a
+  channel off after 3 failed deliveries (drift): **acceptance tests never enable a channel**.
+- `PATCH /team` accepts **only** `is_build_server_fallback_enabled` and `scan_images_on_new_servers`
+  ([TeamController.php#L263-L294](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/TeamController.php#L263-L294)): the team name and description
+  are read-only in the API.
+
 ### Scheduled tasks
 
 - `internal/scheduledtask`: one implementation for `coolify_application_scheduled_task` and

@@ -48,6 +48,14 @@ FEATURES:
 * **New Resource:** `coolify_integration_token`
 * **New Resource:** `coolify_application_dns`
 * **New Resource:** `coolify_service_dns`
+* **New Resource:** `coolify_notification_email`
+* **New Resource:** `coolify_notification_discord`
+* **New Resource:** `coolify_notification_slack`
+* **New Resource:** `coolify_notification_telegram`
+* **New Resource:** `coolify_notification_pushover`
+* **New Resource:** `coolify_notification_webhook`
+* **New Resource:** `coolify_team`
+* **New Resource:** `coolify_setting_email`
 * **Tags:** a `tags` set on `coolify_application`, the database resources and `coolify_service`
 * **New Data Source:** `coolify_project`
 * **New Data Source:** `coolify_project_environment`
