@@ -104,6 +104,7 @@ func TestApplication_gitAppRefused(t *testing.T) {
 }
 
 // gitAppBlock is a github_app or gitea_app block for the app at ref (a resource or data source address).
+// covers: coolify_application.gitea_app;
 func gitAppBlock(kind, ref, repository, buildPack string) string {
 	return fmt.Sprintf(`  %[1]s = {
     %[1]s_uuid = %[2]s.uuid
