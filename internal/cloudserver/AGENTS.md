@@ -25,5 +25,11 @@ as data sources.
   `1.2.3.4` until the cloud has one: `ip` is null then. The DO/Vultr/Hostinger creates wait for the
   IP inside the request: the client gives them 5 minutes (`slowRequestTimeout`), other requests 60 s.
 - Tests: server tests buy machines and skip unless `COOLIFY_TEST_CLOUD_PROVIDER`,
-  `COOLIFY_TEST_CLOUD_TOKEN` and `COOLIFY_TEST_CLOUD_SERVERS=1` are set (Hostinger server tests
-  always skip: no cancel); catalog tests need only the cloud token.
+  `COOLIFY_TEST_CLOUD_TOKEN` and `COOLIFY_TEST_CLOUD_SERVERS=1` are set; catalog tests need only
+  the cloud token. CI runs all of them against the fake clouds (`COOLIFY_TEST_FAKE_CLOUDS=1`,
+  `acctest.FakeClouds`): `CloudTarget` then takes the token for every cloud, Hostinger server
+  tests run (otherwise they always skip: no cancel), and the catalog tests check the exact values
+  of `fakeapis.Catalogs`. The server tests run in the group `full`; there a new machine is a real
+  pool server and `_basic` waits until Coolify validated it (`is_reachable` and `is_usable`). Pool
+  servers use the runner's Docker: their validation sees the localhost server's `coolify-proxy`
+  (it starts one only when none runs) and may restart `coolify-sentinel`.

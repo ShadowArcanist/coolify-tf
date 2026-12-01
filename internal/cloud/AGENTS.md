@@ -10,7 +10,8 @@
 - Creating a cloud token **calls the cloud's API** with it (400 "Invalid <provider> token…",
   [CloudProviderTokensController.php#L35-L72](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/CloudProviderTokensController.php#L35-L72)): the
   acceptance tests skip unless `COOLIFY_TEST_CLOUD_PROVIDER` and `COOLIFY_TEST_CLOUD_TOKEN` are
-  set. Update accepts only `name`, so a new token replaces the cloud token. The attribute is
+  set; CI sets them for the fake clouds of `internal/fakeapis` (hetzner, `fake-cloud-token`), which
+  answer 401 to any other token, as `_validation` needs. Update accepts only `name`, so a new token replaces the cloud token. The attribute is
   `cloud_provider` (`provider` is reserved in Terraform). The token is hidden without
   `read:sensitive`. Delete answers 400 while servers use the token.
 - Cloud-init `script` must start with `#!` or be YAML that Symfony parses (422,

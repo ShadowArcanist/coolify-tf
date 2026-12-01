@@ -13,7 +13,10 @@ manager; the DNS records in `internal/dns` use them.
 - Coolify **checks every new token with the provider** (Cloudflare, Doppler, Infisical, Vault: 400
   refused, 502 unreachable, [IntegrationTokenValidator.php#L12-L31](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Services/IntegrationTokenValidator.php#L12-L31))
   and creates records at Cloudflare: the acceptance tests skip unless `COOLIFY_TEST_CLOUDFLARE_TOKEN`
-  and `COOLIFY_TEST_CLOUDFLARE_ZONE` are set (`_validation` runs and needs outbound internet).
+  and `COOLIFY_TEST_CLOUDFLARE_ZONE` are set. CI sets them for the fake Cloudflare of
+  `internal/fakeapis` (zone `example.com`, from v4.6); `COOLIFY_TEST_DNS_ADDRESSES` are
+  documentation addresses that CI sets as the instance's `public_ipv4`/`public_ipv6`.
+  `_validation` sends an unknown token and gets the fake's 401 (Coolify's 400).
 - The attribute `type` is Coolify's `provider` (reserved in Terraform). GET returns only `uuid, name,
   provider, capabilities` (+ Cloudflare flags): the token and the metadata (`base_url`, `client_id`,
   `namespace`, `timeout`) come from the state. A changed connection setting needs the token again

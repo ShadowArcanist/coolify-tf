@@ -69,6 +69,8 @@ internal/acctest/            shared test helpers: ProviderFactories, PreCheck, C
 internal/emulator/           Coolify emulator: in-memory Coolify API for tests (httptest); emulator.go
                              has routing and shared checks, one file per API area (its AGENTS.md
                              names the area file of each)
+internal/fakeapis/           fake cloud (Hetzner, DigitalOcean, Vultr, Hostinger) and Cloudflare APIs for
+                             the acceptance tests in CI (not the emulator: it copies Coolify)
 examples/                    examples used by the docs
 docs/                        generated, do not edit by hand
 tools/                       pinned tools (tfplugindocs, golangci-lint)
@@ -457,7 +459,19 @@ private repository in Gitea and a Gitea app in Coolify written with tinker, beca
 create one) and `openbao` (Vault-compatible, its host in the instance setting
 `webhook_allowed_internal_hosts`, because Coolify's Vault client refuses private addresses
 otherwise). Group `full`: `registry` (registry:3 with htpasswd at `localhost:5000`). A new
-outside service goes into this script, not into a secret. The `migration` job runs the end-to-end
+outside service goes into this script, not into a secret.
+Coolify calls fake cloud and Cloudflare APIs (`internal/fakeapis`) in every acceptance job:
+`coolify-up.sh` runs `.github/scripts/fake-apis.sh start` before `docker compose up` and
+`configure` after the token is made. The fake runs on the `coolify` network; compose
+`extra_hosts` maps `api.hetzner.cloud`, `api.digitalocean.com`, `api.vultr.com`,
+`developers.hostinger.com` and `api.cloudflare.com` to it, and a CA made in the job is trusted
+only by the throwaway Coolify (the runner's bundle plus that CA, mounted read-only over
+`/etc/ssl/certs/ca-certificates.crt`). Tokens are fixed and not secret (`fake-cloud-token`,
+`fake-cloudflare-token`, zone `example.com`). In `full` the fake has a pool of 10 real servers
+(Coolify's `docker/testing-host` image at the release commit: sshd and the Docker CLI on the
+runner's Docker): a machine that a test buys becomes a free pool server with the SSH keys that
+Coolify sent, so Coolify validates it over SSH. The step "Check the fake clouds" fails when a
+Hetzner, DigitalOcean or Vultr machine is left after the tests. The `migration` job runs the end-to-end
 migration test in a job of its own (it runs a third-party provider). No test job uses a secret,
 so pull requests from forks get the same checks. A new Coolify version: new `api/openapi.json`
 and table, and a new line in the matrix.

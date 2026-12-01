@@ -5,6 +5,9 @@ for the emulator tests: `emulator.go` has the routing and the shared checks, one
 
 ## Rules
 
+- The cloud catalogs are `fakeapis.Catalogs` (`internal/fakeapis`), shared with the fake clouds
+  of CI: change them there, and only with objects that Coolify passes through unchanged.
+
 - The emulator copies Coolify: allowed fields, validation messages, status codes and answer shapes
   of the controller at the tag. When you change it, cite the controller lines in a comment.
 - It fails the test on any 4xx/5xx answer except 404 on GET/DELETE, and checks each request
