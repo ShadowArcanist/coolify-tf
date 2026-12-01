@@ -287,6 +287,16 @@ Facts from the controllers at v4.5.3, v4.6.0 and v4.7.10 are in todo/14-coolify-
 - Tests: the emulator answers the routes of `TestedVersion`; `SetVersion` changes only its
   `GET /version`, for the plan-time checks. Acceptance tests of a newer item call
   `acctest.SkipBelow(t, "4.x.0")`.
+- S3 storages before v4.7: only s3; create and update refuse `type`, `skip_tls_verification`
+  and `private_key_uuid` with 422 ([S3StoragesController.php#L264](https://github.com/coollabsio/coolify/blob/v4.5.3/app/Http/Controllers/Api/S3StoragesController.php#L264)),
+  and GET has none of them. v4.7.10 defaults `type` to s3 and `skip_tls_verification` to false,
+  so the provider sends them only when they differ; a missing `type` reads as s3.
+- Deploy before v4.7: a skipped application deploy ("Deployment already queued for this
+  commit.") answers a new `deployment_uuid` that Coolify never saves
+  ([DeployController.php#L517](https://github.com/coollabsio/coolify/blob/v4.5.3/app/Http/Controllers/Api/DeployController.php#L517)),
+  so `coolify_deploy` warns and does not wait for it. Only v4.7 pulls the latest images of a
+  service on deploy.
+- An action that needs a newer Coolify sets `minimum` on its `simpleAction`.
 
 ### Projects
 
