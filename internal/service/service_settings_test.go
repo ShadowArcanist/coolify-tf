@@ -37,7 +37,8 @@ func testServiceSettings(t *testing.T) tfresource.TestCase {
 	project := tfacctest.RandomWithPrefix("tfacc")
 	sameUUID := statecheck.CompareValue(compare.ValuesSame())
 	flags := func(v bool) string {
-		return fmt.Sprintf("  is_container_label_escape_enabled = %t\n  redact_all_env_values_in_logs = %t\n  include_coolify_default_variables = %t\n", v, v, v)
+		return fmt.Sprintf("  is_container_label_escape_enabled = %[1]t\n  redact_all_env_values_in_logs = %[1]t\n"+
+			"  include_coolify_default_variables = %[1]t\n  connect_to_docker_network = %[1]t\n", v)
 	}
 	step := func(body string, action plancheck.ResourceActionType, v bool) tfresource.TestStep {
 		return tfresource.TestStep{
@@ -51,6 +52,7 @@ func testServiceSettings(t *testing.T) tfresource.TestCase {
 				statecheck.ExpectKnownValue(serviceAddr, tfjsonpath.New("is_container_label_escape_enabled"), knownvalue.Bool(v)),
 				statecheck.ExpectKnownValue(serviceAddr, tfjsonpath.New("redact_all_env_values_in_logs"), knownvalue.Bool(v)),
 				statecheck.ExpectKnownValue(serviceAddr, tfjsonpath.New("include_coolify_default_variables"), knownvalue.Bool(v)),
+				statecheck.ExpectKnownValue(serviceAddr, tfjsonpath.New("connect_to_docker_network"), knownvalue.Bool(v)),
 			},
 			Check: testCheckServiceFlagsMatchAPI(t),
 		}
@@ -72,7 +74,8 @@ func testCheckServiceFlagsMatchAPI(t *testing.T) tfresource.TestCheckFunc {
 			return err
 		}
 		for attr, v := range map[string]*bool{"is_container_label_escape_enabled": service.IsContainerLabelEscapeEnabled,
-			"redact_all_env_values_in_logs": service.RedactAllEnvValuesInLogs, "include_coolify_default_variables": service.IncludeCoolifyDefaultVariables} {
+			"redact_all_env_values_in_logs": service.RedactAllEnvValuesInLogs, "include_coolify_default_variables": service.IncludeCoolifyDefaultVariables,
+			"connect_to_docker_network": &service.ConnectToDockerNetwork} {
 			if v == nil || attrs[attr] != fmt.Sprint(*v) {
 				return fmt.Errorf("state %s = %q, API %v", attr, attrs[attr], v)
 			}

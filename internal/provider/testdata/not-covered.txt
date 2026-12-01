@@ -10,5 +10,4 @@ coolify_hostinger_server.instant_validate
 coolify_hostinger_server.post_install_script_id
 coolify_integration_token.client_id
 coolify_integration_token.namespace
-coolify_service.connect_to_docker_network
 coolify_vultr_server.instant_validate
