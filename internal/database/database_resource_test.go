@@ -105,7 +105,7 @@ func TestPostgresql_public(t *testing.T) {
 	tfresource.UnitTest(t, testDatabasePublic(t, postgresqlType))
 }
 func TestPostgresql_replace(t *testing.T) {
-	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewPostgresqlResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewPostgresqlResource()), "server_uuid", "destination_uuid")
 }
 func TestPostgresql_schema(t *testing.T) {
 	testDatabaseSchema(t, database.NewPostgresqlResource(), postgresqlType)
@@ -130,7 +130,7 @@ func TestRedis_public(t *testing.T) {
 	tfresource.UnitTest(t, testDatabasePublic(t, redisType))
 }
 func TestRedis_replace(t *testing.T) {
-	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewRedisResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewRedisResource()), "server_uuid", "destination_uuid")
 }
 func TestRedis_schema(t *testing.T) { testDatabaseSchema(t, database.NewRedisResource(), redisType) }
 
@@ -153,7 +153,7 @@ func TestKeydb_public(t *testing.T) {
 	tfresource.UnitTest(t, testDatabasePublic(t, keydbType))
 }
 func TestKeydb_replace(t *testing.T) {
-	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewKeydbResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewKeydbResource()), "server_uuid", "destination_uuid")
 }
 func TestKeydb_schema(t *testing.T) { testDatabaseSchema(t, database.NewKeydbResource(), keydbType) }
 
@@ -188,7 +188,7 @@ func TestDragonfly_public(t *testing.T) {
 	tfresource.UnitTest(t, testDatabasePublic(t, dragonflyType))
 }
 func TestDragonfly_replace(t *testing.T) {
-	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewDragonflyResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewDragonflyResource()), "server_uuid", "destination_uuid")
 }
 func TestDragonfly_schema(t *testing.T) {
 	testDatabaseSchema(t, database.NewDragonflyResource(), dragonflyType)
@@ -213,7 +213,7 @@ func TestMysql_public(t *testing.T) {
 	tfresource.UnitTest(t, testDatabasePublic(t, mysqlType))
 }
 func TestMysql_replace(t *testing.T) {
-	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewMysqlResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewMysqlResource()), "server_uuid", "destination_uuid")
 }
 func TestMysql_schema(t *testing.T) { testDatabaseSchema(t, database.NewMysqlResource(), mysqlType) }
 
@@ -246,7 +246,7 @@ func TestMariadb_public(t *testing.T) {
 	tfresource.UnitTest(t, testDatabasePublic(t, mariadbType))
 }
 func TestMariadb_replace(t *testing.T) {
-	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewMariadbResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewMariadbResource()), "server_uuid", "destination_uuid")
 }
 func TestMariadb_schema(t *testing.T) {
 	testDatabaseSchema(t, database.NewMariadbResource(), mariadbType)
@@ -281,7 +281,7 @@ func TestMongodb_public(t *testing.T) {
 	tfresource.UnitTest(t, testDatabasePublic(t, mongodbType))
 }
 func TestMongodb_replace(t *testing.T) {
-	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewMongodbResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewMongodbResource()), "server_uuid", "destination_uuid")
 }
 func TestMongodb_schema(t *testing.T) {
 	testDatabaseSchema(t, database.NewMongodbResource(), mongodbType)
@@ -324,7 +324,7 @@ func TestClickhouse_public(t *testing.T) {
 	tfresource.UnitTest(t, testDatabasePublic(t, clickhouseType))
 }
 func TestClickhouse_replace(t *testing.T) {
-	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewClickhouseResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewClickhouseResource()), "server_uuid", "destination_uuid")
 }
 func TestClickhouse_schema(t *testing.T) {
 	testDatabaseSchema(t, database.NewClickhouseResource(), clickhouseType)
@@ -346,7 +346,7 @@ func TestSqlite_import(t *testing.T)     { databaseEmulatorTest(t, sqliteType, t
 func TestSqlite_disappears(t *testing.T) { databaseEmulatorTest(t, sqliteType, testDatabaseDisappears) }
 func TestSqlite_validation(t *testing.T) { databaseEmulatorTest(t, sqliteType, testDatabaseValidation) }
 func TestSqlite_replace(t *testing.T) {
-	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewSqliteResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid")
+	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, database.NewSqliteResource()), "server_uuid", "destination_uuid")
 }
 func TestSqlite_schema(t *testing.T) { testDatabaseSchema(t, database.NewSqliteResource(), sqliteType) }
 
@@ -386,12 +386,16 @@ func TestPostgresql_readBackFails(t *testing.T) {
 	})
 }
 
-// testDatabaseSchema: only the secrets are Sensitive, and only their _wo attributes are write-only.
+// testDatabaseSchema: only the secrets and the connection URLs are Sensitive, and only the _wo
+// attributes of the secrets are write-only.
 func testDatabaseSchema(t *testing.T, r resource.Resource, d databaseType) {
 	t.Helper()
 	secret := map[string]bool{}
 	for _, s := range d.kind.Secrets {
 		secret[s.Name], secret[s.Name+"_wo"] = true, true
+	}
+	if d.kind.Public {
+		secret["internal_db_url"], secret["external_db_url"] = true, true
 	}
 	for name, attr := range acctest.ResourceSchema(t, r).Attributes {
 		if got := attr.IsSensitive(); got != secret[name] {
@@ -586,6 +590,25 @@ func testCheckDatabaseMatchesAPI(t *testing.T, d databaseType) tfresource.TestCh
 		want := map[string]string{"name": db.Name, "image": db.Image, "limits.memory": db.LimitsMemory}
 		if d.kind.Public {
 			want["is_public"] = fmt.Sprint(db.IsPublic)
+		}
+		if d.kind.Public && db.PublicPortTimeout != nil {
+			want["public_port_timeout"] = fmt.Sprint(*db.PublicPortTimeout)
+		}
+		for attr, v := range map[string]any{"health_check_enabled": db.HealthCheckEnabled,
+			"health_check_interval": db.HealthCheckInterval, "health_check_timeout": db.HealthCheckTimeout,
+			"health_check_retries": db.HealthCheckRetries, "health_check_start_period": db.HealthCheckStartPeriod,
+			"redact_all_env_values_in_logs": db.RedactAllEnvValuesInLogs, "include_coolify_default_variables": db.IncludeCoolifyDefaultVariables,
+			"is_log_drain_enabled": db.IsLogDrainEnabled} {
+			switch p := v.(type) {
+			case *int64:
+				if p != nil {
+					want[attr] = fmt.Sprint(*p)
+				}
+			case *bool:
+				if p != nil {
+					want[attr] = fmt.Sprint(*p)
+				}
+			}
 		}
 		if db.PublicPort != nil {
 			want["public_port"] = fmt.Sprint(*db.PublicPort)

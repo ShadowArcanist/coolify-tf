@@ -3,12 +3,12 @@
 page_title: "coolify_sqlite Resource - coolify"
 subcategory: ""
 description: |-
-  A SQLite database in Coolify. Creating or changing it does not start or restart it: do that in the Coolify UI or with the API. Deleting it removes its container, volumes and configuration from the server in the background.
+  A SQLite database in Coolify. Creating or changing it does not start or restart it: do that in the Coolify UI or with the API. Deleting it removes its container (and what the delete_* attributes say) from the server in the background; by default the volumes with the data stay.
 ---
 
 # coolify_sqlite (Resource)
 
-A SQLite database in Coolify. Creating or changing it does not start or restart it: do that in the Coolify UI or with the API. Deleting it removes its container, volumes and configuration from the server in the background.
+A SQLite database in Coolify. Creating or changing it does not start or restart it: do that in the Coolify UI or with the API. Deleting it removes its container (and what the `delete_*` attributes say) from the server in the background; by default the volumes with the data stay.
 
 ## Example Usage
 
@@ -28,17 +28,29 @@ resource "coolify_sqlite" "main" {
 
 ### Required
 
-- `environment_uuid` (String) UUID of the environment in the project. Changing it creates a new database.
-- `project_uuid` (String) UUID of the project. Changing it creates a new database.
+- `environment_uuid` (String) UUID of the environment in the project. Changing it moves the database to that environment (nothing is restarted): the uuid stays.
+- `project_uuid` (String) UUID of the project. To move the database to another project, change it together with `environment_uuid` (an environment of that project): Coolify moves it, the uuid stays.
 - `server_uuid` (String) UUID of the server that runs the database. Changing it creates a new database.
 
 ### Optional
 
+- `delete_backups` (Boolean) Whether a destroy deletes the backup files of the database, on the server and on S3. Default: `false`. Only the state changes when you change it; the value in the state at the destroy counts.
+- `delete_configurations` (Boolean) Whether a destroy deletes the configuration files of the database on the server. Default: `true`. Only the state changes when you change it; the value in the state at the destroy counts.
+- `delete_volumes` (Boolean) Whether a destroy (also a replace) deletes the Docker volumes of the database, with its data. Default: `false`: the volumes stay on the server, so a destroy by mistake loses no data, and Coolify forgets them (remove them on the server, or set this to `true` and apply before the destroy). A server whose docker cleanup deletes unused volumes deletes them too. Only the state changes when you change it; the value in the state at the destroy counts.
 - `description` (String) Description, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' " + = * / @ &`. Omit it for no description (`""` is not allowed).
 - `destination_uuid` (String) UUID of the destination (Docker network) on the server. Needed when the server has more than one; Coolify ignores it when the server has only one. Changing it creates a new database. Coolify does not return it, so after an import the first apply only stores it.
+- `docker_cleanup` (Boolean) Whether a destroy runs a docker cleanup on the server when its disk usage is at or above its cleanup threshold. Default: `true`. Only the state changes when you change it; the value in the state at the destroy counts.
+- `health_check_enabled` (Boolean) Whether Docker checks the health of the database with the probe of its type (e.g. `pg_isready`). Default: Coolify's (`true`). Like the other `health_check_*` values, it applies at the next start.
+- `health_check_interval` (Number) Seconds between two health checks, at least 1. Default: Coolify's (15).
+- `health_check_retries` (Number) Failed health checks in a row before the database is unhealthy, at least 1. Default: Coolify's (5).
+- `health_check_start_period` (Number) Seconds after the start in which failed health checks do not count, 0 or more. Default: Coolify's (5).
+- `health_check_timeout` (Number) Seconds a health check may take, at least 1. Default: Coolify's (5).
 - `image` (String) Docker image with tag. Default: Coolify's image for the type.
+- `include_coolify_default_variables` (Boolean) Whether Coolify adds its predefined `COOLIFY_*` variables to the environment (at the next start). Changing it needs a team admin or owner.
+- `is_log_drain_enabled` (Boolean) Whether Coolify sends the logs of the database to the log drain of the server (at the next start). `true` needs a log drain on the server (`coolify_server_log_drain`); otherwise Coolify refuses it.
 - `limits` (Attributes) Resource limits of the container, as Docker takes them. `0` means no limit. Values that are not set keep Coolify's values. (see [below for nested schema](#nestedatt--limits))
 - `name` (String) Name. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. Default: a name that Coolify makes from the type and the uuid.
+- `redact_all_env_values_in_logs` (Boolean) Whether Coolify hides every environment variable value in logs; when `false`, only locked values and passwords. Changing it needs a team admin or owner.
 - `sqlite_databases` (String) Database files, comma separated, e.g. `app.db,cache.db`: letters, numbers and `. _ -`, up to 255 characters.
 - `tags` (Set of String) Names of the tags of the database (lower case, 2 to 255 characters, without `<`). Coolify creates a missing tag and keeps it when it is removed from the database; use `coolify_tag` to own a tag. Tags added outside Terraform are removed on the next apply. Omit it for no tags (an empty set is not allowed).
 

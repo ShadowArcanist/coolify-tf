@@ -20,4 +20,15 @@ resource "coolify_postgresql" "main" {
   limits = {
     memory = "1g"
   }
+
+  health_check_interval = 30
+
+  # A destroy keeps the volumes with the data unless this is true (set it and apply first).
+  delete_volumes = false
+}
+
+# The connection URL with the password; null unless the token has read:sensitive.
+output "main_db_url" {
+  value     = coolify_postgresql.main.internal_db_url
+  sensitive = true
 }

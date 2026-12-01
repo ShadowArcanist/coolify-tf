@@ -144,9 +144,10 @@ func (r *databaseResource) Metadata(ctx context.Context, req resource.MetadataRe
 func (r *databaseResource) schema() schema.Schema {
 	k := r.kind
 	attrs := databaseAttributes(k.title + " database")
-	if !k.public {
-		delete(attrs, "is_public")
-		delete(attrs, "public_port")
+	if !k.public { // SQLite: no port, so no connection URLs either
+		for _, name := range []string{"is_public", "public_port", "public_port_timeout", "internal_db_url", "external_db_url"} {
+			delete(attrs, name)
+		}
 	}
 	for _, f := range k.fields {
 		attrs[f.name] = common.ComputedString(f.description, f.validators...)
@@ -165,7 +166,8 @@ func (r *databaseResource) schema() schema.Schema {
 	}
 	return schema.Schema{
 		MarkdownDescription: "A " + k.title + " database in Coolify. Creating or changing it does not start or restart it: do that in the Coolify UI or with the API. " +
-			"Deleting it removes its container, volumes and configuration from the server in the background.",
+			"Deleting it removes its container (and what the `delete_*` attributes say) from the server in the background; by default the " +
+			"volumes with the data stay.",
 		Attributes: attrs,
 	}
 }
@@ -211,7 +213,7 @@ func databaseCommon(v common.Values) databaseModel {
 	m := databaseModel{
 		UUID: v.Str("uuid"), ProjectUUID: v.Str("project_uuid"), EnvironmentUUID: v.Str("environment_uuid"),
 		ServerUUID: v.Str("server_uuid"), DestinationUUID: v.Str("destination_uuid"), Name: v.Str("name"),
-		Description: v.Str("description"), Image: v.Str("image"), PublicPort: v.Int64("public_port"),
+		Description: v.Str("description"), Image: v.Str("image"), PublicPort: v.Int64("public_port"), PortTimeout: v.Int64("public_port_timeout"),
 		Limits: types.ObjectNull(common.LimitsAttrTypes), Tags: types.SetNull(types.StringType),
 	}
 	m.IsPublic = v.Bool("is_public")
@@ -233,7 +235,11 @@ func (r *databaseResource) typeFields(ctx context.Context, config tfsdk.Config, 
 		}
 	}
 	for _, s := range r.kind.secrets {
-		v, d := common.SecretToSend(ctx, config, s.name, plan.Str(s.name), state.Str(s.name), plan.Int64(s.name+"_wo_version"), state.Int64(s.name+"_wo_version"), creating)
+		planned := plan.Str(s.name)
+		if planned.IsUnknown() { // not configured: Coolify keeps (or on create generates) it
+			planned = types.StringNull()
+		}
+		v, d := common.SecretToSend(ctx, config, s.name, planned, state.Str(s.name), plan.Int64(s.name+"_wo_version"), state.Int64(s.name+"_wo_version"), creating)
 		diags.Append(d...)
 		if v != nil {
 			out[s.name] = *v
@@ -256,9 +262,16 @@ func (r *databaseResource) stateFrom(ctx context.Context, db *client.Database, p
 		"destination_uuid": c.DestinationUUID, "name": c.Name, "description": c.Description, "image": c.Image, "limits": c.Limits,
 		"tags": c.Tags,
 	}
+	settingsState(db, m)
 	if r.kind.public {
-		m["is_public"], m["public_port"] = c.IsPublic, c.PublicPort
+		m["is_public"], m["public_port"], m["public_port_timeout"] = c.IsPublic, c.PublicPort, c.PortTimeout
+	} else {
+		delete(m, "internal_db_url")
+		delete(m, "external_db_url")
 	}
+	options := deleteOptionsFrom(prior)
+	m["delete_volumes"], m["delete_backups"] = types.BoolValue(options.DeleteVolumes), types.BoolValue(options.DeleteBackups)
+	m["delete_configurations"], m["docker_cleanup"] = types.BoolValue(options.DeleteConfigurations), types.BoolValue(options.DockerCleanup)
 	for _, f := range r.kind.fields {
 		m[f.name] = types.StringNull()
 		if v, ok := db.Extra[f.name]; ok && v != nil {
@@ -266,7 +279,7 @@ func (r *databaseResource) stateFrom(ctx context.Context, db *client.Database, p
 		}
 	}
 	for _, s := range r.kind.secrets {
-		m[s.name], m[s.name+"_wo"], m[s.name+"_wo_version"] = prior.Str(s.name), types.StringNull(), prior.Int64(s.name+"_wo_version")
+		m[s.name], m[s.name+"_wo"], m[s.name+"_wo_version"] = secretState(db, s.name, prior), types.StringNull(), prior.Int64(s.name+"_wo_version")
 	}
 	if r.kind.conf != "" {
 		m[r.kind.conf] = prior.Str(r.kind.conf)
@@ -321,6 +334,14 @@ func (r *databaseResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
+	// The create does not take these settings: set them with a PATCH.
+	if settings, ok := settingsToSend(plan, common.Values{}); ok {
+		if err := r.client.UpdateDatabase(ctx, uuid, client.UpdateDatabaseRequest{DatabaseSettings: settings}); err != nil {
+			resp.Diagnostics.AddError("Error setting the update-only settings of the new "+title, err.Error())
+			return
+		}
+	}
+
 	db, err := r.client.GetDatabase(ctx, uuid)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading "+title+" after create", err.Error())
@@ -364,7 +385,20 @@ func (r *databaseResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 	uuid := state.Str("uuid").ValueString()
-	if err := r.client.UpdateDatabase(ctx, uuid, client.UpdateDatabaseRequest{DatabaseFields: fields, TypeFields: typeFields}); err != nil {
+	planCommon := databaseCommon(plan)
+	project, environment := common.Move(ctx, func(ctx context.Context, environmentUUID string) (*client.Moved, error) {
+		return r.client.MoveDatabase(ctx, uuid, environmentUUID)
+	}, planCommon.ProjectUUID, planCommon.EnvironmentUUID, stateCommon.ProjectUUID, stateCommon.EnvironmentUUID, &resp.Diagnostics)
+	plan["project_uuid"], plan["environment_uuid"] = project, environment
+	// The response state starts as the prior state, which Terraform keeps on an error: it gets the
+	// placement after the move, so a later error does not move the database again.
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_uuid"), project)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("environment_uuid"), environment)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	settings, _ := settingsToSend(plan, state)
+	if err := r.client.UpdateDatabase(ctx, uuid, client.UpdateDatabaseRequest{DatabaseFields: fields, DatabaseSettings: settings, TypeFields: typeFields}); err != nil {
 		resp.Diagnostics.AddError("Error updating "+title, err.Error())
 		return
 	}
@@ -387,9 +421,11 @@ func (r *databaseResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.DeleteDatabase(ctx, uuid.ValueString(), client.DeleteOptions{
-		DeleteConfigurations: true, DeleteVolumes: true, DockerCleanup: true, // Coolify's defaults
-	}); err != nil && !client.IsNotFound(err) {
+	state := common.ValuesFrom(ctx, req.State.Get, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := r.client.DeleteDatabase(ctx, uuid.ValueString(), deleteOptionsFrom(state)); err != nil && !client.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting "+r.kind.title+" database", err.Error())
 	}
 }
