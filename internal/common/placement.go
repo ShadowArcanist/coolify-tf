@@ -52,6 +52,73 @@ func PlacementAttributes(kind string) map[string]schema.Attribute {
 	}
 }
 
+// MovablePlacementAttributes are PlacementAttributes for a resource that Coolify moves to another
+// environment with POST /<kind>s/{uuid}/move, which keeps the uuid: project_uuid and
+// environment_uuid change in place (Update calls Move). An environment belongs to one project, so a
+// new project_uuid needs a new environment_uuid too.
+func MovablePlacementAttributes(kind string) map[string]schema.Attribute {
+	attrs := PlacementAttributes(kind)
+	attrs["project_uuid"] = schema.StringAttribute{
+		MarkdownDescription: "UUID of the project. To move the " + kind + " to another project, change it together with `environment_uuid` " +
+			"(an environment of that project): Coolify moves it, the uuid stays.",
+		Required: true, PlanModifiers: []planmodifier.String{projectNeedsEnvironment{}},
+	}
+	attrs["environment_uuid"] = schema.StringAttribute{
+		MarkdownDescription: "UUID of the environment in the project. Changing it moves the " + kind + " to that environment " +
+			"(nothing is restarted): the uuid stays.",
+		Required: true,
+	}
+	return attrs
+}
+
+// projectNeedsEnvironment refuses a new project_uuid with the same environment_uuid: Coolify takes
+// the project from the environment, so the move would do nothing.
+type projectNeedsEnvironment struct{}
+
+func (projectNeedsEnvironment) Description(context.Context) string {
+	return "A new project needs an environment of that project."
+}
+
+func (m projectNeedsEnvironment) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (projectNeedsEnvironment) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if req.StateValue.IsNull() || req.PlanValue.IsUnknown() || req.PlanValue.Equal(req.StateValue) {
+		return
+	}
+	var planEnv, stateEnv types.String
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("environment_uuid"), &planEnv)...)
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("environment_uuid"), &stateEnv)...)
+	if !planEnv.IsUnknown() && planEnv.Equal(stateEnv) {
+		resp.Diagnostics.AddAttributeError(req.Path, "Project changed without the environment",
+			"An environment belongs to one project, and Coolify takes the project from the environment. "+
+				"To move to another project, set environment_uuid to an environment of that project too.")
+	}
+}
+
+// Move moves the resource to the planned environment when it changed (move is e.g.
+// client.MoveDatabase for this uuid) and checks that the environment is in the planned project. It
+// returns the project and environment of the resource after the call, also on an error.
+func Move(ctx context.Context, move func(ctx context.Context, environmentUUID string) (*client.Moved, error),
+	planProject, planEnv, stateProject, stateEnv types.String, diags *diag.Diagnostics,
+) (project, environment types.String) {
+	if planEnv.Equal(stateEnv) {
+		return planProject, planEnv
+	}
+	moved, err := move(ctx, planEnv.ValueString())
+	if err != nil {
+		diags.AddError("Error moving to environment "+planEnv.ValueString(), err.Error())
+		return stateProject, stateEnv
+	}
+	if moved.ProjectUUID != planProject.ValueString() {
+		diags.AddAttributeError(path.Root("project_uuid"), "Environment of another project",
+			fmt.Sprintf("Coolify moved it to environment %s, which is in project %s, not in project %s. Set project_uuid to %s.",
+				planEnv.ValueString(), moved.ProjectUUID, planProject.ValueString(), moved.ProjectUUID))
+	}
+	return types.StringValue(moved.ProjectUUID), planEnv
+}
+
 // PlacementFrom returns the placement and the tags of the plan for a create request.
 func PlacementFrom(ctx context.Context, projectUUID, environmentUUID, serverUUID, destinationUUID types.String, tags types.Set, diags *diag.Diagnostics) client.Placement {
 	return client.Placement{
