@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/pem"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -98,4 +99,28 @@ func LocalhostServerUUID(t *testing.T) string {
 	}
 	t.Fatal("no localhost server (name localhost, ip host.docker.internal) in Coolify")
 	return ""
+}
+
+// EnvTestDeploy says that the token of the acceptance tests has the deploy permission (or root),
+// so the tests of changes that need it run. The CI token does not have it.
+const EnvTestDeploy = "COOLIFY_TEST_DEPLOY"
+
+// ServerConfig is the private key "test" and the server "test" at the test host (not validated,
+// so Coolify runs nothing on it); extra goes into the server block.
+func ServerConfig(t *testing.T, keyName, serverName, extra string) string {
+	t.Helper()
+	host, privateKey := ServerTarget(t)
+	return fmt.Sprintf(`
+resource "coolify_private_key" "test" {
+  name        = %q
+  private_key = %q
+}
+
+resource "coolify_server" "test" {
+  name             = %q
+  ip               = %q
+  private_key_uuid = coolify_private_key.test.uuid
+  %s
+}
+`, keyName, privateKey, serverName, host, extra)
 }
