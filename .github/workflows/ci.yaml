@@ -224,7 +224,7 @@ jobs:
   # permission, so deploys, starts and stops really run. client.MinimumVersion is the oldest
   # supported version and api/README.md the newest (the migration job uses it).
   acceptance:
-    name: Acceptance tests (${{ matrix.group }}, Coolify ${{ matrix.coolify.version }})
+    name: Acceptance tests (${{ matrix.group }}, Coolify ${{ matrix.coolify.version }}, ${{ matrix.cli }})
     needs: unit
     permissions:
       contents: read
@@ -238,6 +238,13 @@ jobs:
           - { version: v4.5.3, commit: 70c1bcb1381de7d42fd290e6cd50bf9a5bcf714d }
           - { version: v4.6.0, commit: 0becfba9113063336b09860579627fd218cb3fc4 }
           - { version: v4.7.10, commit: f55221789d0f39a1157de2e4728b5538cb916d33 }
+        cli: [Terraform]
+        # OpenTofu against a real Coolify too: one group (no actions: OpenTofu has no action
+        # blocks), on the newest Coolify.
+        include:
+          - group: services
+            coolify: { version: v4.7.10, commit: f55221789d0f39a1157de2e4728b5538cb916d33 }
+            cli: OpenTofu
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7.0.1
@@ -251,10 +258,24 @@ jobs:
           cache: false
 
       - name: Set up Terraform
+        if: ${{ matrix.cli == 'Terraform' }}
         uses: hashicorp/setup-terraform@v4.0.1
         with:
           terraform_version: 1.17.2
           terraform_wrapper: false
+
+      - name: Set up OpenTofu
+        if: ${{ matrix.cli == 'OpenTofu' }}
+        uses: opentofu/setup-opentofu@v2.0.2
+        with:
+          tofu_version: 1.13.10
+          tofu_wrapper: false
+
+      - name: Use OpenTofu for the tests
+        if: ${{ matrix.cli == 'OpenTofu' }}
+        run: |
+          echo "TF_ACC_TERRAFORM_PATH=$(command -v tofu)" >> "$GITHUB_ENV"
+          echo "TF_ACC_PROVIDER_HOST=registry.opentofu.org" >> "$GITHUB_ENV"
 
       - name: Start Coolify
         env:
