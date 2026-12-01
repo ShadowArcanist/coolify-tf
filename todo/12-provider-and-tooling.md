@@ -21,10 +21,6 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
 
 ## Provider
 
-- **Sweepers.** Acceptance tests against a long-lived instance (devkit, local) can leave
-  `tfacc-` objects after a failure. Add `resource.AddTestSweepers` per resource and a
-  `TestMain` that calls `resource.TestMain`, so `go test ./internal/... -sweep=all`
-  deletes them. Not needed for CI (fresh Coolify per run).
 - **Request type checks with controller exceptions.** `TestRequestsMatchSpec` compares
   request types with the spec, but the controllers allow fields that the spec lacks (env vars:
   `is_runtime`, `is_buildtime`, `comment`; servers: `is_terminal_enabled`; applications:
@@ -59,8 +55,8 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
   provider repo has commits newer than the build.
 - The devkit maps `writeOnly`, `changedOutside` and `readBackFails` to contract checks
   (2026-12-01); `validation`, `noDeploy` and other cases prove none. Its cleanup also finds
-  `tfacc-` tags, S3 storages, cloud tokens, cloud-init scripts and integration tokens (not yet:
-  GitHub/GitLab apps with integer ids, `TFACC_` team variables).
+  `tfacc-` tags, S3 storages, cloud tokens, cloud-init scripts, integration tokens, GitHub/GitLab
+  apps (integer ids) and `TFACC_` team variables, so the Go sweepers are not needed.
 
 ## Moving to a new Coolify version
 
