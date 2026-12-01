@@ -37,7 +37,7 @@ What to build next, in which order, and what each part must handle:
 | tfplugindocs | v0.25 | `docs/`, pinned in `tools/go.mod` (Go `tool` directive) |
 | golangci-lint | v2.15 | pinned in `tools/golangci-lint/go.mod` (own module, as upstream recommends) |
 | govulncheck | v1.10 | pinned in `tools/govulncheck/go.mod` (own module) |
-| Terraform CLI | >= 1.14 for users: CI tests the newest patch of 1.14 to 1.17 (`.github/workflows/test.yaml`); keep this, the README and the test matrix in step | tests use the `terraform` on `PATH` |
+| Terraform CLI | >= 1.14 for users: CI tests the newest patch of 1.14 to 1.17 and OpenTofu 1.13 (`.github/workflows/test.yaml`); keep this, the README and the test matrix in step | tests use the `terraform` on `PATH` (`TF_ACC_TERRAFORM_PATH` for OpenTofu) |
 
 ## Layout
 
@@ -551,7 +551,7 @@ jactionlint           # only when .github/ changed (profile in .github/jactionli
 ## CI and releases
 
 `.github/workflows/test.yaml` runs every check above on each pull request and push to main,
-the emulator tests on Terraform 1.14 to 1.17, and the acceptance tests against a throwaway
+the emulator tests on Terraform 1.14 to 1.17 and OpenTofu 1.13, and the acceptance tests against a throwaway
 Coolify that the job starts on its own runner (`.github/scripts/coolify-up.sh`: the version and
 commit of `api/README.md`, files from that commit, a token with `read`, `write` and `delete`).
 No test job uses a secret, so pull requests from forks get the same checks. Moving to a new

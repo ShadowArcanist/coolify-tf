@@ -7,7 +7,7 @@ Status: early development. Targets the Coolify API of v4.7.10 (see [`api/`](api/
 
 ## Requirements
 
-- [Terraform](https://developer.hashicorp.com/terraform/downloads) >= 1.14
+- [Terraform](https://developer.hashicorp.com/terraform/downloads) >= 1.14 or [OpenTofu](https://opentofu.org/docs/intro/install/) >= 1.13
 - [Go](https://go.dev/doc/install) >= 1.26 (only to build the provider)
 - A Coolify instance with the API enabled and an API token
 
