@@ -8,7 +8,7 @@ CI can reach servers over SSH since 2026-11-30 (see [10](10-ci-test-infrastructu
 
 ## `coolify_server` (done)
 
-Done on 2026-11-30; the facts are in AGENTS.md "Servers". Open points for a later step:
+Done on 2026-11-30; the facts are in `internal/server/AGENTS.md` "Servers". Open points for a later step:
 
 - The update-only settings (`concurrent_builds`, `dynamic_timeout`, `deployment_queue_limit`,
   `server_disk_usage_*`, `connection_timeout`, `is_terminal_enabled`, `wildcard_domain`,
@@ -20,7 +20,7 @@ Done on 2026-11-30; the facts are in AGENTS.md "Servers". Open points for a late
 
 ## `coolify_server_destination` (done)
 
-Done on 2026-11-30; the facts are in AGENTS.md "Destinations". Open point: a server and its
+Done on 2026-11-30; the facts are in `internal/server/AGENTS.md` "Destinations". Open point: a server and its
 destination in one apply fail (400 "Server is not functional."), because the validation of the
 server runs in the background. A `wait_for_validation` option on `coolify_server` (poll
 `is_usable` with a timeout) would fix it; ask the user first.

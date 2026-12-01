@@ -50,13 +50,13 @@ file. First version: PostgreSQL and Redis; the other 7 follow the same pattern.
 
 `coolify_postgresql`, `coolify_redis`, `coolify_mysql`, `coolify_mariadb`, `coolify_mongodb`,
 `coolify_keydb`, `coolify_dragonfly`, `coolify_clickhouse`, `coolify_sqlite` on one
-implementation (`internal/database`); 110 acceptance tests green. Facts in AGENTS.md
+implementation (`internal/database`); 110 acceptance tests green. Facts in `internal/database/AGENTS.md`
 "Databases".
 
 ## Done: the whole API (2026-12-01)
 
 Health checks, log and variable flags, `public_port_timeout`, connection URLs, generated
-passwords with `read:sensitive`, moves in place, destroy options. Facts in AGENTS.md "Databases
+passwords with `read:sensitive`, moves in place, destroy options. Facts in `internal/database/AGENTS.md` "Databases
 and services: the whole API".
 
 ## Next steps (as written before)

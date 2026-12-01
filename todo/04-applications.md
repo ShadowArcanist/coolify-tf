@@ -78,12 +78,12 @@ plus `APPLICATION_SETTING_FIELDS`. It allows fields that the spec does not list 
 
 `coolify_application` with `docker_image {}` and `git_public {}`, name, description, domains,
 ports_exposes, health_check and limits; 46 acceptance tests green. The verified API facts are in
-AGENTS.md "Applications".
+`internal/application/AGENTS.md` "Applications".
 
 ## Done: the whole API (2026-12-01)
 
 GitHub/Gitea app sources, about 70 more attributes, domains with ports, `noindex_domains`,
-`autogenerate_domain`, move in place, destroy options. Facts in AGENTS.md "Applications: the whole
+`autogenerate_domain`, move in place, destroy options. Facts in `internal/application/AGENTS.md` "Applications: the whole
 API". Compose domains and `force_domain_override` done too. Open: switching an existing app to
 `dockercompose` (Coolify loads the compose file only on create or deploy).
 

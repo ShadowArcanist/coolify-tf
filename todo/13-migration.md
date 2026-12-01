@@ -7,7 +7,7 @@ migration guide in `docs/guides/` (tfplugindocs renders `templates/guides/*.md.t
 
 **Done (2026-12-01):** `MoveState` on every resource with a community counterpart, the guide
 (`docs/guides/migrate-from-community-providers.md`) and the end-to-end test
-`TestAccProject_migration` (skips unless `COOLIFY_TEST_MIGRATION=1`). Facts in AGENTS.md
+`TestAccProject_migration` (skips unless `COOLIFY_TEST_MIGRATION=1`). Facts in `internal/common/AGENTS.md`
 "Migration from the community providers". CI runs the end-to-end test in the `migration` job
 of `.github/workflows/ci.yaml`: a job of its own with no secrets and its own throwaway Coolify,
 because it runs a third-party provider (agreed with the user 2026-12-01).

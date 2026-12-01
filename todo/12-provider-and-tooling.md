@@ -65,7 +65,7 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
 
 1. `aube run devkit versions` and `aube run devkit spec-diff` show what changed.
 2. Update `api/openapi.json` and the table in `api/README.md` (tag, commit, sha).
-3. Read the changed controllers; update the emulator, the request types and the AGENTS.md
-   quirk links (they point to the tag).
+3. Read the changed controllers; update the emulator, the request types and the quirk
+   links of the AGENTS.md files (they point to the tag).
 4. CI starts the new version automatically (it reads `api/README.md`).
 5. Update the "Coolify API of vX" lines in README.md, CHANGELOG NOTES and this folder.

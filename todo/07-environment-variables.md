@@ -1,6 +1,6 @@
 # 07 Environment variables
 
-**Done (2026-11-30):** all 7 resources (resource and shared variables). Facts in AGENTS.md
+**Done (2026-11-30):** all 7 resources (resource and shared variables). Facts in `internal/env/AGENTS.md`
 "Environment variables". Open: the bulk endpoint (`PATCH .../envs/bulk`) as a map resource if
 users ask for it, and a sweeper for leftover `TFACC_*` team variables after failed local runs.
 
@@ -33,7 +33,7 @@ Services: [ServicesController.php#L1457-L1962](https://github.com/coollabsio/coo
 - `$allowedFields`: `key, value, is_preview, is_literal, is_multiline, is_shown_once,
   is_runtime, is_buildtime, comment`. The spec lists only the first six: the controller wins
   (add the rest to the request types and to `TestRequestsMatchSpec`'s known exceptions, or
-  fix the spec copy note in AGENTS.md).
+  fix the spec copy note in `internal/env/AGENTS.md`).
 - **There is no GET by uuid.** Read lists all variables and finds the one with the stored
   `uuid`. Missing from the list means deleted (remove from state).
 - **The key is the identity for update**: PATCH finds the variable by `key` (+ `is_preview`),

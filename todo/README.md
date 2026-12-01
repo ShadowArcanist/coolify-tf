@@ -45,12 +45,12 @@ not the names of community providers. Do not change this order without asking th
 1. Read the item's file here, then the controller at the tag (links in the file).
 2. Follow "How to add a resource" in AGENTS.md: client file, resource file, emulator
    endpoints, tests (`TestAcc<Name>_<case>` and `Test<Name>_<case>`), example, `go generate`,
-   CHANGELOG, an AGENTS.md quirk section with links.
+   CHANGELOG, a section with links in `internal/<package>/AGENTS.md`.
 3. Run the checks of "Before you commit" in AGENTS.md.
 4. Push to `main` (no pull requests in this repo). CI runs the acceptance tests against a
    throwaway Coolify of the pinned version. A resource is done only when CI is green.
 5. Update this folder: mark the row "done", delete the item's file or move its open points
-   into the next file. Keep facts that still matter in AGENTS.md, not here.
+   into the next file. Keep facts that still matter in the AGENTS.md files, not here.
 
 ## Rules that every new resource must follow
 

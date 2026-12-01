@@ -8,9 +8,9 @@ spec (v4.7.10) and need **(verify)** against the controller.
 
 | # | Resource | Routes | Notes |
 |---|---|---|---|
-| 1 | `coolify_tag` | `POST /tags`, `PATCH/DELETE /tags/{uuid}`, list `GET /tags` | **Done (2026-11-30)**, facts in AGENTS.md "Tags". |
+| 1 | `coolify_tag` | `POST /tags`, `PATCH/DELETE /tags/{uuid}`, list `GET /tags` | **Done (2026-11-30)**, facts in `internal/tag/AGENTS.md` "Tags". |
 | 2 | Tags of applications, databases, services | `POST /<kind>/{uuid}/tags`, `DELETE /<kind>/{uuid}/tags/{tag_uuid}`, list | **Done (2026-11-30)**: a `tags` set on the resources (decided with the user; no attachment resources). |
-| 3 | `coolify_s3_storage` **(done 2026-12-01; types s3/sftp/ftps/webdav, facts in AGENTS.md)** | `GET/POST /s3-storages`, `GET/PATCH/DELETE /s3-storages/{uuid}`, `POST .../validate` | Required `name, endpoint, key`; `secret` is a secret (Sensitive + `secret_wo`). Needed for database backups. `validate` is an action. |
+| 3 | `coolify_s3_storage` **(done 2026-12-01; types s3/sftp/ftps/webdav, facts in `internal/s3storage/AGENTS.md`)** | `GET/POST /s3-storages`, `GET/PATCH/DELETE /s3-storages/{uuid}`, `POST .../validate` | Required `name, endpoint, key`; `secret` is a secret (Sensitive + `secret_wo`). Needed for database backups. `validate` is an action. |
 | 4 | `coolify_github_app` **(done 2026-12-01)** | `GET/POST /github-apps`, `PATCH/DELETE /github-apps/{github_app_id}` | The id is an **integer** `github_app_id` (AGENTS.md quirk 8). Required `name, html_url, app_id, installation_id, client_id, client_secret, private_key_uuid`; secrets `client_secret`, `webhook_secret`. No single GET: read from the list. |
 | 5 | `coolify_gitlab_app` **(done 2026-12-01)** | `GET/POST /gitlab-apps`, `PATCH/DELETE /gitlab-apps/{gitlab_app_id}` | Integer id. Secrets `client_secret`, `webhook_token`. |
 | 6 | `coolify_application_storage`, `coolify_database_storage`, `coolify_service_storage` **(done 2026-12-01)** | `GET/POST/PATCH /<kind>/{uuid}/storages`, `DELETE .../storages/{storage_uuid}` | Volumes and file mounts. Create needs `type, mount_path`; `content` for files. PATCH has no id in the path: check how the controller finds the storage. |
