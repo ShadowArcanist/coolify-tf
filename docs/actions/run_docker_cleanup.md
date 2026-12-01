@@ -4,7 +4,7 @@ page_title: "coolify_run_docker_cleanup Action - coolify"
 subcategory: ""
 description: |-
   Runs the Docker cleanup of a server now, like Cleanup Now in Coolify (POST /servers/{uuid}/docker-cleanup/run): it removes unused Docker images and build cache. The cleanup runs in the background.
-  Run it with terraform apply -invoke=action.coolify_run_docker_cleanup.<name> or an action_trigger in the lifecycle block of a resource.
+  Run it with terraform apply -invoke=action.coolify_run_docker_cleanup.<name> or an action_trigger in the lifecycle block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no action blocks yet.
   Needs an API token with the write and deploy permissions.
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Runs the Docker cleanup of a server now, like **Cleanup Now** in Coolify (`POST /servers/{uuid}/docker-cleanup/run`): it removes unused Docker images and build cache. The cleanup runs in the background.
 
-Run it with `terraform apply -invoke=action.coolify_run_docker_cleanup.<name>` or an `action_trigger` in the `lifecycle` block of a resource.
+Run it with `terraform apply -invoke=action.coolify_run_docker_cleanup.<name>` or an `action_trigger` in the `lifecycle` block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no `action` blocks yet.
 
 Needs an API token with the **write** and **deploy** permissions.
 

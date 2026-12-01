@@ -3,14 +3,14 @@
 page_title: "coolify_deploy Action - coolify"
 subcategory: ""
 description: |-
-  Deploys applications, services and databases, like the Deploy button in Coolify (POST /deploy). Run it with terraform apply -invoke=action.coolify_deploy.<name>, or after a change with an action_trigger in the lifecycle block of a resource. Resources never deploy on their own.
+  Deploys applications, services and databases, like the Deploy button in Coolify (POST /deploy). Run it with terraform apply -invoke=action.coolify_deploy.<name>, or after a change with an action_trigger in the lifecycle block of a resource. Resources never deploy on their own. Actions need Terraform 1.14 or newer: OpenTofu has no action blocks yet.
   Needs an API token with the deploy permission (or root). With wait, the action also reads the deployments (read).
   Coolify skips the deploy of an application when a deployment of the same commit is already queued or in progress. Coolify v4.7 and newer answer with that deployment, and wait waits for it; older versions do not, so the action warns and does not wait for it.
 ---
 
 # coolify_deploy (Action)
 
-Deploys applications, services and databases, like the **Deploy** button in Coolify (`POST /deploy`). Run it with `terraform apply -invoke=action.coolify_deploy.<name>`, or after a change with an `action_trigger` in the `lifecycle` block of a resource. Resources never deploy on their own.
+Deploys applications, services and databases, like the **Deploy** button in Coolify (`POST /deploy`). Run it with `terraform apply -invoke=action.coolify_deploy.<name>`, or after a change with an `action_trigger` in the `lifecycle` block of a resource. Resources never deploy on their own. Actions need Terraform 1.14 or newer: OpenTofu has no `action` blocks yet.
 
 Needs an API token with the **deploy** permission (or root). With `wait`, the action also reads the deployments (`read`).
 

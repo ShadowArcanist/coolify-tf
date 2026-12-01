@@ -4,7 +4,7 @@ page_title: "coolify_stop Action - coolify"
 subcategory: ""
 description: |-
   Stops an application, a service or a database, like the Stop button in Coolify. Coolify stops it in the background. A service or database that is already stopped gives a warning, not an error.
-  Run it with terraform apply -invoke=action.coolify_stop.<name> or an action_trigger in the lifecycle block of a resource.
+  Run it with terraform apply -invoke=action.coolify_stop.<name> or an action_trigger in the lifecycle block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no action blocks yet.
   Needs an API token with the deploy permission (or root).
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Stops an application, a service or a database, like the **Stop** button in Coolify. Coolify stops it in the background. A service or database that is already stopped gives a warning, not an error.
 
-Run it with `terraform apply -invoke=action.coolify_stop.<name>` or an `action_trigger` in the `lifecycle` block of a resource.
+Run it with `terraform apply -invoke=action.coolify_stop.<name>` or an `action_trigger` in the `lifecycle` block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no `action` blocks yet.
 
 Needs an API token with the **deploy** permission (or root).
 

@@ -4,7 +4,7 @@ page_title: "coolify_validate_server Action - coolify"
 subcategory: ""
 description: |-
   Starts the validation of a server, like Validate Server in Coolify (POST /servers/{uuid}/validate): Coolify connects over SSH and checks the operating system, the prerequisites and Docker. The validation runs in the background, so the action ends when it has started; the result shows in is_reachable and is_usable of coolify_server and the coolify_server data source after the next refresh. coolify_server can also validate on create with instant_validate.
-  Run it with terraform apply -invoke=action.coolify_validate_server.<name> or an action_trigger in the lifecycle block of a resource.
+  Run it with terraform apply -invoke=action.coolify_validate_server.<name> or an action_trigger in the lifecycle block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no action blocks yet.
   Needs an API token with the write permission; with install = true also deploy.
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Starts the validation of a server, like **Validate Server** in Coolify (`POST /servers/{uuid}/validate`): Coolify connects over SSH and checks the operating system, the prerequisites and Docker. The validation runs in the background, so the action ends when it has started; the result shows in `is_reachable` and `is_usable` of `coolify_server` and the `coolify_server` data source after the next refresh. `coolify_server` can also validate on create with `instant_validate`.
 
-Run it with `terraform apply -invoke=action.coolify_validate_server.<name>` or an `action_trigger` in the `lifecycle` block of a resource.
+Run it with `terraform apply -invoke=action.coolify_validate_server.<name>` or an `action_trigger` in the `lifecycle` block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no `action` blocks yet.
 
 Needs an API token with the **write** permission; with `install = true` also **deploy**.
 

@@ -122,7 +122,8 @@ func parentAttributes(attributes map[string]schema.Attribute, kinds ...string) a
 
 // usage is the paragraph about running an action, for its description.
 func usage(name string) string {
-	return "\n\nRun it with `terraform apply -invoke=action.coolify_" + name + ".<name>` or an `action_trigger` in the `lifecycle` block of a resource."
+	return "\n\nRun it with `terraform apply -invoke=action.coolify_" + name + ".<name>` or an `action_trigger` in the `lifecycle` block of a resource. " +
+		"Actions need Terraform 1.14 or newer: OpenTofu has no `action` blocks yet."
 }
 
 // done reports the message of a request that worked as progress, or its error.

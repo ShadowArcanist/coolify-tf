@@ -4,7 +4,7 @@ page_title: "coolify_restart_proxy Action - coolify"
 subcategory: ""
 description: |-
   Restarts the proxy (Traefik or Caddy) of a server, like Restart Proxy in Coolify (POST /servers/{uuid}/proxy/restart), for example after a change of coolify_server_proxy. Coolify refuses it while the server is not validated ("Server is not functional."). The restart runs in the background.
-  Run it with terraform apply -invoke=action.coolify_restart_proxy.<name> or an action_trigger in the lifecycle block of a resource.
+  Run it with terraform apply -invoke=action.coolify_restart_proxy.<name> or an action_trigger in the lifecycle block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no action blocks yet.
   Needs an API token with the deploy permission.
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Restarts the proxy (Traefik or Caddy) of a server, like **Restart Proxy** in Coolify (`POST /servers/{uuid}/proxy/restart`), for example after a change of `coolify_server_proxy`. Coolify refuses it while the server is not validated ("Server is not functional."). The restart runs in the background.
 
-Run it with `terraform apply -invoke=action.coolify_restart_proxy.<name>` or an `action_trigger` in the `lifecycle` block of a resource.
+Run it with `terraform apply -invoke=action.coolify_restart_proxy.<name>` or an `action_trigger` in the `lifecycle` block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no `action` blocks yet.
 
 Needs an API token with the **deploy** permission.
 

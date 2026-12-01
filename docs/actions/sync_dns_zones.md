@@ -4,7 +4,7 @@ page_title: "coolify_sync_dns_zones Action - coolify"
 subcategory: ""
 description: |-
   Reads the DNS zones of a Cloudflare integration token again (POST /security/integration-tokens/{uuid}/sync-zones), for example after the token got access to a new zone. The coolify_dns_zone data source and DNS records see the zones after it.
-  Run it with terraform apply -invoke=action.coolify_sync_dns_zones.<name> or an action_trigger in the lifecycle block of a resource.
+  Run it with terraform apply -invoke=action.coolify_sync_dns_zones.<name> or an action_trigger in the lifecycle block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no action blocks yet.
   Needs Coolify v4.6 and an API token with the write permission.
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Reads the DNS zones of a Cloudflare integration token again (`POST /security/integration-tokens/{uuid}/sync-zones`), for example after the token got access to a new zone. The `coolify_dns_zone` data source and DNS records see the zones after it.
 
-Run it with `terraform apply -invoke=action.coolify_sync_dns_zones.<name>` or an `action_trigger` in the `lifecycle` block of a resource.
+Run it with `terraform apply -invoke=action.coolify_sync_dns_zones.<name>` or an `action_trigger` in the `lifecycle` block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no `action` blocks yet.
 
 Needs Coolify v4.6 and an API token with the **write** permission.
 

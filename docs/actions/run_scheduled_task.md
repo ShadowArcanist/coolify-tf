@@ -4,7 +4,7 @@ page_title: "coolify_run_scheduled_task Action - coolify"
 subcategory: ""
 description: |-
   Runs a scheduled task of an application or service now (POST /<applications|services>/{uuid}/scheduled-tasks/{task_uuid}/execute). The task runs in the background.
-  Run it with terraform apply -invoke=action.coolify_run_scheduled_task.<name> or an action_trigger in the lifecycle block of a resource.
+  Run it with terraform apply -invoke=action.coolify_run_scheduled_task.<name> or an action_trigger in the lifecycle block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no action blocks yet.
   Needs an API token with the deploy permission.
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Runs a scheduled task of an application or service now (`POST /<applications|services>/{uuid}/scheduled-tasks/{task_uuid}/execute`). The task runs in the background.
 
-Run it with `terraform apply -invoke=action.coolify_run_scheduled_task.<name>` or an `action_trigger` in the `lifecycle` block of a resource.
+Run it with `terraform apply -invoke=action.coolify_run_scheduled_task.<name>` or an `action_trigger` in the `lifecycle` block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no `action` blocks yet.
 
 Needs an API token with the **deploy** permission.
 

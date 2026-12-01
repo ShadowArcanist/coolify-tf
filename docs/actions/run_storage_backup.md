@@ -4,7 +4,7 @@ page_title: "coolify_run_storage_backup Action - coolify"
 subcategory: ""
 description: |-
   Runs the backup schedule of a persistent storage now (POST /<applications|services|databases>/{uuid}/storages/{storage_uuid}/backups/run). The backup runs in the background.
-  Run it with terraform apply -invoke=action.coolify_run_storage_backup.<name> or an action_trigger in the lifecycle block of a resource.
+  Run it with terraform apply -invoke=action.coolify_run_storage_backup.<name> or an action_trigger in the lifecycle block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no action blocks yet.
   Needs an API token with the write and deploy permissions.
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Runs the backup schedule of a persistent storage now (`POST /<applications|services|databases>/{uuid}/storages/{storage_uuid}/backups/run`). The backup runs in the background.
 
-Run it with `terraform apply -invoke=action.coolify_run_storage_backup.<name>` or an `action_trigger` in the `lifecycle` block of a resource.
+Run it with `terraform apply -invoke=action.coolify_run_storage_backup.<name>` or an `action_trigger` in the `lifecycle` block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no `action` blocks yet.
 
 Needs an API token with the **write** and **deploy** permissions.
 

@@ -4,7 +4,7 @@ page_title: "coolify_start Action - coolify"
 subcategory: ""
 description: |-
   Starts an application, a service or a database, like the Start button in Coolify. For an application this queues a deployment (the same as coolify_deploy). A service or database that is already running gives a warning, not an error.
-  Run it with terraform apply -invoke=action.coolify_start.<name> or an action_trigger in the lifecycle block of a resource.
+  Run it with terraform apply -invoke=action.coolify_start.<name> or an action_trigger in the lifecycle block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no action blocks yet.
   Needs an API token with the deploy permission (or root).
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Starts an application, a service or a database, like the **Start** button in Coolify. For an application this queues a deployment (the same as `coolify_deploy`). A service or database that is already running gives a warning, not an error.
 
-Run it with `terraform apply -invoke=action.coolify_start.<name>` or an `action_trigger` in the `lifecycle` block of a resource.
+Run it with `terraform apply -invoke=action.coolify_start.<name>` or an `action_trigger` in the `lifecycle` block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no `action` blocks yet.
 
 Needs an API token with the **deploy** permission (or root).
 

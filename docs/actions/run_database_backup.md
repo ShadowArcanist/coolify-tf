@@ -4,7 +4,7 @@ page_title: "coolify_run_database_backup Action - coolify"
 subcategory: ""
 description: |-
   Runs a scheduled database backup now, like Backup Now in Coolify. Coolify has no route for it: the action sends backup_now in an update of the backup (PATCH /databases/{uuid}/backups/{scheduled_backup_uuid}), which changes nothing else. The backup runs in the background.
-  Run it with terraform apply -invoke=action.coolify_run_database_backup.<name> or an action_trigger in the lifecycle block of a resource.
+  Run it with terraform apply -invoke=action.coolify_run_database_backup.<name> or an action_trigger in the lifecycle block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no action blocks yet.
   Needs an API token with the write and deploy permissions.
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Runs a scheduled database backup now, like **Backup Now** in Coolify. Coolify has no route for it: the action sends `backup_now` in an update of the backup (`PATCH /databases/{uuid}/backups/{scheduled_backup_uuid}`), which changes nothing else. The backup runs in the background.
 
-Run it with `terraform apply -invoke=action.coolify_run_database_backup.<name>` or an `action_trigger` in the `lifecycle` block of a resource.
+Run it with `terraform apply -invoke=action.coolify_run_database_backup.<name>` or an `action_trigger` in the `lifecycle` block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no `action` blocks yet.
 
 Needs an API token with the **write** and **deploy** permissions.
 

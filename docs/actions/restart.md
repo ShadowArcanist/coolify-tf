@@ -4,7 +4,7 @@ page_title: "coolify_restart Action - coolify"
 subcategory: ""
 description: |-
   Restarts an application, a service or a database, like the Restart button in Coolify. An application restarts with a deployment that does not build again; services and databases restart in the background.
-  Run it with terraform apply -invoke=action.coolify_restart.<name> or an action_trigger in the lifecycle block of a resource.
+  Run it with terraform apply -invoke=action.coolify_restart.<name> or an action_trigger in the lifecycle block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no action blocks yet.
   Needs an API token with the deploy permission (or root).
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Restarts an application, a service or a database, like the **Restart** button in Coolify. An application restarts with a deployment that does not build again; services and databases restart in the background.
 
-Run it with `terraform apply -invoke=action.coolify_restart.<name>` or an `action_trigger` in the `lifecycle` block of a resource.
+Run it with `terraform apply -invoke=action.coolify_restart.<name>` or an `action_trigger` in the `lifecycle` block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no `action` blocks yet.
 
 Needs an API token with the **deploy** permission (or root).
 
