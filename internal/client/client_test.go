@@ -343,6 +343,12 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"updateGithubApp", UpdateGithubAppRequest{}},
 		{"create-gitlab-app", CreateGitlabAppRequest{}},
 		{"updateGitlabApp", UpdateGitlabAppRequest{}},
+		{"create-storage-by-application-uuid", CreateStorageRequest{}},
+		{"create-storage-by-database-uuid", CreateStorageRequest{}},
+		{"create-storage-by-service-uuid", CreateServiceStorageRequest{}},
+		{"update-storage-by-application-uuid", UpdateStorageRequest{}},
+		{"update-storage-by-database-uuid", UpdateStorageRequest{}},
+		{"update-storage-by-service-uuid", UpdateStorageRequest{}},
 	} {
 		allowed := specRequestFields(t, c.opID)
 		for _, field := range jsonFields(reflect.TypeOf(c.req)) {
@@ -373,6 +379,13 @@ var specMissingFields = map[string][]string{
 	"update-env-by-database-uuid": {"comment"},
 	"create-env-by-service-uuid":  {"comment"},
 	"update-env-by-service-uuid":  {"comment"},
+	// $allAllowedFields and the validator of create_storage (host file mounts):
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L5917
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L4569
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServicesController.php#L2588
+	"create-storage-by-application-uuid": {"is_host_file"},
+	"create-storage-by-database-uuid":    {"is_host_file"},
+	"create-storage-by-service-uuid":     {"is_host_file"},
 }
 
 func specRequestFields(t *testing.T, operationID string) map[string]bool {
