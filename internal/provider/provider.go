@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/coollabsio/coolify-terraform/internal/actions"
 	"github.com/coollabsio/coolify-terraform/internal/application"
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/cloud"
@@ -33,6 +34,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/storage"
 	"github.com/coollabsio/coolify-terraform/internal/tag"
 	"github.com/coollabsio/coolify-terraform/internal/team"
+	"github.com/hashicorp/terraform-plugin-framework/action"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -49,7 +51,10 @@ const (
 	EnvDevkitRun     = "DEVKIT_RUN"
 )
 
-var _ provider.Provider = &CoolifyProvider{}
+var (
+	_ provider.Provider            = &CoolifyProvider{}
+	_ provider.ProviderWithActions = &CoolifyProvider{}
+)
 
 // CoolifyProvider defines the provider implementation.
 type CoolifyProvider struct {
@@ -192,6 +197,7 @@ func (p *CoolifyProvider) Configure(ctx context.Context, req provider.ConfigureR
 
 	resp.DataSourceData = c
 	resp.ResourceData = c
+	resp.ActionData = c
 }
 
 // isLoopback reports whether host is this machine, where http does not leave the host.
@@ -313,6 +319,19 @@ func (p *CoolifyProvider) DataSources(ctx context.Context) []func() datasource.D
 		cloudserver.NewHostingerTemplatesDataSource,
 		cloudserver.NewHostingerSSHKeysDataSource,
 		cloudserver.NewHostingerPostInstallScriptsDataSource,
+	}
+}
+
+// Actions are operations that Terraform runs only when the user asks (Terraform >= 1.14).
+func (p *CoolifyProvider) Actions(ctx context.Context) []func() action.Action {
+	return []func() action.Action{
+		actions.NewDeployAction,
+		actions.NewStartAction,
+		actions.NewStopAction,
+		actions.NewRestartAction,
+		actions.NewValidateServerAction,
+		actions.NewValidateS3StorageAction,
+		actions.NewValidateCloudTokenAction,
 	}
 }
 

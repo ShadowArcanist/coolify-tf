@@ -1,0 +1,209 @@
+package actions_test
+
+import (
+	"fmt"
+	"regexp"
+	"testing"
+
+	"github.com/coollabsio/coolify-terraform/internal/acctest"
+	"github.com/coollabsio/coolify-terraform/internal/actions"
+	"github.com/coollabsio/coolify-terraform/internal/emulator"
+	tfacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
+	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+)
+
+func TestAccDeploy_uuids(t *testing.T)      { accDeployTest(t, testDeployUUIDs) }
+func TestAccDeploy_tags(t *testing.T)       { accDeployTest(t, testDeployTags) }
+func TestAccDeploy_notFound(t *testing.T)   { accDeployTest(t, testDeployNotFound) }
+func TestAccDeploy_noDeploy(t *testing.T)   { accNoDeployTest(t, testDeployNoDeploy) }
+func TestAccDeploy_validation(t *testing.T) { accTest(t, testDeployValidation) }
+
+func TestDeploy_uuids(t *testing.T)      { emulatorTest(t, testDeployUUIDs, true, false) }
+func TestDeploy_tags(t *testing.T)       { emulatorTest(t, testDeployTags, true, false) }
+func TestDeploy_notFound(t *testing.T)   { emulatorTest(t, testDeployNotFound, true, false) }
+func TestDeploy_noDeploy(t *testing.T)   { emulatorTest(t, testDeployNoDeploy, false, true) }
+func TestDeploy_validation(t *testing.T) { emulatorTest(t, testDeployValidation, false, false) }
+
+func TestDeploy_failed(t *testing.T) {
+	emu := acctest.NewDestinationTestEmulator(t)
+	emu.AllowDeploy()
+	emu.FailDeployments()
+	testDeployEnds(t, `wait = true`, "deployment .* ended with status failed")
+}
+
+func TestDeploy_timeout(t *testing.T) {
+	emu := acctest.NewDestinationTestEmulator(t)
+	emu.AllowDeploy()
+	emu.StallDeployments()
+	testDeployEnds(t, "wait    = true\n    timeout = 1", `deployment .* did not finish within 1s \(last status\s+"in_progress"\)`)
+}
+
+// testDeployEnds deploys an application and expects the error.
+func testDeployEnds(t *testing.T, options, err string) {
+	actions.FastPolling(t)
+	tfresource.UnitTest(t, actionTestCase(t, tfresource.TestStep{
+		Config:      deployAppConfig(tfacctest.RandomWithPrefix("tfacc"), options),
+		ExpectError: regexp.MustCompile(err),
+	}))
+}
+
+// deployAppConfig is an application that deploys itself after its create (the action_trigger
+// that users write).
+func deployAppConfig(project, options string) string {
+	return acctest.ApplicationConfig(project, acctest.NginxBlock("")+`
+  lifecycle {
+    action_trigger {
+      events  = [after_create]
+      actions = [action.coolify_deploy.test]
+    }
+  }
+`) + fmt.Sprintf(`
+action "coolify_deploy" "test" {
+  config {
+    uuids = [coolify_application.test.uuid]
+    %s
+  }
+}
+`, options)
+}
+
+// appAndDatabaseConfig places an application and a PostgreSQL database; extra follows.
+func appAndDatabaseConfig(project, extra string) string {
+	return acctest.ApplicationConfig(project, acctest.NginxBlock("")) + `
+resource "coolify_postgresql" "test" {
+  project_uuid     = coolify_project.test.uuid
+  environment_uuid = data.coolify_project_environment.production.uuid
+  server_uuid      = data.coolify_server.localhost.uuid
+  destination_uuid = data.coolify_server_destination.default.uuid
+}
+` + extra
+}
+
+// testDeployUUIDs: an application and a database by uuid, with force, waiting for the application.
+func testDeployUUIDs(t *testing.T, emu *emulator.Emulator) tfresource.TestCase {
+	return actionTestCase(t, tfresource.TestStep{
+		Config: appAndDatabaseConfig(tfacctest.RandomWithPrefix("tfacc"), `
+action "coolify_deploy" "test" {
+  config {
+    uuids = [coolify_application.test.uuid, coolify_postgresql.test.uuid]
+    force = true
+    wait  = true
+  }
+}
+
+resource "terraform_data" "deploy" {
+  input = [coolify_application.test.uuid, coolify_postgresql.test.uuid]
+  lifecycle {
+    action_trigger {
+      events  = [after_create]
+      actions = [action.coolify_deploy.test]
+    }
+  }
+}
+`),
+		Check: tfresource.ComposeTestCheckFunc(
+			checkOperations(emu,
+				op("deploy applications/%s force", "coolify_application.test.uuid"),
+				op("deploy databases/%s force", "coolify_postgresql.test.uuid")),
+			checkDeploymentStatus(emu, "coolify_application.test.uuid", "finished"),
+		),
+	})
+}
+
+// checkDeploymentStatus expects the status of the application's last deployment in the emulator.
+func checkDeploymentStatus(emu *emulator.Emulator, addr, want string) tfresource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		if emu == nil {
+			return nil
+		}
+		uuid, err := stateValue(s, addr)
+		if err != nil {
+			return err
+		}
+		if got := emu.DeploymentStatus(uuid); got != want {
+			return fmt.Errorf("deployment status of %s = %q, want %q", uuid, got, want)
+		}
+		return nil
+	}
+}
+
+// testDeployTags: the applications with a tag, waiting for them.
+func testDeployTags(t *testing.T, emu *emulator.Emulator) tfresource.TestCase {
+	prefix := tfacctest.RandomWithPrefix("tfacc")
+	return actionTestCase(t, tfresource.TestStep{
+		Config: acctest.ApplicationConfig(prefix, acctest.NginxBlock("")+"  tags = [coolify_tag.test.name]\n") + fmt.Sprintf(`
+resource "coolify_tag" "test" {
+  name = %q
+}
+
+action "coolify_deploy" "test" {
+  config {
+    tags = [coolify_tag.test.name]
+    wait = true
+  }
+}
+
+resource "terraform_data" "deploy" {
+  input = coolify_application.test.uuid
+  lifecycle {
+    action_trigger {
+      events  = [after_create]
+      actions = [action.coolify_deploy.test]
+    }
+  }
+}
+`, prefix+"-deploy"),
+		Check: tfresource.ComposeTestCheckFunc(
+			checkOperations(emu, op("deploy applications/%s", "coolify_application.test.uuid")),
+			checkDeploymentStatus(emu, "coolify_application.test.uuid", "finished"),
+		),
+	})
+}
+
+// testDeployNotFound: a uuid that Coolify does not find fails the action, also next to one it
+// deploys.
+func testDeployNotFound(t *testing.T, emu *emulator.Emulator) tfresource.TestCase {
+	return actionTestCase(t, tfresource.TestStep{
+		Config: acctest.ApplicationConfig(tfacctest.RandomWithPrefix("tfacc"), acctest.NginxBlock("")+`
+  lifecycle {
+    action_trigger {
+      events  = [after_create]
+      actions = [action.coolify_deploy.test]
+    }
+  }
+`) + `
+action "coolify_deploy" "test" {
+  config {
+    uuids = [coolify_application.test.uuid, "tfacc-missing"]
+  }
+}
+`,
+		ExpectError: acctest.ErrorText(`Coolify found no application, service or database with the uuid "tfacc-missing".`),
+	})
+}
+
+// testDeployNoDeploy: a token without the deploy permission gets a clear error.
+func testDeployNoDeploy(t *testing.T, emu *emulator.Emulator) tfresource.TestCase {
+	return actionTestCase(t, tfresource.TestStep{
+		Config:      deployAppConfig(tfacctest.RandomWithPrefix("tfacc"), ""),
+		ExpectError: acctest.ErrorText("Missing required permissions: deploy The API token of the provider needs the deploy permission"),
+	})
+}
+
+// testDeployValidation: plan-time checks of the configuration.
+func testDeployValidation(t *testing.T, emu *emulator.Emulator) tfresource.TestCase {
+	step := func(config, err string) tfresource.TestStep {
+		return tfresource.TestStep{Config: validationConfig("coolify_deploy", config), PlanOnly: true, ExpectError: regexp.MustCompile(err)}
+	}
+	return actionTestCase(t,
+		step(`force = true`, "Exactly one of these attributes must be configured"),
+		step("uuids = [\"a\"]\n    tags = [\"b\"]", "Exactly one of these attributes must be configured"),
+		step(`uuids = []`, "list must contain at least 1 elements"),
+		step(`uuids = ["a", "a"]`, "This attribute contains duplicate values"),
+		step(`tags = ["a,b"]`, "must not contain a comma"),
+		step("uuids = [\"a\"]\n    wait = true\n    timeout = 0", "value must be at least 1"),
+		// A valid configuration plans (and configures the provider, which reads the version).
+		tfresource.TestStep{Config: validationConfig("coolify_deploy", `uuids = ["a"]`), PlanOnly: true, ExpectNonEmptyPlan: true},
+	)
+}
