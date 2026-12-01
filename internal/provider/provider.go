@@ -332,6 +332,13 @@ func (p *CoolifyProvider) Actions(ctx context.Context) []func() action.Action {
 		actions.NewValidateServerAction,
 		actions.NewValidateS3StorageAction,
 		actions.NewValidateCloudTokenAction,
+		actions.NewRunDatabaseBackupAction,
+		actions.NewRunScheduledTaskAction,
+		actions.NewRunDockerCleanupAction,
+		actions.NewRunStorageBackupAction,
+		actions.NewRestartProxyAction,
+		actions.NewSyncDNSZonesAction,
+		actions.NewImportSecretManagerKeysAction,
 	}
 }
 
