@@ -1,7 +1,8 @@
 name: Nightly
 
-# Every night, and by hand: the acceptance tests against the newest Coolify release (the CI
-# workflow uses fixed ones) with many random inputs, a long fuzz round, and the check for known
+# Every night, and by hand: the acceptance tests against the newest Coolify release and, when
+# there is a newer one, the newest pre-release (the CI workflow uses fixed releases), with many
+# random inputs, a long fuzz round, and the check for known
 # vulnerabilities. A failure here shows early that a new Coolify release changed something that
 # the provider needs, that the random or fuzz tests found a new case, or that a new advisory
 # affects a dependency. It does not block a push or a release. No job uses a secret.
@@ -30,24 +31,34 @@ jobs:
     runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
     timeout-minutes: 5
     outputs:
-      tag: ${{ steps.release.outputs.tag }}
-      commit: ${{ steps.release.outputs.commit }}
+      versions: ${{ steps.release.outputs.versions }}
     steps:
-      # The newest release that is not a pre-release, and the commit of its tag.
-      - name: Find the release
+      # The newest release, and the newest pre-release (beta, rc) when it is newer than that
+      # release, each as {"version": tag, "commit": commit of the tag}. The pre-release run shows
+      # early what a coming Coolify version breaks (todo/14-coolify-versions.md).
+      - name: Find the releases
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="$(gh api repos/coollabsio/coolify/releases/latest --jq .tag_name)"
-          commit="$(gh api "repos/coollabsio/coolify/commits/$tag" --jq .sha)"
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$commit" =~ ^[0-9a-f]{40}$ ]]
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "Coolify $tag ($commit)" >> "$GITHUB_STEP_SUMMARY"
+          release() {
+            local tag="$1" commit
+            commit="$(gh api "repos/coollabsio/coolify/commits/$tag" --jq .sha)"
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ && "$commit" =~ ^[0-9a-f]{40}$ ]]
+            echo "{\"version\":\"$tag\",\"commit\":\"$commit\"}"
+          }
+          latest="$(gh api repos/coollabsio/coolify/releases/latest --jq .tag_name)"
+          newest="$(gh api 'repos/coollabsio/coolify/releases?per_page=20' --jq '[.[] | select(.draft | not)][0] | select(.prerelease) | .tag_name')"
+          versions="$(release "$latest")"
+          echo "Coolify $latest" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$newest" ]; then
+            versions="$versions,$(release "$newest")"
+            echo "Coolify pre-release $newest" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "versions=[$versions]" >> "$GITHUB_OUTPUT"
 
   acceptance:
-    name: Acceptance tests (${{ matrix.group }}, newest Coolify)
+    name: Acceptance tests (${{ matrix.group }}, Coolify ${{ matrix.coolify.version }})
     needs: newest
     permissions:
       contents: read
@@ -57,6 +68,7 @@ jobs:
       fail-fast: false
       matrix:
         group: [databases, apps, env, services, rest, full]
+        coolify: ${{ fromJSON(needs.newest.outputs.versions) }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7.0.1
@@ -77,8 +89,8 @@ jobs:
 
       - name: Start Coolify
         env:
-          VERSION: ${{ needs.newest.outputs.tag }}
-          COMMIT: ${{ needs.newest.outputs.commit }}
+          VERSION: ${{ matrix.coolify.version }}
+          COMMIT: ${{ matrix.coolify.commit }}
           GROUP: ${{ matrix.group }}
         run: |
           mode=""
