@@ -3,10 +3,11 @@ package emulator
 import (
 	"encoding/base64"
 	"fmt"
-	"github.com/coollabsio/coolify-terraform/internal/client"
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/coollabsio/coolify-terraform/internal/client"
 )
 
 // Databases copy create_database (PostgreSQL and Redis), database_by_uuid, update_by_uuid and

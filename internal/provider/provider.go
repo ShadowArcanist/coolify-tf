@@ -10,7 +10,15 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/coollabsio/coolify-terraform/internal/application"
 	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/coollabsio/coolify-terraform/internal/database"
+	"github.com/coollabsio/coolify-terraform/internal/env"
+	"github.com/coollabsio/coolify-terraform/internal/privatekey"
+	"github.com/coollabsio/coolify-terraform/internal/project"
+	"github.com/coollabsio/coolify-terraform/internal/server"
+	"github.com/coollabsio/coolify-terraform/internal/service"
+	"github.com/coollabsio/coolify-terraform/internal/tag"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -183,40 +191,40 @@ func isLoopback(host string) bool {
 
 func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
-		NewProjectResource,
-		NewPrivateKeyResource,
-		NewProjectEnvironmentResource,
-		NewServerResource,
-		NewServerDestinationResource,
-		NewApplicationResource,
-		NewPostgresqlResource,
-		NewRedisResource,
-		NewKeydbResource,
-		NewDragonflyResource,
-		NewMysqlResource,
-		NewMariadbResource,
-		NewMongodbResource,
-		NewClickhouseResource,
-		NewSqliteResource,
-		NewServiceResource,
-		NewApplicationEnvResource,
-		NewDatabaseEnvResource,
-		NewServiceEnvResource,
-		NewTeamEnvResource,
-		NewProjectEnvResource,
-		NewProjectEnvironmentEnvResource,
-		NewServerEnvResource,
-		NewTagResource,
+		project.NewProjectResource,
+		privatekey.NewPrivateKeyResource,
+		project.NewProjectEnvironmentResource,
+		server.NewServerResource,
+		server.NewServerDestinationResource,
+		application.NewApplicationResource,
+		database.NewPostgresqlResource,
+		database.NewRedisResource,
+		database.NewKeydbResource,
+		database.NewDragonflyResource,
+		database.NewMysqlResource,
+		database.NewMariadbResource,
+		database.NewMongodbResource,
+		database.NewClickhouseResource,
+		database.NewSqliteResource,
+		service.NewServiceResource,
+		env.NewApplicationEnvResource,
+		env.NewDatabaseEnvResource,
+		env.NewServiceEnvResource,
+		env.NewTeamEnvResource,
+		env.NewProjectEnvResource,
+		env.NewProjectEnvironmentEnvResource,
+		env.NewServerEnvResource,
+		tag.NewTagResource,
 	}
 }
 
 func (p *CoolifyProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
-		NewProjectDataSource,
-		NewProjectEnvironmentDataSource,
-		NewPrivateKeyDataSource,
-		NewServerDataSource,
-		NewServerDestinationDataSource,
+		project.NewProjectDataSource,
+		project.NewProjectEnvironmentDataSource,
+		privatekey.NewPrivateKeyDataSource,
+		server.NewServerDataSource,
+		server.NewServerDestinationDataSource,
 	}
 }
 

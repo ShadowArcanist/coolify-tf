@@ -1,0 +1,101 @@
+package acctest
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/pem"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/coollabsio/coolify-terraform/internal/emulator"
+	"github.com/coollabsio/coolify-terraform/internal/provider"
+	"golang.org/x/crypto/ssh"
+)
+
+// TestKey is a new Ed25519 key with the public key and fingerprint that Coolify must show.
+type TestKey struct {
+	Private, Public, Fingerprint string
+}
+
+// NewTestKey makes a new Ed25519 key.
+func NewTestKey(t *testing.T) TestKey {
+	t.Helper()
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := ssh.MarshalPrivateKey(priv, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := signer.PublicKey()
+	return TestKey{
+		Private:     string(pem.EncodeToMemory(block)),
+		Public:      strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))),
+		Fingerprint: strings.TrimPrefix(ssh.FingerprintSHA256(pub), "SHA256:"),
+	}
+}
+
+const (
+	EnvTestSSHHost = "COOLIFY_TEST_SSH_HOST"
+	EnvTestSSHKey  = "COOLIFY_TEST_SSH_KEY"
+)
+
+// NewServerTestEmulator starts the emulator and gives the tests a host (a documentation
+// address: the emulator connects nowhere) and a new key.
+func NewServerTestEmulator(t *testing.T) *emulator.Emulator {
+	t.Helper()
+	emu := emulator.New(t)
+	t.Setenv(EnvTestSSHHost, "192.0.2.10")
+	t.Setenv(EnvTestSSHKey, base64.StdEncoding.EncodeToString([]byte(NewTestKey(t).Private)))
+	return emu
+}
+
+// ServerTarget returns the host and the private key of the test server.
+func ServerTarget(t *testing.T) (host, privateKey string) {
+	t.Helper()
+	host = os.Getenv(EnvTestSSHHost)
+	key, err := base64.StdEncoding.DecodeString(os.Getenv(EnvTestSSHKey))
+	if host == "" && os.Getenv("TF_ACC") == "" {
+		t.Skip("Acceptance tests skipped unless env 'TF_ACC' set") // the TestAcc* functions build their config first
+	}
+	if host == "" || err != nil || len(key) == 0 {
+		t.Fatalf("%s and %s (base64) must be set for server tests; .github/scripts/coolify-up.sh prints them", EnvTestSSHHost, EnvTestSSHKey)
+	}
+	return host, string(key)
+}
+
+// NewDestinationTestEmulator starts the emulator with the localhost server and the server test
+// target (for the test that needs a server that is not validated).
+func NewDestinationTestEmulator(t *testing.T) *emulator.Emulator {
+	t.Helper()
+	emu := NewServerTestEmulator(t)
+	emu.AddLocalhostServer()
+	return emu
+}
+
+// LocalhostServerUUID finds the server that Coolify runs on (ProductionSeeder names it
+// "localhost").
+func LocalhostServerUUID(t *testing.T) string {
+	t.Helper()
+	if os.Getenv("TF_ACC") == "" && os.Getenv(provider.EnvDevkitRun) != emulator.DevkitRun {
+		t.Skip("Acceptance tests skipped unless env 'TF_ACC' set") // the TestAcc* functions build their config first
+	}
+	servers, err := Client(t).ListServers(t.Context())
+	if err != nil {
+		t.Fatalf("listing servers to find localhost: %v", err)
+	}
+	for _, s := range servers {
+		if s.Name == "localhost" && s.IP == "host.docker.internal" {
+			return s.UUID
+		}
+	}
+	t.Fatal("no localhost server (name localhost, ip host.docker.internal) in Coolify")
+	return ""
+}
