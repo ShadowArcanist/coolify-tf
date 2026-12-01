@@ -19,9 +19,10 @@ import (
 
 // Data source tests of the cloud catalogs, per cloud: TestAcc<Cloud>Catalogs_<case> against a real
 // Coolify, Test<Cloud>Catalogs_<case> against the Coolify emulator (its catalogs are small fixed
-// lists). Coolify asks the cloud's API, so the acceptance tests need a real cloud token of the cloud
-// (acctest.CloudTarget) and skip without one. They buy nothing.
-//   - _basic: every catalog of the cloud gives a list; against the emulator, its exact values.
+// lists). Coolify asks the cloud's API, so the acceptance tests need a token of the cloud
+// (acctest.CloudTarget; CI: the fake clouds) and skip without one. They buy nothing.
+//   - _basic: every catalog of the cloud gives a list; against the emulator and the fake clouds of CI
+//     (acctest.FakeClouds, the same catalogs), their exact values: so the emulator answers as Coolify.
 //   - _notFound: a cloud token that the team does not have.
 
 type catalogCase struct {
@@ -136,25 +137,25 @@ var hostingerCatalogs = catalogCase{
 }
 
 func TestAccHetznerCatalogs_basic(t *testing.T) {
-	tfresource.Test(t, testCatalogsBasic(t, hetznerCatalogs, false))
+	tfresource.Test(t, testCatalogsBasic(t, hetznerCatalogs, acctest.FakeClouds()))
 }
 func TestAccHetznerCatalogs_notFound(t *testing.T) {
 	tfresource.Test(t, testCatalogsNotFound(t, hetznerCatalogs))
 }
 func TestAccDigitalOceanCatalogs_basic(t *testing.T) {
-	tfresource.Test(t, testCatalogsBasic(t, digitalOceanCatalogs, false))
+	tfresource.Test(t, testCatalogsBasic(t, digitalOceanCatalogs, acctest.FakeClouds()))
 }
 func TestAccDigitalOceanCatalogs_notFound(t *testing.T) {
 	tfresource.Test(t, testCatalogsNotFound(t, digitalOceanCatalogs))
 }
 func TestAccVultrCatalogs_basic(t *testing.T) {
-	tfresource.Test(t, testCatalogsBasic(t, vultrCatalogs, false))
+	tfresource.Test(t, testCatalogsBasic(t, vultrCatalogs, acctest.FakeClouds()))
 }
 func TestAccVultrCatalogs_notFound(t *testing.T) {
 	tfresource.Test(t, testCatalogsNotFound(t, vultrCatalogs))
 }
 func TestAccHostingerCatalogs_basic(t *testing.T) {
-	tfresource.Test(t, testCatalogsBasic(t, hostingerCatalogs, false))
+	tfresource.Test(t, testCatalogsBasic(t, hostingerCatalogs, acctest.FakeClouds()))
 }
 func TestAccHostingerCatalogs_notFound(t *testing.T) {
 	tfresource.Test(t, testCatalogsNotFound(t, hostingerCatalogs))
@@ -225,7 +226,7 @@ func catalogNames(c catalogCase) []string {
 	return names
 }
 
-// testCatalogsBasic reads every catalog of the cloud; exact checks the emulator's values.
+// testCatalogsBasic reads every catalog of the cloud; exact checks the values of fakeapis.Catalogs.
 func testCatalogsBasic(t *testing.T, c catalogCase, exact bool) tfresource.TestCase {
 	token := acctest.CloudTarget(t, c.cloud)
 	config := fmt.Sprintf(`

@@ -1,12 +1,14 @@
 package cloudserver_test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
 	"github.com/coollabsio/coolify-terraform/internal/client"
@@ -28,7 +30,9 @@ import (
 // against the Coolify emulator. The acceptance tests buy machines (money): they skip unless
 // COOLIFY_TEST_CLOUD_PROVIDER is the cloud, COOLIFY_TEST_CLOUD_TOKEN is set and
 // COOLIFY_TEST_CLOUD_SERVERS=1 (acctest.CloudServerTarget); the Coolify token then needs the deploy
-// permission (destroy deletes the machines). Hostinger never runs them: Coolify cannot cancel a VPS.
+// permission (destroy deletes the machines). Hostinger runs them only against the fake clouds of CI
+// (acctest.FakeClouds): Coolify cannot cancel a VPS. With the fake clouds a new machine is a real
+// server: _basic waits until Coolify validated it over SSH.
 
 // cloudCase is a cloud under test.
 type cloudCase struct {
@@ -291,10 +295,15 @@ func testValidation(t *testing.T, c cloudCase) {
 // target returns the cloud token and a new private key of a test that buys machines.
 func target(t *testing.T, c cloudCase) (token, key string) {
 	token = acctest.CloudServerTarget(t, c.cloud)
-	if !c.deleteFromProvider && os.Getenv(provider.EnvDevkitRun) != emulator.DevkitRun {
+	if !c.deleteFromProvider && !emulated() && !acctest.FakeClouds() {
 		t.Skipf("%s server tests run only against the emulator: Coolify cannot cancel a %s VPS", c.title, c.title)
 	}
 	return token, acctest.NewTestKey(t).Private
+}
+
+// emulated reports whether the test runs against the Coolify emulator.
+func emulated() bool {
+	return os.Getenv(provider.EnvDevkitRun) == emulator.DevkitRun
 }
 
 func testCloudServerConfig(c cloudCase, name, token, key, server string) string {
@@ -350,8 +359,31 @@ func testCloudServerBasic(t *testing.T, c cloudCase) tfresource.TestCase {
 				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 			},
 			ConfigStateChecks: checks,
-			Check:             testCheckCloudServerMatchesAPI(t, c),
+			Check:             tfresource.ComposeTestCheckFunc(testCheckCloudServerMatchesAPI(t, c), testCheckCloudServerValidated(t, c)),
 		}},
+	}
+}
+
+// testCheckCloudServerValidated waits until Coolify validated the new server over SSH (reachable
+// and usable: Docker works) when the machine is a real server: with the fake clouds of CI, whose
+// machines are pool servers with the keys that Coolify sent, and a token with the deploy permission
+// (then instant_validate is true). Coolify asks the cloud every 30 seconds until the machine runs.
+func testCheckCloudServerValidated(t *testing.T, c cloudCase) tfresource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		if emulated() || !acctest.FakeClouds() || os.Getenv(acctest.EnvTestDeploy) == "" {
+			return nil
+		}
+		uuid := s.RootModule().Resources[c.addr()].Primary.Attributes["uuid"]
+		return acctest.WaitFor(t.Context(), "Coolify validates the new "+c.title+" server", 5*time.Minute, func(ctx context.Context) error {
+			got, err := acctest.Client(t).GetCloudServer(ctx, uuid)
+			if err != nil {
+				return err
+			}
+			if !got.Settings.IsReachable || !got.Settings.IsUsable {
+				return fmt.Errorf("is_reachable=%t, is_usable=%t, ip %s", got.Settings.IsReachable, got.Settings.IsUsable, got.IP)
+			}
+			return nil
+		})
 	}
 }
 

@@ -8,12 +8,24 @@ import (
 )
 
 // The cloud token of the cloud tests. Coolify checks every new cloud token with the cloud's API,
-// so the acceptance tests need a real token (of an empty test project: the tests never buy a
-// server) and skip without one. CI has none.
+// so the acceptance tests need a token that the cloud takes, and skip without one. CI runs them
+// against the fake clouds of internal/fakeapis (EnvTestFakeClouds); a real token should be of an
+// empty test project.
 const (
 	EnvTestCloudProvider = "COOLIFY_TEST_CLOUD_PROVIDER" // hetzner, digitalocean, vultr or hostinger
 	EnvTestCloudToken    = "COOLIFY_TEST_CLOUD_TOKEN"
 )
+
+// EnvTestFakeClouds is 1 when the Coolify under test calls the fake clouds of internal/fakeapis
+// (CI: .github/scripts/fake-apis.sh) instead of the real ones. Then EnvTestCloudToken is a token
+// of every cloud, the catalogs are the fakes' (the same as the emulator's), and a new cloud server
+// is a real server that Coolify validates.
+const EnvTestFakeClouds = "COOLIFY_TEST_FAKE_CLOUDS"
+
+// FakeClouds reports whether the tests run against the fake clouds (EnvTestFakeClouds).
+func FakeClouds() bool {
+	return os.Getenv(EnvTestFakeClouds) == "1"
+}
 
 // NewCloudTestEmulator starts the emulator and gives the tests a cloud token that the emulator
 // accepts.
@@ -52,12 +64,13 @@ func NewCloudServerTestEmulator(t *testing.T, cloud string) *emulator.Emulator {
 	return emu
 }
 
-// CloudTarget returns the token of the cloud tests when it is a token of cloud, and skips the test
-// otherwise: the catalogs of a cloud come from the cloud's API.
+// CloudTarget returns the token of the cloud tests when it is a token of cloud (with the fake
+// clouds: of every cloud), and skips the test otherwise: the catalogs of a cloud come from the
+// cloud's API.
 func CloudTarget(t *testing.T, cloud string) string {
 	t.Helper()
 	provider, token := CloudTokenTarget(t)
-	if provider != cloud {
+	if provider != cloud && !FakeClouds() {
 		t.Skipf("%s tests skipped unless %s is %s", cloud, EnvTestCloudProvider, cloud)
 	}
 	return token

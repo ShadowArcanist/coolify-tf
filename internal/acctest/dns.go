@@ -10,8 +10,9 @@ import (
 )
 
 // Coolify checks every integration token with its provider, and a DNS record is created at
-// Cloudflare. Tests that need this run against a real Coolify only when these are set; CI has
-// none of them, so it skips those tests.
+// Cloudflare. Tests that need this run against a real Coolify only when these are set. CI sets
+// them for the fake Cloudflare of internal/fakeapis (.github/scripts/fake-apis.sh), with the zone
+// example.com and documentation addresses as the localhost server's public addresses.
 const (
 	// EnvTestCloudflareToken is a Cloudflare API token with Zone → Zone → Read and Zone → DNS → Edit.
 	EnvTestCloudflareToken = "COOLIFY_TEST_CLOUDFLARE_TOKEN"
