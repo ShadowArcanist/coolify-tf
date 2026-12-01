@@ -451,6 +451,30 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
   the state, compares `git_public.repository` in Coolify's stored form
   (`normalizedGitRepository`), and refuses domains that Coolify would rewrite.
 
+### Applications: the whole API (2026-12-01)
+
+- About 70 flat attributes come from one table (`internal/application/application_fields.go`).
+  Visible fields are Optional + Computed; fields GET hides (install/build/start, pre/post
+  deployment commands, `custom_docker_run_options`, `custom_nginx_configuration`, `custom_labels`,
+  health check command/response text) are Optional only and come from the state; secrets
+  (`http_basic_auth_password`, the manual webhook secrets, `git_https_password`) have `_wo` pairs.
+  One `$allowedFields` serves all 6 create variants ([#L1617](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L1617)); update drops only the
+  placement, `type`, `private_key_uuid`, `docker_compose_raw`, `autogenerate_domain`, `tags`
+  ([#L3668](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L3668)).
+- Sources `github_app {}` and `gitea_app {}`: create calls GitHub/Gitea (tests skip without
+  `COOLIFY_TEST_GITHUB_APP`/`_REPOSITORY`, `COOLIFY_TEST_GITEA_APP`/`_REPOSITORY`); the repository is
+  stored as `owner/name`; GET returns only a numeric `source_id`, so the app uuid comes from state.
+- Domain ports go to `domain_port_overrides`, which GET never returns (not even with
+  `read:sensitive`); Coolify keeps an old port when the domain comes again without one, so the
+  provider sends `domains: ""` first to remove a port. `is_static` sets `ports_exposes` to 80.
+- A new `project_uuid`/`environment_uuid` uses `POST /applications/{uuid}/move` (the uuid stays;
+  move accepts any environment of the team, so the provider checks the project first). `/migrate`
+  answers 404 outside dev: a server change stays a replace.
+- Destroy options are query options of DELETE: the provider defaults `delete_volumes` to **false**
+  (Coolify: true), so a destroy or a replace never deletes data; the rest keep Coolify's
+  defaults. Open: `docker_compose_raw`/`docker_compose_domains` (filled by an async job after
+  create) and `force_domain_override`.
+
 ### Databases
 
 - Placement as for applications (destination used only with more than one; 422 for a build-only

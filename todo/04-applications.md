@@ -80,7 +80,13 @@ plus `APPLICATION_SETTING_FIELDS`. It allows fields that the spec does not list 
 ports_exposes, health_check and limits; 46 acceptance tests green. The verified API facts are in
 AGENTS.md "Applications".
 
-## Next steps
+## Done: the whole API (2026-12-01)
+
+GitHub/Gitea app sources, about 70 more attributes, domains with ports, `noindex_domains`,
+`autogenerate_domain`, move in place, destroy options. Facts in AGENTS.md "Applications: the whole
+API". Open: `docker_compose_raw` / `docker_compose_domains` and `force_domain_override`.
+
+## Next steps (as written before)
 
 1. The other sources: `dockerfile {}` and `deploy_key {}` are done (2026-11-30). Open:
    `github_app {}` and `gitea_app {}` (need the GitHub/Gitea app data sources of
