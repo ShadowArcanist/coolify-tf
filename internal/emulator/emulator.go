@@ -216,6 +216,20 @@ func (f *Emulator) SetVersion(v string) {
 	f.version = v
 }
 
+// RequestBodies returns the bodies of the requests with this method and API path (e.g.
+// "/s3-storages"), in order, to check the fields that the provider sends.
+func (f *Emulator) RequestBodies(method, path string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var bodies []string
+	for _, r := range f.requests {
+		if r.Method == method && strings.TrimPrefix(r.Path, "/api/v1") == path {
+			bodies = append(bodies, r.Body)
+		}
+	}
+	return bodies
+}
+
 // FailNextReadBack answers 500 to the first GET of the next object that is created, to test a
 // read-back that fails after a create worked.
 func (f *Emulator) FailNextReadBack() {
