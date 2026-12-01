@@ -495,8 +495,10 @@ func (f *Emulator) syncDNSZones(w http.ResponseWriter, uuid string) {
 }
 
 // importSecretManagerKeys copies SecretManagerController::import (#L298) and
-// SecretManagerLink::importMissingReferences: an environment variable KEY={{vault.KEY}} for every
-// remote key without one; keys that are no variable names are skipped.
+// SecretManagerLink::importMissingReferences (SecretManagerLink.php#L93-L123): an environment
+// variable KEY={{vault.KEY}} for every remote key without a normal (not preview) one; keys that are
+// no variable names are skipped. An application also gets the preview copy of the model's created
+// hook.
 func (f *Emulator) importSecretManagerKeys(w http.ResponseWriter, kind, uuid string) {
 	if !f.envParentExists(kind, uuid) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": emulatorParentNotFound[kind]})
@@ -523,12 +525,16 @@ func (f *Emulator) importSecretManagerKeys(w http.ResponseWriter, kind, uuid str
 			skipped = append(skipped, key)
 			continue
 		}
-		if slices.ContainsFunc(f.envs[list], func(e *emulatedEnv) bool { return e.Key == key }) {
+		if slices.ContainsFunc(f.envs[list], func(e *emulatedEnv) bool { return e.Key == key && !e.IsPreview }) {
 			continue
 		}
 		f.nextID++
 		value := "{{vault." + key + "}}"
-		f.envs[list] = append(f.envs[list], &emulatedEnv{ID: f.nextID, UUID: emulatorUUID(), Key: key, Value: &value, IsRuntime: true, IsBuildtime: true})
+		e := &emulatedEnv{ID: f.nextID, UUID: emulatorUUID(), Key: key, Value: &value, IsRuntime: true, IsBuildtime: true}
+		f.envs[list] = append(f.envs[list], e)
+		if kind == "applications" {
+			f.addPreviewCopy(list, e)
+		}
 		imported = append(imported, key)
 	}
 	f.operation("import", "secret-manager", uuid, imported...)
