@@ -2,8 +2,11 @@ package cloudserver_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -14,6 +17,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/cloudserver"
 	"github.com/coollabsio/coolify-terraform/internal/emulator"
+	"github.com/coollabsio/coolify-terraform/internal/fakeapis"
 	"github.com/coollabsio/coolify-terraform/internal/provider"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-testing/compare"
@@ -49,6 +53,12 @@ type cloudCase struct {
 	// extraKeys are more SSH keys at the cloud (they need the deploy permission).
 	extraKeys  string
 	createOnly []string
+	// options are create fields of the cloud for _options, which also sets instant_validate = false;
+	// sent is the JSON object of the fields that the create must send for them, atCloud what the
+	// fake cloud of CI must show for the machine.
+	options string
+	sent    string
+	atCloud fakeapis.MachineOptions
 }
 
 func (c cloudCase) addr() string { return "coolify_" + c.cloud + "_server.test" }
@@ -75,6 +85,13 @@ data "coolify_hetzner_images" "test" {
 	extraKeys:      "  hetzner_ssh_key_ids = [1001]\n",
 	createOnly: []string{"location", "server_type", "image", "enable_ipv4", "enable_ipv6", "enable_backups", "hetzner_ssh_key_ids",
 		"hetzner_firewall_ids", "hetzner_network_ids", "cloud_init_script", "cloud_init_script_wo_version"},
+	// The firewall and the network of fakeapis.Catalogs.
+	options: `  enable_backups       = true
+  hetzner_firewall_ids = [2001]
+  hetzner_network_ids  = [3001]
+`,
+	sent:    `{"enable_backups": true, "hetzner_firewall_ids": [2001], "hetzner_network_ids": [3001], "instant_validate": false}`,
+	atCloud: fakeapis.MachineOptions{Backups: true, Firewalls: []int64{2001}, Networks: []int64{3001}},
 }
 
 // covers: coolify_digitalocean_server;
@@ -95,6 +112,10 @@ var digitalOcean = cloudCase{
 	extraKeys:      "  digitalocean_ssh_key_ids = [4001]\n",
 	createOnly: []string{"region", "size", "image", "enable_ipv6", "monitoring", "digitalocean_ssh_key_ids",
 		"cloud_init_script", "cloud_init_script_wo_version"},
+	// Not Coolify's default (true): a monitoring flag that does not reach the cloud shows.
+	options: "  monitoring = false\n",
+	sent:    `{"monitoring": false, "instant_validate": false}`,
+	atCloud: fakeapis.MachineOptions{Monitoring: false},
 }
 
 var vultr = cloudCase{
@@ -119,6 +140,7 @@ data "coolify_vultr_operating_systems" "test" {
 	extraKeys:      "  vultr_ssh_key_ids = [\"cb676a46-66fd-4dfb-b839-443f2e6c0b60\"]\n",
 	createOnly: []string{"region", "plan", "os_id", "enable_ipv6", "disable_public_ipv4", "vultr_ssh_key_ids",
 		"cloud_init_script", "cloud_init_script_wo_version"},
+	sent: `{"instant_validate": false}`,
 }
 
 var hostinger = cloudCase{
@@ -145,6 +167,12 @@ data "coolify_hostinger_templates" "test" {
 	refusedMessage: "HTTP 500: Failed to create Hostinger server.",
 	extraKeys:      "  public_key_ids = [325]\n",
 	createOnly:     []string{"item_id", "data_center_id", "template_id", "enable_backups", "public_key_ids", "post_install_script_id"},
+	// The post-install script of fakeapis.Catalogs (it needs the deploy permission).
+	options: `  enable_backups         = true
+  post_install_script_id = 501
+`,
+	sent:    `{"enable_backups": true, "post_install_script_id": 501, "instant_validate": false}`,
+	atCloud: fakeapis.MachineOptions{Backups: true, PostInstallScript: 501},
 }
 
 // The HetznerServer tests.
@@ -163,6 +191,9 @@ func TestAccHetznerServer_validation(t *testing.T) {
 func TestAccHetznerServer_writeOnly(t *testing.T) {
 	tfresource.Test(t, testCloudServerWriteOnly(t, hetzner))
 }
+func TestAccHetznerServer_options(t *testing.T) {
+	tfresource.Test(t, testCloudServerOptions(t, hetzner))
+}
 func TestHetznerServer_basic(t *testing.T)         { testEmulated(t, hetzner, testCloudServerBasic) }
 func TestHetznerServer_update(t *testing.T)        { testEmulated(t, hetzner, testCloudServerUpdate) }
 func TestHetznerServer_replace(t *testing.T)       { testReplace(t, hetzner) }
@@ -170,6 +201,7 @@ func TestHetznerServer_import(t *testing.T)        { testEmulated(t, hetzner, te
 func TestHetznerServer_disappears(t *testing.T)    { testEmulated(t, hetzner, testCloudServerDisappears) }
 func TestHetznerServer_validation(t *testing.T)    { testValidation(t, hetzner) }
 func TestHetznerServer_writeOnly(t *testing.T)     { testEmulated(t, hetzner, testCloudServerWriteOnly) }
+func TestHetznerServer_options(t *testing.T)       { testOptions(t, hetzner) }
 func TestHetznerServer_readBackFails(t *testing.T) { testReadBackFails(t, hetzner) }
 func TestHetznerServer_apiErrors(t *testing.T)     { testAPIErrors(t, hetzner) }
 func TestHetznerServer_withoutDeploy(t *testing.T) { testWithoutDeploy(t, hetzner) }
@@ -197,6 +229,9 @@ func TestAccDigitalOceanServer_validation(t *testing.T) {
 func TestAccDigitalOceanServer_writeOnly(t *testing.T) {
 	tfresource.Test(t, testCloudServerWriteOnly(t, digitalOcean))
 }
+func TestAccDigitalOceanServer_options(t *testing.T) {
+	tfresource.Test(t, testCloudServerOptions(t, digitalOcean))
+}
 func TestDigitalOceanServer_basic(t *testing.T) { testEmulated(t, digitalOcean, testCloudServerBasic) }
 func TestDigitalOceanServer_update(t *testing.T) {
 	testEmulated(t, digitalOcean, testCloudServerUpdate)
@@ -212,6 +247,7 @@ func TestDigitalOceanServer_validation(t *testing.T) { testValidation(t, digital
 func TestDigitalOceanServer_writeOnly(t *testing.T) {
 	testEmulated(t, digitalOcean, testCloudServerWriteOnly)
 }
+func TestDigitalOceanServer_options(t *testing.T)       { testOptions(t, digitalOcean) }
 func TestDigitalOceanServer_readBackFails(t *testing.T) { testReadBackFails(t, digitalOcean) }
 func TestDigitalOceanServer_apiErrors(t *testing.T)     { testAPIErrors(t, digitalOcean) }
 func TestDigitalOceanServer_withoutDeploy(t *testing.T) { testWithoutDeploy(t, digitalOcean) }
@@ -231,6 +267,7 @@ func TestAccVultrServer_validation(t *testing.T) {
 func TestAccVultrServer_writeOnly(t *testing.T) {
 	tfresource.Test(t, testCloudServerWriteOnly(t, vultr))
 }
+func TestAccVultrServer_options(t *testing.T)    { tfresource.Test(t, testCloudServerOptions(t, vultr)) }
 func TestVultrServer_basic(t *testing.T)         { testEmulated(t, vultr, testCloudServerBasic) }
 func TestVultrServer_update(t *testing.T)        { testEmulated(t, vultr, testCloudServerUpdate) }
 func TestVultrServer_replace(t *testing.T)       { testReplace(t, vultr) }
@@ -238,6 +275,7 @@ func TestVultrServer_import(t *testing.T)        { testEmulated(t, vultr, testCl
 func TestVultrServer_disappears(t *testing.T)    { testEmulated(t, vultr, testCloudServerDisappears) }
 func TestVultrServer_validation(t *testing.T)    { testValidation(t, vultr) }
 func TestVultrServer_writeOnly(t *testing.T)     { testEmulated(t, vultr, testCloudServerWriteOnly) }
+func TestVultrServer_options(t *testing.T)       { testOptions(t, vultr) }
 func TestVultrServer_readBackFails(t *testing.T) { testReadBackFails(t, vultr) }
 func TestVultrServer_apiErrors(t *testing.T)     { testAPIErrors(t, vultr) }
 func TestVultrServer_withoutDeploy(t *testing.T) { testWithoutDeploy(t, vultr) }
@@ -262,6 +300,9 @@ func TestAccHostingerServer_disappears(t *testing.T) {
 func TestAccHostingerServer_validation(t *testing.T) {
 	tfresource.Test(t, testCloudServerValidation(t, hostinger))
 }
+func TestAccHostingerServer_options(t *testing.T) {
+	tfresource.Test(t, testCloudServerOptions(t, hostinger))
+}
 func TestHostingerServer_basic(t *testing.T)   { testEmulated(t, hostinger, testCloudServerBasic) }
 func TestHostingerServer_update(t *testing.T)  { testEmulated(t, hostinger, testCloudServerUpdate) }
 func TestHostingerServer_replace(t *testing.T) { testReplace(t, hostinger) }
@@ -270,6 +311,7 @@ func TestHostingerServer_disappears(t *testing.T) {
 	testEmulated(t, hostinger, testCloudServerDisappears)
 }
 func TestHostingerServer_validation(t *testing.T)    { testValidation(t, hostinger) }
+func TestHostingerServer_options(t *testing.T)       { testOptions(t, hostinger) }
 func TestHostingerServer_readBackFails(t *testing.T) { testReadBackFails(t, hostinger) }
 func TestHostingerServer_apiErrors(t *testing.T)     { testAPIErrors(t, hostinger) }
 func TestHostingerServer_withoutDeploy(t *testing.T) { testWithoutDeploy(t, hostinger) }
@@ -624,6 +666,110 @@ func testCloudServerWriteOnly(t *testing.T, c cloudCase) tfresource.TestCase {
 			},
 		},
 	}
+}
+
+// testCloudServerOptions: the create fields of the cloud (c.options) reach the cloud, and
+// instant_validate = false is taken from a token with the deploy permission (which would validate by
+// default). With the fake clouds of CI the test reads what the fake cloud got (fakeAPIsMachine); the
+// emulator twin checks the request (testOptions). A Hostinger VPS stays at the fake cloud.
+func testCloudServerOptions(t *testing.T, c cloudCase) tfresource.TestCase {
+	token, key := target(t, c)
+	name := tfacctest.RandomWithPrefix("tfacc")
+	return tfresource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		CheckDestroy:             testCheckCloudServerDestroyed(t, c),
+		Steps: []tfresource.TestStep{{
+			Config: testCloudServerConfig(c, name, token, key, testServer(c, false,
+				fmt.Sprintf("  name             = %q\n  instant_validate = false\n%s", name, c.options))),
+			ConfigPlanChecks: tfresource.ConfigPlanChecks{
+				PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(c.addr(), plancheck.ResourceActionCreate)},
+				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+			},
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue(c.addr(), tfjsonpath.New("instant_validate"), knownvalue.Bool(false)),
+			},
+			Check: tfresource.ComposeTestCheckFunc(testCheckCloudServerMatchesAPI(t, c), testCheckCloudServerAtCloud(t, c)),
+		}},
+	}
+}
+
+// testOptions runs the options case against the emulator, then checks the fields of the create.
+func testOptions(t *testing.T, c cloudCase) {
+	emu := acctest.NewCloudServerTestEmulator(t, c.cloud)
+	emu.AllowDeploy()
+	tfresource.UnitTest(t, testCloudServerOptions(t, c))
+	bodies := emu.RequestBodies(http.MethodPost, "/servers/"+c.cloud)
+	if len(bodies) != 1 {
+		t.Fatalf("%d creates of a %s server, want 1", len(bodies), c.title)
+	}
+	var got, want map[string]any
+	if err := json.Unmarshal([]byte(bodies[0]), &got); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(c.sent), &want); err != nil {
+		t.Fatal(err)
+	}
+	for field, value := range want {
+		if !reflect.DeepEqual(got[field], value) {
+			t.Errorf("create sent %s = %v, want %v (body %s)", field, got[field], value, bodies[0])
+		}
+	}
+}
+
+// envFakeAPIsURL is the admin address of the fake clouds of CI (http://<address>:8080, see
+// internal/fakeapis). With the fake clouds the options test reads what each machine got there.
+const envFakeAPIsURL = "COOLIFY_TEST_FAKE_APIS_URL"
+
+// testCheckCloudServerAtCloud checks, with the fake clouds of CI, that the machine of the server got
+// c.atCloud. Against the emulator or a real cloud it checks nothing (the emulator twin checks the
+// request).
+func testCheckCloudServerAtCloud(t *testing.T, c cloudCase) tfresource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		if emulated() || !acctest.FakeClouds() {
+			return nil
+		}
+		id := s.RootModule().Resources[c.addr()].Primary.Attributes[c.machineID]
+		got, err := fakeAPIsMachine(t, c.cloud, id)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(got.MachineOptions, c.atCloud) {
+			return fmt.Errorf("%s machine %s got %+v, want %+v", c.title, id, got.MachineOptions, c.atCloud)
+		}
+		return nil
+	}
+}
+
+// fakeAPIsMachine returns the machine of the cloud with the id from the admin state of the fake
+// clouds (envFakeAPIsURL).
+func fakeAPIsMachine(t *testing.T, cloud, id string) (*fakeapis.MachineState, error) {
+	base := os.Getenv(envFakeAPIsURL)
+	if base == "" {
+		return nil, fmt.Errorf("%s is not set: with the fake clouds the test reads what the cloud got from the fakes' GET /state", envFakeAPIsURL)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, strings.TrimSuffix(base, "/")+"/state", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("reading the state of the fake clouds: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("reading the state of the fake clouds: HTTP %d", resp.StatusCode)
+	}
+	var st fakeapis.State
+	if err := json.NewDecoder(resp.Body).Decode(&st); err != nil {
+		return nil, fmt.Errorf("reading the state of the fake clouds: %w", err)
+	}
+	for _, m := range st.MachineList {
+		if m.Cloud == cloud && m.ID == id {
+			return &m, nil
+		}
+	}
+	return nil, fmt.Errorf("the fake %s has no machine %s", cloud, id)
 }
 
 // testReadBackFails: when the read-back after the create fails, the server stays in the state

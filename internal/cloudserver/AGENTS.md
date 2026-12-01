@@ -33,6 +33,15 @@ as data sources.
   pool server and `_basic` waits until Coolify validated it (`is_reachable` and `is_usable`). Pool
   servers use the runner's Docker: their validation sees the localhost server's `coolify-proxy`
   (it starts one only when none runs) and may restart `coolify-sentinel`.
+- `_options` buys one machine per cloud with `instant_validate = false` and the cloud's create
+  options (Hetzner backups, firewall 2001, network 3001; DigitalOcean `monitoring = false`;
+  Hostinger backups and post-install script 501): the emulator twin checks the create body, the
+  acceptance test the fake's `GET /state` `machine_list` (`COOLIFY_TEST_FAKE_APIS_URL`, required with
+  the fake clouds). Coolify asks Hetzner for backups in a separate `enable_backup` action after the
+  create and ignores its failure ([HetznerController.php#L1014-L1020](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/HetznerController.php#L1014-L1020));
+  Hostinger gets `enable_backups` and `post_install_script_id` in `setup`
+  ([HostingerController.php#L224-L236](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/HostingerController.php#L224-L236)).
+  Each machine of a test takes a pool server until Coolify deletes it; Hostinger machines keep theirs.
 
 ## Machine delete and the cloud token
 
