@@ -26,6 +26,7 @@ it. The spec is not exact (AGENTS.md, quirk 12): the controller is the truth.
 | Other resources (tags, S3, git apps, tokens, storages, tasks, settings) | tags done; **next**: S3 storages | [08-other-resources.md](08-other-resources.md) |
 | Operations that are not resources (deploy, start, logs) | done: 14 actions | [09-actions-and-out-of-scope.md](09-actions-and-out-of-scope.md) |
 | CI test infrastructure for servers and deploys | todo, blocks 02/04/05/06 acceptance | [10-ci-test-infrastructure.md](10-ci-test-infrastructure.md) |
+| Migration from the community providers (`moved {}`, guide) | planned, after full coverage | [13-migration.md](13-migration.md) |
 | First release (GPG, environment, rulesets, Registry) | todo | [11-release.md](11-release.md) |
 | Provider and tooling gaps (devkit, emulator, upgrades) | todo | [12-provider-and-tooling.md](12-provider-and-tooling.md) |
 
