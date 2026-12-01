@@ -109,7 +109,14 @@ func (r *projectEnvironmentResource) Create(ctx context.Context, req resource.Cr
 	projectUUID := plan.ProjectUUID.ValueString()
 	uuid, err := r.client.CreateEnvironment(ctx, projectUUID, client.CreateEnvironmentRequest{Name: plan.Name.ValueString()})
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating environment", err.Error())
+		detail := err.Error()
+		if client.IsConflict(err) {
+			// GET /projects/{uuid}/{env} takes the name too.
+			if existing, err := r.client.GetEnvironment(ctx, projectUUID, plan.Name.ValueString()); err == nil {
+				detail += common.AlreadyExists("The environment "+existing.Name, projectUUID+"/"+existing.UUID)
+			}
+		}
+		resp.Diagnostics.AddError("Error creating environment", detail)
 		return
 	}
 	if uuid == "" {

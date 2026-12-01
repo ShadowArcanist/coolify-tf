@@ -2,6 +2,7 @@ package project_test
 
 import (
 	"path"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/emulator"
 	tfacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // Race tests (acctest.RaceCase): a second side changes or deletes the project at an exact point of
@@ -168,4 +170,55 @@ func environmentRace(t *testing.T) acctest.RaceTarget {
 		CheckAPI:     func(string) tfresource.TestCheckFunc { return testCheckProjectEnvironmentMatchesAPI(t) },
 		CheckDestroy: testCheckProjectEnvironmentDestroyed(t),
 	}
+}
+
+// testEnvironmentRaceDuplicateName: an environment with the name exists in the project (made in
+// the UI) when Terraform creates it: Coolify answers 409 and the error names the import ID; after
+// the import the configuration manages it.
+func testEnvironmentRaceDuplicateName(t *testing.T) tfresource.TestCase {
+	project := tfacctest.RandomWithPrefix("tfacc-race")
+	name := "race-" + tfacctest.RandString(8)
+	config := acctest.ProjectEnvironmentConfig(project, name, "terraform")
+	var projectUUID string
+	return tfresource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		CheckDestroy:             testCheckProjectEnvironmentDestroyed(t),
+		Steps: []tfresource.TestStep{
+			{
+				Config: acctest.ProjectConfig(project, ""),
+				Check: func(s *terraform.State) error {
+					projectUUID = s.RootModule().Resources[projectAddr].Primary.Attributes["uuid"]
+					return nil
+				},
+			},
+			{
+				PreConfig: func() {
+					_, err := acctest.Outside(t).CreateEnvironment(t.Context(), projectUUID, client.CreateEnvironmentRequest{Name: name})
+					acctest.Must(t, "create", err)
+				},
+				Config:      config,
+				ExpectError: regexp.MustCompile(`already\s+exists\s+in\s+Coolify[\s\S]*import\s+it[\s\S]*id\s+=\s+"[a-z0-9]+/[a-z0-9]+"`),
+			},
+			{
+				Config: config, ResourceName: projectEnvironmentAddr, ImportState: true, ImportStatePersist: true,
+				ImportStateIdFunc: func(*terraform.State) (string, error) {
+					got, err := acctest.Outside(t).GetEnvironment(t.Context(), projectUUID, name)
+					if err != nil {
+						return "", err
+					}
+					return projectUUID + "/" + got.UUID, nil
+				},
+			},
+			{Config: config, Check: testCheckProjectEnvironmentMatchesAPI(t)},
+		},
+	}
+}
+
+func TestAccProjectEnvironment_raceDuplicateName(t *testing.T) {
+	tfresource.Test(t, testEnvironmentRaceDuplicateName(t))
+}
+func TestProjectEnvironment_raceDuplicateName(t *testing.T) {
+	emulator.New(t).ExpectRejections = true // the 409 of the create
+	tfresource.UnitTest(t, testEnvironmentRaceDuplicateName(t))
 }
