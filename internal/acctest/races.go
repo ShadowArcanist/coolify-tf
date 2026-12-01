@@ -8,7 +8,10 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/emulator"
@@ -314,3 +317,72 @@ var RaceDestroy = RaceCase{build: func(t *testing.T, r RaceTarget, hooks *emulat
 	}
 	return []tfresource.TestStep{step}
 }}
+
+// changingUIFor bounds how long ChangingUI changes an object.
+const changingUIFor = 10 * time.Second
+
+// ChangingUI plays a user who keeps changing the object in the UI while Terraform updates it: from
+// the update request until the answer of the read-back (the readBackNth matching request), a
+// goroutine calls change with a counter every 200 ms, for at most changingUIFor. It waits 1 s
+// before the update and 1 s after it, so the changes surround the write. After the read-back the
+// object is calm again, so the plans after the apply see a fixed value.
+//
+// The race tests that use it assert only the invariants (ChangingUIStep): they cannot know who
+// wins.
+func ChangingUI(t *testing.T, hooks *emulator.Hooks, update, readBack RaceRequest, readBackNth int, change func(t *testing.T, path string, i int)) {
+	stop, done := make(chan struct{}), make(chan struct{})
+	var stopOnce sync.Once
+	var started atomic.Bool
+	halt := func() {
+		stopOnce.Do(func() { close(stop) })
+		if !started.Load() {
+			return
+		}
+		select {
+		case <-done:
+		case <-time.After(changingUIFor):
+		}
+	}
+	t.Cleanup(halt)
+	pause := func() {
+		select {
+		case <-stop:
+		case <-time.After(time.Second):
+		}
+	}
+	hooks.Before(update.Method, update.Path, 1, func(path string) {
+		started.Store(true)
+		go func() {
+			defer close(done)
+			deadline := time.After(changingUIFor)
+			tick := time.NewTicker(200 * time.Millisecond)
+			defer tick.Stop()
+			for i := 0; ; i++ {
+				change(t, path, i)
+				select {
+				case <-stop:
+					return
+				case <-deadline:
+					return
+				case <-tick.C:
+				}
+			}
+		}()
+		pause()
+	})
+	hooks.After(update.Method, update.Path, 1, func(string) { pause() })
+	hooks.After(readBack.Method, readBack.Path, readBackNth, func(string) { halt() })
+}
+
+// ChangingUIErrors is the ErrorCheck of a test case with ChangingUI: while *running is true, the
+// only error it accepts is the clear "changed in Coolify" error (the user won); never "Provider
+// produced inconsistent result" or any other error.
+func ChangingUIErrors(t *testing.T, running *bool) func(error) error {
+	return func(err error) error {
+		if *running && ChangedInCoolify.MatchString(err.Error()) && !strings.Contains(err.Error(), "inconsistent result") {
+			t.Log("the user in the UI won; Terraform reported it")
+			return nil
+		}
+		return err
+	}
+}
