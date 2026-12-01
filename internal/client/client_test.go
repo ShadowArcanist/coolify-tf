@@ -401,6 +401,80 @@ var specMissingFields = map[string][]string{
 	"create-storage-by-application-uuid": {"is_host_file"},
 	"create-storage-by-database-uuid":    {"is_host_file"},
 	"create-storage-by-service-uuid":     {"is_host_file"},
+	// The spec has no request body for the notification channels: the allowed fields are the
+	// model's $fillable without team_id (allowedFields), checked with the rules of channelConfig:
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/NotificationsController.php#L27-L219
+	"update-current-team-email-notifications":    NotificationFields["email"],
+	"update-current-team-discord-notifications":  NotificationFields["discord"],
+	"update-current-team-slack-notifications":    NotificationFields["slack"],
+	"update-current-team-telegram-notifications": NotificationFields["telegram"],
+	"update-current-team-pushover-notifications": NotificationFields["pushover"],
+	"update-current-team-webhook-notifications":  NotificationFields["webhook"],
+	// The spec has no request body for the instance email settings: FIELDS and the validator of update():
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/InstanceEmailSettingsController.php#L15-L21
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/InstanceEmailSettingsController.php#L59-L76
+	"update-instance-email-settings": InstanceEmailFields,
+}
+
+// TestSettingsFieldsMatchSpec: the fields that the settings updates may send are accepted by the
+// operation (the requests are maps, so TestRequestsMatchSpec cannot read their fields).
+func TestSettingsFieldsMatchSpec(t *testing.T) {
+	ops := map[string][]string{"update-token-team": TeamFields, "update-instance-email-settings": InstanceEmailFields}
+	for _, channel := range NotificationChannels {
+		ops["update-current-team-"+channel+"-notifications"] = NotificationFields[channel]
+	}
+	for op, fields := range ops {
+		allowed := specRequestFields(t, op)
+		for _, field := range fields {
+			if !allowed[field] {
+				t.Errorf("%s does not accept %q", op, field)
+			}
+		}
+	}
+}
+
+// TestUpdateSettings_refusesOtherFields: a field that the endpoint does not accept is never sent.
+func TestUpdateSettings_refusesOtherFields(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+	}, "")
+	if _, err := c.UpdateTeam(t.Context(), map[string]any{"name": "x"}); err == nil || !strings.Contains(err.Error(), `field "name" is not accepted`) {
+		t.Errorf("error = %v, want the field error", err)
+	}
+}
+
+func TestSettings_values(t *testing.T) {
+	s := Settings{}
+	if err := json.Unmarshal([]byte(`{"on":true,"off":0,"one":1,"null":null,"port":587,"text":"x","port_text":"25","bad":[1]}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]*bool{"on": new(true), "off": new(false), "one": new(true), "null": nil} {
+		got, present, err := s.Bool(name)
+		if err != nil || !present || !reflect.DeepEqual(got, want) {
+			t.Errorf("Bool(%s) = %v, %t, %v; want %v", name, got, present, err, want)
+		}
+	}
+	if got, present, err := s.Int64("port"); err != nil || !present || *got != 587 {
+		t.Errorf("Int64(port) = %v, %t, %v", got, present, err)
+	}
+	if got, _, err := s.Int64("port_text"); err != nil || *got != 25 {
+		t.Errorf("Int64(port_text) = %v, %v", got, err)
+	}
+	if got, _, err := s.String("text"); err != nil || *got != "x" {
+		t.Errorf("String(text) = %v, %v", got, err)
+	}
+	if _, present, err := s.String("hidden"); present || err != nil {
+		t.Errorf("String(hidden) present = %t, %v; want missing", present, err)
+	}
+	for _, check := range []func(string) error{
+		func(n string) error { _, _, err := s.Bool(n); return err },
+		func(n string) error { _, _, err := s.Int64(n); return err },
+		func(n string) error { _, _, err := s.String(n); return err },
+	} {
+		if check("bad") == nil {
+			t.Error("a list was accepted as a value")
+		}
+	}
 }
 
 func specRequestFields(t *testing.T, operationID string) map[string]bool {
