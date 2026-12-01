@@ -166,6 +166,7 @@ func (r *sourceResource) Configure(ctx context.Context, req resource.ConfigureRe
 		return
 	}
 	r.client = c
+	common.RequireVersion(ctx, c, "coolify_"+r.kind.name+"_secret_manager", "4.6.0", &resp.Diagnostics)
 }
 
 // configured returns the settings attribute that is set ("" for none) and its values.

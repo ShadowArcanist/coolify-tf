@@ -70,6 +70,7 @@ func (d *dnsZoneDataSource) Schema(ctx context.Context, req datasource.SchemaReq
 
 func (d *dnsZoneDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	d.client = common.ConfigureDataSource(req, resp)
+	common.RequireVersion(ctx, d.client, "coolify_dns_zone", "4.6.0", &resp.Diagnostics)
 }
 
 func (d *dnsZoneDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {

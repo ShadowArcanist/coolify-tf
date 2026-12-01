@@ -289,6 +289,7 @@ func (d *giteaAppDataSource) ConfigValidators(ctx context.Context) []datasource.
 
 func (d *giteaAppDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	d.client = common.ConfigureDataSource(req, resp)
+	common.RequireVersion(ctx, d.client, "coolify_gitea_app", "4.7.0", &resp.Diagnostics)
 }
 
 func (d *giteaAppDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {

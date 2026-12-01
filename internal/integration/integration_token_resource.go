@@ -273,6 +273,7 @@ func (r *integrationTokenResource) Configure(ctx context.Context, req resource.C
 	}
 	r.client = c
 	r.deleteWait = 2 * time.Minute
+	common.RequireVersion(ctx, c, "coolify_integration_token", "4.6.0", &resp.Diagnostics)
 }
 
 // ModifyPlan fills the defaults that depend on the type: the capabilities, and automatic_dns and

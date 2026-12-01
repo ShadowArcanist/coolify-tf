@@ -181,6 +181,7 @@ func (r *dnsResource) Configure(ctx context.Context, req resource.ConfigureReque
 		return
 	}
 	r.client = c
+	common.RequireVersion(ctx, c, "coolify_"+r.kind.name, "4.6.0", &resp.Diagnostics)
 }
 
 // read reads a plan or state (get is its Get method); the parent attribute has another name per kind.

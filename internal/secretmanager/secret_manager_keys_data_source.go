@@ -65,6 +65,7 @@ func (d *keysDataSource) Schema(ctx context.Context, req datasource.SchemaReques
 
 func (d *keysDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
 	d.client = common.ConfigureDataSource(req, resp)
+	common.RequireVersion(ctx, d.client, "coolify_"+d.kind.name+"_secret_manager_keys", "4.6.0", &resp.Diagnostics)
 }
 
 func (d *keysDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
