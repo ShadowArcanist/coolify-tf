@@ -17,17 +17,18 @@ var domainSeeds = []string{
 	"https://" + strings.Repeat("a", 63) + ".com", "https://" + strings.Repeat("a", 64) + ".com", "https://a.example.com,https://b.example.com",
 }
 
-// coolifyRefuses copies what validateApplicationDomains refuses in any form: a character of
-// APPLICATION_DOMAIN_FORBIDDEN_PATTERN, one that FILTER_VALIDATE_URL drops (spaces, controls,
-// non-ASCII), a host without a dot, a scheme other than http and https.
-func coolifyRefuses(domain string) bool {
+// coolifyRefusesOrChanges copies what validateApplicationDomains refuses in any form (a character
+// of APPLICATION_DOMAIN_FORBIDDEN_PATTERN, one that FILTER_VALIDATE_URL drops: spaces, controls,
+// non-ASCII; a host without a dot; a scheme other than http and https) and what
+// normalizeApplicationDomainUrl changes: the scheme and the host go to lower case, the path stays.
+func coolifyRefusesOrChanges(domain string) bool {
 	rest, ok := strings.CutPrefix(domain, "https://")
 	if !ok {
 		rest, ok = strings.CutPrefix(domain, "http://")
 	}
 	host, _, _ := strings.Cut(rest, "/")
 	host, _, _ = strings.Cut(host, ":")
-	return !ok || !strings.Contains(host, ".") || strings.ContainsAny(domain, "`$;&|<>()\\") ||
+	return !ok || !strings.Contains(host, ".") || strings.ToLower(host) != host || strings.ContainsAny(domain, "`$;&|<>()\\") ||
 		strings.ContainsFunc(domain, func(r rune) bool { return r <= ' ' || r >= 0x7f })
 }
 
@@ -42,7 +43,7 @@ func FuzzDomain(f *testing.F) {
 		if !application.ValidDomains(domain) {
 			return
 		}
-		if coolifyRefuses(domain) || strings.ToLower(domain) != domain {
+		if coolifyRefusesOrChanges(domain) {
 			t.Fatalf("the provider accepts %q, which Coolify refuses or changes", domain)
 		}
 		portless, port := application.SplitPort(domain)
