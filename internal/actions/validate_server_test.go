@@ -15,10 +15,11 @@ import (
 )
 
 // The waiting validation runs on a second server at the SSH test host (COOLIFY_TEST_SSH_HOST, the
-// CI runner) with proxy NONE: Coolify only connects and checks Docker, it starts nothing there. The
-// case validates with the test key, rotates to a key that the host does not know, rotates back,
-// and moves the server to a port where nothing listens. Each change replaces a terraform_data,
-// whose create runs the action.
+// CI runner), a build server with proxy NONE: Coolify only connects and checks Docker, it starts no
+// proxy and no Sentinel there (those would replace the localhost server's containers). The case
+// validates with the test key, rotates to a key that the host does not know, rotates back, and
+// moves the server to a port where nothing listens, so its delete runs nothing on the runner. Each
+// change replaces a terraform_data, whose create runs the action.
 
 func TestAccValidateServer_wait(t *testing.T) { accTest(t, testValidateServerWait) }
 
@@ -91,6 +92,7 @@ resource "coolify_server" "test" {
   port             = %[5]d
   private_key_uuid = coolify_private_key.%[6]s.uuid
   proxy_type       = "NONE"
+  server_role      = "build" # Coolify starts no Sentinel on a build server
 }
 
 action "coolify_validate_server" "test" {

@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -61,7 +62,13 @@ func TestServer_validation(t *testing.T) {
 }
 
 func TestServer_validate(t *testing.T) {
-	acctest.NewServerTestEmulator(t)
+	// Like the test host: nothing listens on port 1.
+	acctest.NewServerTestEmulator(t).RefuseSSH(func(ip string, port int64, privateKey string) string {
+		if port == 1 {
+			return fmt.Sprintf("ssh: connect to host %s port 1: Connection refused", ip)
+		}
+		return ""
+	})
 	tfresource.UnitTest(t, testServerValidate(t))
 }
 
@@ -301,11 +308,14 @@ resource "coolify_server" "same" {
 }
 
 // testServerValidate: instant_validate makes Coolify connect to the server over SSH; the next
-// refresh shows the result.
+// refresh shows the result. At the end the server moves to a port where nothing listens, so its
+// delete runs nothing on the test host.
 func testServerValidate(t *testing.T) tfresource.TestCase {
 	key, name := tfacctest.RandomWithPrefix("tfacc"), tfacctest.RandomWithPrefix("tfacc")
-	// proxy_type NONE: the test host is the machine that already runs the localhost server's proxy.
-	config := testServerConfig(t, key, name, "proxy_type = \"NONE\"\n  instant_validate = true")
+	// The test host is the machine that already runs the localhost server's proxy and Sentinel:
+	// proxy_type NONE, and a build server, on which Coolify starts no Sentinel. A delete of a
+	// usable server removes the container coolify-sentinel there (DeleteServer).
+	config := testServerConfig(t, key, name, "proxy_type = \"NONE\"\n  server_role = \"build\"\n  instant_validate = true")
 	return tfresource.TestCase{
 		PreCheck:                 func() { acctest.PreCheck(t) },
 		ProtoV6ProviderFactories: acctest.ProviderFactories,
@@ -326,7 +336,32 @@ func testServerValidate(t *testing.T) tfresource.TestCase {
 					statecheck.ExpectKnownValue(serverAddr, tfjsonpath.New("is_usable"), knownvalue.Bool(true)),
 				},
 			},
+			{
+				// Nothing listens on port 1: the validation marks the server not reachable.
+				Config: testServerConfig(t, key, name, "proxy_type = \"NONE\"\n  server_role = \"build\"\n  instant_validate = true\n  port = 1"),
+				Check:  testCheckServerNotReachable(t, 3*time.Minute),
+			},
 		},
+	}
+}
+
+// testCheckServerNotReachable waits until Coolify's validation marks the server not reachable.
+func testCheckServerNotReachable(t *testing.T, timeout time.Duration) tfresource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		uuid, err := serverUUIDFromState(s)
+		if err != nil {
+			return err
+		}
+		return acctest.WaitFor(t.Context(), "an unreachable server", timeout, func(ctx context.Context) error {
+			server, err := acctest.Client(t).GetServer(ctx, uuid)
+			if err != nil {
+				return err
+			}
+			if server.Settings.IsReachable {
+				return fmt.Errorf("server %s is still reachable", uuid)
+			}
+			return nil
+		})
 	}
 }
 
