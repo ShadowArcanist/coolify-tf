@@ -258,6 +258,7 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		serversetting.NewImageScanningResource,
 		serversetting.NewCloudflareTunnelResource,
 		serversetting.NewProxyResource,
+		server.NewServerRegistryResource,
 	}
 }
 
