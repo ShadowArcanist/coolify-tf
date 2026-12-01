@@ -105,6 +105,26 @@ func TestClient_notFound(t *testing.T) {
 	}
 }
 
+// TestClient_notFoundOnlyFromCoolify: a 404 that is not Coolify's answer for a missing object
+// is an error, not "deleted".
+func TestClient_notFoundOnlyFromCoolify(t *testing.T) {
+	for name, body := range map[string]string{
+		"proxy page":    `<html><body>404 Not Found</body></html>`,
+		"unknown route": `{"message":"The route api/v1/projects/x could not be found."}`,
+		"empty":         ``,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(body))
+			}, "")
+			if _, err := c.GetProject(t.Context(), "x"); err == nil || IsNotFound(err) {
+				t.Errorf("IsNotFound(%v) = true, want an error that is not \"not found\"", err)
+			}
+		})
+	}
+}
+
 func TestClient_validationErrorKeepsMessages(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnprocessableEntity)

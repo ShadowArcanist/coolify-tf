@@ -42,10 +42,14 @@ func (e *APIError) Error() string {
 	return b.String()
 }
 
-// IsNotFound reports whether err is an API answer with status 404.
+// IsNotFound reports whether err is Coolify's answer that the object does not exist: status 404
+// with a JSON message such as "Project not found.". Other 404 answers are not: the HTML page of a
+// proxy (wrong endpoint) or Laravel's "The route ... could not be found." (a Coolify version
+// without the route). Taking those as "deleted" would make Terraform create everything again.
 func IsNotFound(err error) bool {
 	var apiErr *APIError
-	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound &&
+		apiErr.Message != "" && !strings.HasPrefix(apiErr.Message, "The route ")
 }
 
 func newAPIError(method, path string, status int, body []byte) *APIError {
