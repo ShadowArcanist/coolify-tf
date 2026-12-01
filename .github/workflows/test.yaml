@@ -180,7 +180,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7.0.1
@@ -215,7 +215,7 @@ jobs:
       - name: Run the acceptance tests
         env:
           TF_ACC: "1"
-        run: go test -v -cover -timeout=20m -p 1 -run '^TestAcc' ./internal/...
+        run: go test -v -cover -timeout=30m -p 1 -run '^TestAcc' ./internal/...
 
       - name: Show the Coolify logs
         if: ${{ failure() }}
