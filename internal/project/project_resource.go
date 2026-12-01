@@ -18,6 +18,7 @@ var (
 	_ resource.Resource                = &projectResource{}
 	_ resource.ResourceWithConfigure   = &projectResource{}
 	_ resource.ResourceWithImportState = &projectResource{}
+	_ resource.ResourceWithMoveState   = &projectResource{}
 )
 
 // NewProjectResource returns the coolify_project resource.
@@ -191,4 +192,12 @@ func projectToModel(p *client.Project) projectResourceModel {
 		Name:        types.StringValue(p.Name),
 		Description: description,
 	}
+}
+
+// MoveState takes the project from the community providers (`moved {}` blocks).
+func (r *projectResource) MoveState(ctx context.Context) []resource.StateMover {
+	return common.MoveFrom(
+		common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_project", Copy: map[string]string{"uuid": "uuid"}},
+		common.MoveSource{Provider: common.SierraJCProvider, Type: "coolify_project", Copy: map[string]string{"uuid": "uuid"}},
+	)
 }
