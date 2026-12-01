@@ -291,6 +291,7 @@ resource "coolify_server" "same" {
 			},
 			{
 				// The CI token has no deploy permission, which a proxy change needs.
+				SkipFunc:    acctest.WithDeploy,
 				Config:      testServerConfig(t, key, name, `proxy_type = "CADDY"`),
 				ExpectError: regexp.MustCompile(`HTTP 403: Missing required\s+permissions: deploy\.`),
 			},

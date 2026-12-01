@@ -345,6 +345,7 @@ func testScheduledTaskValidation(t *testing.T, k taskType) tfresource.TestCase {
 		invalid(body("Backup", "echo hello\n", "daily", ""), acctest.ErrorText("must not start or end with whitespace")),
 		tfresource.TestStep{
 			// Without enabled = false the task is enabled: the CI token has no deploy permission.
+			SkipFunc: acctest.WithDeploy,
 			Config: k.config(prefix, `  name      = "Backup"
   command   = "echo hello"
   frequency = "daily"

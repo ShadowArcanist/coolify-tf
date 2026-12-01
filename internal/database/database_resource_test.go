@@ -515,6 +515,7 @@ func testDatabasePublic(t *testing.T, d databaseType) tfresource.TestCase {
 			Check: testCheckDatabaseMatchesAPI(t, d),
 		},
 		tfresource.TestStep{
+			SkipFunc:    acctest.WithDeploy,
 			Config:      d.config(project, fmt.Sprintf("  is_public   = false\n  public_port = %d\n", port)),
 			ExpectError: acctest.ErrorText("HTTP 403: Missing required permissions: deploy."),
 		},

@@ -105,6 +105,12 @@ func LocalhostServerUUID(t *testing.T) string {
 // so the tests of changes that need it run. The CI token does not have it.
 const EnvTestDeploy = "COOLIFY_TEST_DEPLOY"
 
+// WithDeploy is the SkipFunc of a test step that proves a refusal for a token without the deploy
+// permission: with such a token (EnvTestDeploy set) the step is skipped.
+func WithDeploy() (bool, error) {
+	return os.Getenv(EnvTestDeploy) != "", nil
+}
+
 // ServerConfig is the private key "test" and the server "test" at the test host (not validated,
 // so Coolify runs nothing on it); extra goes into the server block.
 func ServerConfig(t *testing.T, keyName, serverName, extra string) string {
