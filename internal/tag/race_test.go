@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
@@ -115,4 +116,64 @@ func TestAccTag_raceDuplicateName(t *testing.T) { tfresource.Test(t, testTagRace
 func TestTag_raceDuplicateName(t *testing.T) {
 	emulator.New(t).ExpectRejections = true // the 409 of the create
 	tfresource.UnitTest(t, testTagRaceDuplicateName(t))
+}
+
+// Twenty tags in one apply, with Terraform's default parallelism (10): at the end state, API and
+// configuration must agree.
+
+func TestAccTag_raceMany(t *testing.T) { tfresource.Test(t, testTagRaceMany(t)) }
+func TestTag_raceMany(t *testing.T) {
+	emulator.New(t)
+	tfresource.UnitTest(t, testTagRaceMany(t))
+}
+
+const manyTags = 20
+
+func testTagRaceMany(t *testing.T) tfresource.TestCase {
+	prefix := tfacctest.RandomWithPrefix("tfacc-race")
+	config := func(round string, n int) string {
+		return fmt.Sprintf(`
+resource "coolify_tag" "many" {
+  count = %d
+  name  = "%s-%s-${count.index}"
+}
+`, n, prefix, round)
+	}
+	check := func(round string, n int) tfresource.TestCheckFunc {
+		return func(s *terraform.State) error {
+			tags, err := acctest.Client(t).ListTags(t.Context())
+			if err != nil {
+				return err
+			}
+			inState := map[string]string{} // uuid: name
+			for addr, rs := range s.RootModule().Resources {
+				if strings.HasPrefix(addr, "coolify_tag.many") {
+					inState[rs.Primary.Attributes["uuid"]] = rs.Primary.Attributes["name"]
+				}
+			}
+			found := 0
+			for _, tag := range tags {
+				if !strings.HasPrefix(tag.Name, prefix+"-") {
+					continue
+				}
+				found++
+				if inState[tag.UUID] != tag.Name || !strings.HasPrefix(tag.Name, prefix+"-"+round+"-") {
+					return fmt.Errorf("Coolify has the tag %s (%s), the state %q", tag.Name, tag.UUID, inState[tag.UUID])
+				}
+			}
+			if found != n || len(inState) != n {
+				return fmt.Errorf("Coolify has %d tags, the state %d, want %d", found, len(inState), n)
+			}
+			return nil
+		}
+	}
+	return tfresource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		CheckDestroy:             testCheckTagDestroyed(t),
+		Steps: []tfresource.TestStep{
+			{Config: config("first", manyTags), Check: check("first", manyTags)},
+			{Config: config("second", manyTags), Check: check("second", manyTags)},
+		},
+	}
 }
