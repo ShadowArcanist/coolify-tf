@@ -29,9 +29,12 @@ resource "coolify_application" "web" {
   server_uuid      = data.coolify_server.localhost.uuid
 
   name          = "web"
-  domains       = ["https://web.example.com"]
   ports_exposes = "80"
   tags          = ["production", "web"]
+
+  # The staging URL goes to container port 8080 and stays out of search engines.
+  domains         = ["https://web.example.com", "https://staging.example.com:8080"]
+  noindex_domains = ["https://staging.example.com"]
 
   docker_image = {
     image = "nginx"
@@ -152,6 +155,7 @@ resource "coolify_application" "shop" {
 
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
+- `autogenerate_domain` (Boolean) Whether Coolify generates a domain when `domains` is not set (default `true`). With `false` and no `domains`, the application has no domain, and removing `domains` later removes all domains.
 - `base_directory` (String) Directory in the repository to build, starting with `/`. Default: `/`.
 - `build_command` (String) Command that builds the application (Nixpacks, Railpack). Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
 - `connect_to_docker_network` (Boolean) Connect the container to the predefined Docker network of the destination too. Default: Coolify's.
@@ -173,7 +177,7 @@ resource "coolify_application" "shop" {
 - `dockerfile` (Attributes) Build a Dockerfile that is not in a repository. Coolify reads the health check from its `HEALTHCHECK` and, on create, the port from its `EXPOSE`; a configured `ports_exposes` is set after the create. (see [below for nested schema](#nestedatt--dockerfile))
 - `dockerfile_location` (String) Path of the Dockerfile in the repository (build pack `dockerfile`). Default: `/Dockerfile`.
 - `dockerfile_target_build` (String) Build stage of the Dockerfile (`--target`).
-- `domains` (List of String) URLs that the proxy routes to the application, e.g. `https://app.example.com`, in the form Coolify stores them: lower case, without a port (set the container port in `ports_exposes`). Default: a generated URL on the server's wildcard or sslip.io domain.
+- `domains` (List of String) URLs that the proxy routes to the application, e.g. `https://app.example.com`, in lower case as Coolify stores them. A port (`https://app.example.com:3000`) routes the URL to that container port instead of the first of `ports_exposes`; Coolify gives the `www.` counterpart of a URL the same port unless it has its own. Default: a generated URL on the server's wildcard or sslip.io domain (see `autogenerate_domain`).
 - `git_commit_sha` (String) Commit to build. Default: `HEAD`, the newest commit of the branch.
 - `git_https_password` (String, Sensitive) Password or token for a private repository over HTTPS on a git host that is not github.com (`git_public` only). Terraform stores it in the state; use `git_https_password_wo` to keep it out. Coolify does not return it, so a change made outside Terraform does not show in the plan.
 - `git_https_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `git_https_password`, but write-only: Terraform never stores it. Needs `git_https_password_wo_version`; change the version to send a new value.
@@ -239,6 +243,7 @@ resource "coolify_application" "shop" {
 - `manual_webhook_secret_gitlab_wo_version` (Number) Any number that you change together with `manual_webhook_secret_gitlab_wo`: a new version sends the value.
 - `max_restart_count` (Number) Restarts after which Coolify stops a crashing container; `0` never stops it.
 - `name` (String) Name of the application. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. Default: a name that Coolify makes from the image or the repository.
+- `noindex_domains` (Set of String) Domains of `domains` (without the port) that the proxy serves with `X-Robots-Tag: noindex, nofollow`, so search engines leave them out. Removing it clears them.
 - `ports_exposes` (String) Container ports that the application listens on, comma separated, e.g. `3000` or `80,443`. A static site (`is_static`) uses `80`.
 - `ports_mappings` (String) Ports that the server publishes, `host:container`, comma separated, e.g. `8080:80,127.0.0.1:5432:5432`.
 - `post_deployment_command` (String) Command that Coolify runs in the new container after a deployment. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.

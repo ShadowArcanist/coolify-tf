@@ -277,6 +277,8 @@ func testApplicationFieldValidation(t *testing.T) tfresource.TestCase {
 			ExpectError: acctest.ErrorText("Coolify accepts HTTPS credentials only for a public git source (git_public) on a host that is not github.com."),
 		},
 		step(`  custom_internal_name = "web"`+"\n"+`  is_consistent_container_name_enabled = false`, `Coolify uses custom_internal_name only with is_consistent_container_name_enabled = true`),
+		step(`  noindex_domains = ["https://a.example.com"]`, `Coolify keeps only noindex domains that are in domains`),
+		step(`  domains = ["https://a.example.com:3000"]`+"\n"+`  noindex_domains = ["https://b.example.com"]`, `https://b.example.com is not in domains`),
 		step(`  base_directory = "app"`, `must start with / and contain only letters`),
 		step(`  watch_paths = ["/src"]`, `must be a path without a leading /`),
 		step(`  custom_container_name_prefix = "My App"`, `must be lower-case letters and numbers`),

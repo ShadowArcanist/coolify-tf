@@ -4,8 +4,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"math/rand/v2"
+	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -334,4 +336,88 @@ func applicationAnswer(fields map[string]any, withSettings bool) map[string]any 
 		out["settings"] = copied
 	}
 	return out
+}
+
+// applicationDomains copies normalizeApplicationDomains and DomainPortOverrides::normalize: the
+// domains without their ports, and the ports by domain. A domain without a port keeps its
+// existing port, and else takes the port of its www. or non-www. counterpart.
+func applicationDomains(domains any, existing map[string]any) (any, any) {
+	type entry struct {
+		domain string
+		port   any
+	}
+	var entries []entry
+	index := map[string]int{}
+	for _, d := range strings.Split(stringOrEmpty(domains), ",") {
+		u, err := url.Parse(strings.TrimSpace(d))
+		if err != nil || u.Host == "" {
+			continue
+		}
+		portless := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Hostname()) + u.EscapedPath()
+		var port any
+		if u.Port() != "" {
+			n, _ := strconv.Atoi(u.Port())
+			port = n
+		} else if p, ok := existing[portless]; ok {
+			port = p
+		}
+		if i, seen := index[portless]; seen { // keyBy: the last one wins
+			entries[i].port = port
+			continue
+		}
+		index[portless] = len(entries)
+		entries = append(entries, entry{portless, port})
+	}
+	if len(entries) == 0 {
+		return nil, nil
+	}
+	explicit := map[string]any{}
+	for _, e := range entries {
+		if e.port != nil {
+			explicit[e.domain] = e.port
+		}
+	}
+	var out []string
+	overrides := map[string]any{}
+	for _, e := range entries {
+		out = append(out, e.domain)
+		port := e.port
+		if port == nil {
+			u, _ := url.Parse(e.domain)
+			counterpart := "www." + u.Host
+			if host, ok := strings.CutPrefix(u.Host, "www."); ok {
+				counterpart = host
+			}
+			u.Host = counterpart
+			port = explicit[u.String()]
+		}
+		if port != nil {
+			overrides[e.domain] = port
+		}
+	}
+	if len(overrides) == 0 {
+		return strings.Join(out, ","), nil
+	}
+	return strings.Join(out, ","), overrides
+}
+
+// syncNoindexDomains copies HasNoindexDomains::setNoindexDomains: the noindex domains without
+// their ports that are domains of the application.
+func syncNoindexDomains(app map[string]any, noindex any) {
+	items, ok := noindex.([]any)
+	if !ok {
+		if noindex == nil {
+			return
+		}
+		items = nil
+	}
+	current := strings.Split(stringOrEmpty(app["fqdn"]), ",")
+	out := []any{}
+	for _, item := range items {
+		domain, _ := applicationDomains(item, nil)
+		if d := stringOrEmpty(domain); d != "" && slices.Contains(current, d) && !slices.Contains(out, any(d)) {
+			out = append(out, d)
+		}
+	}
+	app["noindex_domains"] = out
 }

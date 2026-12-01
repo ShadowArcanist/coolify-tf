@@ -247,11 +247,9 @@ func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, var
 		}
 	}
 	applyApplicationFields(app, input, true)
-	app["fqdn"] = nil
-	if domains, ok := input["domains"].(string); ok {
-		app["fqdn"] = normalizeApplicationDomains(domains)
-	}
-	if app["fqdn"] == nil && app["build_pack"] != "dockercompose" {
+	app["fqdn"], app["domain_port_overrides"] = applicationDomains(input["domains"], nil)
+	syncNoindexDomains(app, input["noindex_domains"])
+	if app["fqdn"] == nil && app["build_pack"] != "dockercompose" && input["autogenerate_domain"] != false {
 		app["fqdn"] = "http://" + uuid + ".127.0.0.1.sslip.io" // autogenerate_domain
 	}
 	f.applications[uuid] = &emulatedApplication{Fields: app, UUID: uuid, EnvironmentUUID: env.UUID, DestinationUUID: destination.UUID}
@@ -383,11 +381,21 @@ func (f *Emulator) updateApplication(w http.ResponseWriter, r *http.Request, uui
 	for k, v := range input {
 		switch {
 		case k == "domains":
-			a.Fields["fqdn"] = normalizeApplicationDomains(stringOrEmpty(v))
+			overrides, _ := a.Fields["domain_port_overrides"].(map[string]any)
+			a.Fields["fqdn"], a.Fields["domain_port_overrides"] = applicationDomains(v, overrides)
+			if _, sent := input["noindex_domains"]; !sent && a.Fields["noindex_domains"] != nil {
+				syncNoindexDomains(a.Fields, a.Fields["noindex_domains"])
+			}
 		case slices.Contains(emulatorApplicationSharedFields, k) && k != "instant_deploy",
 			slices.Contains([]string{"git_repository", "git_branch", "build_pack", "docker_registry_image_name", "docker_registry_image_tag",
 				"dockerfile", "github_app_uuid", "gitea_app_uuid"}, k):
 			a.Fields[k] = v
+		}
+	}
+	if v, sent := input["noindex_domains"]; sent {
+		syncNoindexDomains(a.Fields, v) // after the domains
+		if v == nil {
+			a.Fields["noindex_domains"] = []any{}
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"uuid": a.UUID})
@@ -459,4 +467,16 @@ func (f *Emulator) deleteApplication(w http.ResponseWriter, uuid string) {
 	}
 	delete(f.applications, uuid)
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Application deletion request queued."})
+}
+
+// ApplicationPortOverrides returns the ports by domain of the application (domain_port_overrides,
+// which the API never returns).
+func (f *Emulator) ApplicationPortOverrides(uuid string) map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if a, ok := f.applications[uuid]; ok {
+		overrides, _ := a.Fields["domain_port_overrides"].(map[string]any)
+		return overrides
+	}
+	return nil
 }

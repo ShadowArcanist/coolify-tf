@@ -14,9 +14,12 @@ resource "coolify_application" "web" {
   server_uuid      = data.coolify_server.localhost.uuid
 
   name          = "web"
-  domains       = ["https://web.example.com"]
   ports_exposes = "80"
   tags          = ["production", "web"]
+
+  # The staging URL goes to container port 8080 and stays out of search engines.
+  domains         = ["https://web.example.com", "https://staging.example.com:8080"]
+  noindex_domains = ["https://staging.example.com"]
 
   docker_image = {
     image = "nginx"

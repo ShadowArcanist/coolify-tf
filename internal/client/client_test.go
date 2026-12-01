@@ -630,9 +630,9 @@ func TestDatabaseTypeFieldsMatchSpec(t *testing.T) {
 // fields; the HTTPS credentials only the public variant and the update.
 func TestApplicationExtraFieldsMatchSpec(t *testing.T) {
 	ops := map[string][]string{"update-application-by-uuid": append(slices.Clone(ApplicationExtraFields), ApplicationGitHTTPSFields...),
-		"create-public-application": append(slices.Clone(ApplicationExtraFields), ApplicationGitHTTPSFields...)}
+		"create-public-application": append(append(slices.Clone(ApplicationExtraFields), ApplicationGitHTTPSFields...), ApplicationCreateOnlyFields...)}
 	for _, op := range []string{"dockerimage", "dockerfile", "private-deploy-key", "private-github-app", "private-gitea-app"} {
-		ops["create-"+op+"-application"] = ApplicationExtraFields
+		ops["create-"+op+"-application"] = append(slices.Clone(ApplicationExtraFields), ApplicationCreateOnlyFields...)
 	}
 	for op, fields := range ops {
 		allowed := specRequestFields(t, op)

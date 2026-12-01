@@ -58,7 +58,7 @@ var ApplicationExtraFields = []string{
 	"is_http_basic_auth_enabled", "http_basic_auth_username", "http_basic_auth_password", "http_basic_auth_hash_algorithm",
 	"http_basic_auth_bcrypt_cost", "http_basic_auth_argon2id_memory_cost", "http_basic_auth_argon2id_time_cost",
 	"manual_webhook_secret_github", "manual_webhook_secret_gitlab", "manual_webhook_secret_bitbucket", "manual_webhook_secret_gitea",
-	"health_check_type", "health_check_command", "health_check_response_text",
+	"health_check_type", "health_check_command", "health_check_response_text", "noindex_domains",
 	"dockerfile_location", "dockerfile_target_build", "docker_compose_location", "docker_compose_custom_start_command",
 	"docker_compose_custom_build_command",
 	// APPLICATION_SETTING_FIELDS
@@ -71,6 +71,9 @@ var ApplicationExtraFields = []string{
 	"is_log_drain_enabled", "is_gpu_enabled", "gpu_driver", "gpu_count", "gpu_device_ids", "gpu_options",
 	"is_consistent_container_name_enabled", "custom_internal_name", "custom_container_name_prefix", "is_image_scan_enabled",
 }
+
+// ApplicationCreateOnlyFields are extra fields that only the create variants accept.
+var ApplicationCreateOnlyFields = []string{"autogenerate_domain"}
 
 // ApplicationGitHTTPSFields are the HTTPS credentials of a public git repository on a host that is
 // not github.com: only POST /applications/public and the update accept them (in Extra).

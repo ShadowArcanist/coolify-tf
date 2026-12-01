@@ -434,13 +434,13 @@ func testApplicationDisappears(t *testing.T) tfresource.TestCase {
 func testApplicationValidation(t *testing.T) tfresource.TestCase {
 	project := tfacctest.RandomWithPrefix("tfacc")
 	image := acctest.NginxBlock("")
-	notAsStored := regexp.MustCompile(`must be a lower-case http or https URL without a port`)
+	notAsStored := acctest.ErrorText("must be a lower-case http or https URL with an optional port")
 	return applicationCase(t,
 		tfresource.TestStep{Config: acctest.ApplicationConfig(project, `  domains = ["https://App.example.com"]`+"\n"+image), ExpectError: notAsStored},
-		tfresource.TestStep{Config: acctest.ApplicationConfig(project, `  domains = ["https://app.example.com:3000"]`+"\n"+image), ExpectError: notAsStored},
+		tfresource.TestStep{Config: acctest.ApplicationConfig(project, `  domains = ["https://app.example.com:70000"]`+"\n"+image), ExpectError: notAsStored},
 		tfresource.TestStep{
-			Config:      acctest.ApplicationConfig(project, `  domains = ["https://a.example.com", "https://a.example.com"]`+"\n"+image),
-			ExpectError: regexp.MustCompile(`Duplicate List Value`),
+			Config:      acctest.ApplicationConfig(project, `  domains = ["https://a.example.com", "https://a.example.com:3000"]`+"\n"+image),
+			ExpectError: regexp.MustCompile(`Duplicate domain`),
 		},
 		tfresource.TestStep{
 			Config:      acctest.ApplicationConfig(project, `  ports_exposes = "80:8080"`+"\n"+image),
@@ -490,8 +490,11 @@ func testCheckApplicationMatchesAPI(t *testing.T) tfresource.TestCheckFunc {
 				return fmt.Errorf("state repository %q, API repository %q", repo, app.GitRepository)
 			}
 		}
-		if app.FQDN != nil {
-			want["domains.0"] = regexp.MustCompile(`,.*`).ReplaceAllString(*app.FQDN, "")
+		if app.FQDN != nil { // Coolify returns a domain without its port
+			first := regexp.MustCompile(`,.*`).ReplaceAllString(*app.FQDN, "")
+			if got := regexp.MustCompile(`:\d+($|/)`).ReplaceAllString(attrs["domains.0"], "$1"); got != first {
+				return fmt.Errorf("state domains.0 = %q, API %q", attrs["domains.0"], first)
+			}
 		}
 		for attr, value := range want {
 			if attrs[attr] != value {

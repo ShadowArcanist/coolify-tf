@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -56,6 +58,8 @@ type applicationResourceModel struct {
 	Name            types.String `tfsdk:"name"`
 	Description     types.String `tfsdk:"description"`
 	Domains         types.List   `tfsdk:"domains"`
+	NoindexDomains  types.Set    `tfsdk:"noindex_domains"`
+	Autogenerate    types.Bool   `tfsdk:"autogenerate_domain"`
 	PortsExposes    types.String `tfsdk:"ports_exposes"`
 	DockerImage     types.Object `tfsdk:"docker_image"`
 	GitPublic       types.Object `tfsdk:"git_public"`
@@ -193,18 +197,28 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 				Validators: common.DescriptionRules(),
 			},
 			"domains": schema.ListAttribute{
-				MarkdownDescription: "URLs that the proxy routes to the application, e.g. `https://app.example.com`, in the form Coolify stores them: " +
-					"lower case, without a port (set the container port in `ports_exposes`). Default: a generated URL on the server's wildcard or sslip.io domain.",
+				MarkdownDescription: "URLs that the proxy routes to the application, e.g. `https://app.example.com`, in lower case as Coolify stores them. " +
+					"A port (`https://app.example.com:3000`) routes the URL to that container port instead of the first of `ports_exposes`; " +
+					"Coolify gives the `www.` counterpart of a URL the same port unless it has its own. " +
+					"Default: a generated URL on the server's wildcard or sslip.io domain (see `autogenerate_domain`).",
+				ElementType:   types.StringType,
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.List{listvalidator.SizeAtLeast(1), domainsValidator{}},
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown(), noDomainsWithoutAutogenerate{}},
+			},
+			"noindex_domains": schema.SetAttribute{
+				MarkdownDescription: "Domains of `domains` (without the port) that the proxy serves with `X-Robots-Tag: noindex, nofollow`, " +
+					"so search engines leave them out. Removing it clears them.",
 				ElementType: types.StringType,
 				Optional:    true,
-				Computed:    true,
-				Validators: []validator.List{
-					listvalidator.SizeAtLeast(1),
-					listvalidator.UniqueValues(),
-					listvalidator.ValueStringsAre(stringvalidator.RegexMatches(common.DomainPattern,
-						"must be a lower-case http or https URL without a port, because Coolify stores it in that form")),
-				},
-				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+				Validators: []validator.Set{setvalidator.SizeAtLeast(1), setvalidator.ValueStringsAre(stringvalidator.RegexMatches(common.DomainPattern,
+					"must be a lower-case http or https URL without a port, as in domains"))},
+			},
+			"autogenerate_domain": schema.BoolAttribute{
+				MarkdownDescription: "Whether Coolify generates a domain when `domains` is not set (default `true`). " +
+					"With `false` and no `domains`, the application has no domain, and removing `domains` later removes all domains.",
+				Optional: true,
 			},
 			"ports_exposes": schema.StringAttribute{
 				MarkdownDescription: "Container ports that the application listens on, comma separated, e.g. `3000` or `80,443`. A static site (`is_static`) uses `80`.",
@@ -426,6 +440,25 @@ func (r *applicationResource) ValidateConfig(ctx context.Context, req resource.V
 		resp.Diagnostics.AddAttributeError(path.Root("custom_internal_name"), "Consistent container names are off",
 			"Coolify uses custom_internal_name only with is_consistent_container_name_enabled = true.")
 	}
+	if noindex, ok := c["noindex_domains"].(types.Set); ok && !noindex.IsNull() {
+		domains, _ := c["domains"].(types.List)
+		if domains.IsNull() {
+			resp.Diagnostics.AddAttributeError(path.Root("noindex_domains"), "noindex_domains needs domains",
+				"Coolify keeps only noindex domains that are in domains: set domains.")
+		} else if !domains.IsUnknown() && !noindex.IsUnknown() {
+			var portless []string
+			for _, d := range listStrings(ctx, domains, &resp.Diagnostics) {
+				p, _ := splitPort(d)
+				portless = append(portless, p)
+			}
+			for _, e := range noindex.Elements() {
+				if s, ok := e.(types.String); ok && !s.IsUnknown() && !slices.Contains(portless, s.ValueString()) {
+					resp.Diagnostics.AddAttributeError(path.Root("noindex_domains"), "Not a domain of the application",
+						fmt.Sprintf("%s is not in domains (without the port): Coolify would drop it.", s.ValueString()))
+				}
+			}
+		}
+	}
 	githubCom := false
 	gitPublic, _ := c["git_public"].(types.Object)
 	if git, ok := gitPublicFrom(ctx, gitPublic, &resp.Diagnostics); ok && !git.Repository.IsUnknown() {
@@ -460,6 +493,12 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 	fields := applicationFields(ctx, plan, &resp.Diagnostics)
 	maps.Copy(fields.Extra, flatRequest(ctx, req.Config, planFlat, nil, &resp.Diagnostics))
 	addHealthCheckHidden(fields.Extra, plan.HealthCheck, types.ObjectNull(healthCheckAttrTypes))
+	if v, ok := noindexRequest(ctx, plan.NoindexDomains, nil, true, &resp.Diagnostics); ok {
+		fields.Extra["noindex_domains"] = v
+	}
+	if !plan.Autogenerate.IsNull() && !plan.Autogenerate.IsUnknown() {
+		fields.Extra["autogenerate_domain"] = plan.Autogenerate.ValueBool()
+	}
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -572,6 +611,13 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 	update := client.UpdateApplicationRequest{ApplicationFields: applicationFields(ctx, plan, &resp.Diagnostics)}
 	maps.Copy(update.Extra, flatRequest(ctx, req.Config, planFlat, stateFlat, &resp.Diagnostics))
 	addHealthCheckHidden(update.Extra, plan.HealthCheck, state.HealthCheck)
+	if v, ok := noindexRequest(ctx, plan.NoindexDomains, state.NoindexDomains, false, &resp.Diagnostics); ok {
+		update.Extra["noindex_domains"] = v
+	}
+	if plan.Domains.IsNull() && !state.Domains.IsNull() {
+		none := "" // Coolify turns "" into null: no domains (autogenerate_domain = false).
+		update.Domains = &none
+	}
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -614,6 +660,14 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	uuid := state.UUID.ValueString()
+	if update.Domains != nil && portRemoved(ctx, plan.Domains, state.Domains, &resp.Diagnostics) {
+		// Coolify keeps the port of a domain that comes again without one: clear the domains first.
+		none := ""
+		if err := r.client.UpdateApplication(ctx, uuid, client.UpdateApplicationRequest{ApplicationFields: client.ApplicationFields{Domains: &none}}); err != nil {
+			resp.Diagnostics.AddError("Error updating application", "Clearing the domains to remove a port: "+err.Error())
+			return
+		}
+	}
 	if err := r.client.UpdateApplication(ctx, uuid, update); err != nil {
 		resp.Diagnostics.AddError("Error updating application", err.Error())
 		return
@@ -771,17 +825,9 @@ func applicationToModel(ctx context.Context, a *client.Application, prior applic
 		m.Description = types.StringValue(*a.Description)
 	}
 
-	var domains []string
-	if a.FQDN != nil && *a.FQDN != "" {
-		domains = strings.Split(*a.FQDN, ",")
-	}
+	m.Domains = domainsState(ctx, a.FQDN, prior.Domains, diags)
+	m.NoindexDomains, m.Autogenerate = noindexState(ctx, a.Extra["noindex_domains"], diags), prior.Autogenerate
 	var d diag.Diagnostics
-	if domains == nil {
-		m.Domains = types.ListNull(types.StringType)
-	} else {
-		m.Domains, d = types.ListValueFrom(ctx, types.StringType, domains)
-		diags.Append(d...)
-	}
 
 	// Coolify's answer does not tell the git sources apart (the private key id and the Dockerfile
 	// are hidden), so the source comes from prior; after an import only a Docker image is known.
