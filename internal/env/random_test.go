@@ -3,6 +3,7 @@ package env_test
 import (
 	"fmt"
 	"math/rand/v2"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -101,8 +102,12 @@ func testEnvRandom(t *testing.T, e envType, emu *emulator.Emulator) tfresource.T
 				if emu == nil {
 					return nil
 				}
-				if stored, _ := emu.EnvValue(item.Key); stored == nil || *stored != storedValue(v["value"]) {
-					return fmt.Errorf("Coolify stored the value %q as %v", v["value"], stored)
+				if stored, _ := emu.EnvValue(item.UUID); stored == nil || *stored != storedValue(v["value"]) {
+					got := "nothing"
+					if stored != nil {
+						got = strconv.Quote(*stored)
+					}
+					return fmt.Errorf("Coolify stored the value %q as %s", v["value"], got)
 				}
 				return nil
 			}

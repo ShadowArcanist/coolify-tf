@@ -127,14 +127,15 @@ func withoutEdgeLineBreaks(value string) string {
 	return value
 }
 
-// EnvValue returns the stored value of the variable with the key (in any list), for tests that
-// check what Coolify keeps of a value: the API never returns it to the emulator's token.
-func (f *Emulator) EnvValue(key string) (value *string, found bool) {
+// EnvValue returns the stored value of the variable with the uuid (an application, service or
+// database variable), as Coolify keeps it. By uuid, not by key: Coolify's preview copy has the key
+// of the normal variable and keeps its first value.
+func (f *Emulator) EnvValue(uuid string) (value *string, found bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, envs := range f.envs {
 		for _, e := range envs {
-			if e.Key == key {
+			if e.UUID == uuid {
 				return e.Value, true
 			}
 		}
