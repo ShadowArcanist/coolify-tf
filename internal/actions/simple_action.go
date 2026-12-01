@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/actionvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/action"
@@ -27,6 +28,9 @@ type simpleAction struct {
 	description string
 	attributes  map[string]schema.Attribute
 	validators  []action.ConfigValidator
+	// minimum is the first Coolify version with the route, when it is newer than
+	// client.MinimumVersion.
+	minimum string
 	// invoke sends the request; errors go into resp.Diagnostics.
 	invoke func(ctx context.Context, c *client.Client, config actionConfig, resp *action.InvokeResponse)
 	client *client.Client
@@ -46,6 +50,9 @@ func (a *simpleAction) ConfigValidators(ctx context.Context) []action.ConfigVali
 
 func (a *simpleAction) Configure(ctx context.Context, req action.ConfigureRequest, resp *action.ConfigureResponse) {
 	a.client = clientFrom(req, resp)
+	if a.minimum != "" {
+		common.RequireVersion(ctx, a.client, "coolify_"+a.name, a.minimum, &resp.Diagnostics)
+	}
 }
 
 func (a *simpleAction) Invoke(ctx context.Context, req action.InvokeRequest, resp *action.InvokeResponse) {

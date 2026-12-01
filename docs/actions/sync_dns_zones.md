@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   Reads the DNS zones of a Cloudflare integration token again (POST /security/integration-tokens/{uuid}/sync-zones), for example after the token got access to a new zone. The coolify_dns_zone data source and DNS records see the zones after it.
   Run it with terraform apply -invoke=action.coolify_sync_dns_zones.<name> or an action_trigger in the lifecycle block of a resource.
-  Needs an API token with the write permission.
+  Needs Coolify v4.6 and an API token with the write permission.
 ---
 
 # coolify_sync_dns_zones (Action)
@@ -14,7 +14,7 @@ Reads the DNS zones of a Cloudflare integration token again (`POST /security/int
 
 Run it with `terraform apply -invoke=action.coolify_sync_dns_zones.<name>` or an `action_trigger` in the `lifecycle` block of a resource.
 
-Needs an API token with the **write** permission.
+Needs Coolify v4.6 and an API token with the **write** permission.
 
 ## Example Usage
 

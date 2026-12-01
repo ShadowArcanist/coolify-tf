@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   Creates an environment variable KEY={{vault.KEY}} for every key of the secret manager of an application, service or database that has no variable yet, like Import all in Coolify (POST /<applications|services|databases>/{uuid}/secret-manager/import). Keys that are no valid variable names are skipped. The variables are not in Terraform: to manage them, use the environment variable resources with {{vault.KEY}} values instead.
   Run it with terraform apply -invoke=action.coolify_import_secret_manager_keys.<name> or an action_trigger in the lifecycle block of a resource.
-  Needs an API token with the write permission.
+  Needs Coolify v4.6 and an API token with the write permission.
 ---
 
 # coolify_import_secret_manager_keys (Action)
@@ -14,7 +14,7 @@ Creates an environment variable `KEY={{vault.KEY}}` for every key of the secret 
 
 Run it with `terraform apply -invoke=action.coolify_import_secret_manager_keys.<name>` or an `action_trigger` in the `lifecycle` block of a resource.
 
-Needs an API token with the **write** permission.
+Needs Coolify v4.6 and an API token with the **write** permission.
 
 ## Example Usage
 

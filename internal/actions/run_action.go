@@ -143,11 +143,12 @@ func NewRestartProxyAction() action.Action {
 // NewSyncDNSZonesAction returns the coolify_sync_dns_zones action.
 func NewSyncDNSZonesAction() action.Action {
 	return &simpleAction{
-		name: "sync_dns_zones",
+		name:    "sync_dns_zones",
+		minimum: "4.6.0", // v4.5 has no POST /security/integration-tokens/{uuid}/sync-zones.
 		description: "Reads the DNS zones of a Cloudflare integration token again " +
 			"(`POST /security/integration-tokens/{uuid}/sync-zones`), for example after the token got access to a new zone. " +
 			"The `coolify_dns_zone` data source and DNS records see the zones after it." + usage("sync_dns_zones") +
-			"\n\nNeeds an API token with the **write** permission.",
+			"\n\nNeeds Coolify v4.6 and an API token with the **write** permission.",
 		attributes: map[string]schema.Attribute{
 			"integration_token_uuid": uuidAttribute("UUID of the Cloudflare integration token (`coolify_integration_token` with `type = \"cloudflare\"`)."),
 		},
@@ -170,12 +171,13 @@ func NewSyncDNSZonesAction() action.Action {
 func NewImportSecretManagerKeysAction() action.Action {
 	attributes := map[string]schema.Attribute{}
 	return &simpleAction{
-		name: "import_secret_manager_keys",
+		name:    "import_secret_manager_keys",
+		minimum: "4.6.0", // v4.5 has no POST /{resource_type}/{uuid}/secret-manager/import.
 		description: "Creates an environment variable `KEY={{vault.KEY}}` for every key of the secret manager of an application, " +
 			"service or database that has no variable yet, like **Import all** in Coolify " +
 			"(`POST /<applications|services|databases>/{uuid}/secret-manager/import`). Keys that are no valid variable names are skipped. " +
 			"The variables are not in Terraform: to manage them, use the environment variable resources with `{{vault.KEY}}` values instead." +
-			usage("import_secret_manager_keys") + "\n\nNeeds an API token with the **write** permission.",
+			usage("import_secret_manager_keys") + "\n\nNeeds Coolify v4.6 and an API token with the **write** permission.",
 		attributes: attributes,
 		validators: []action.ConfigValidator{parentAttributes(attributes, "application", "service", "database")},
 		invoke: func(ctx context.Context, c *client.Client, config actionConfig, resp *action.InvokeResponse) {
