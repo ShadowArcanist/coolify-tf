@@ -13,6 +13,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/application"
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/cloud"
+	"github.com/coollabsio/coolify-terraform/internal/cloudserver"
 	"github.com/coollabsio/coolify-terraform/internal/database"
 	"github.com/coollabsio/coolify-terraform/internal/databasebackup"
 	"github.com/coollabsio/coolify-terraform/internal/dns"
@@ -266,6 +267,10 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		secretmanager.NewApplicationSecretManagerResource,
 		secretmanager.NewServiceSecretManagerResource,
 		secretmanager.NewDatabaseSecretManagerResource,
+		cloudserver.NewHetznerServerResource,
+		cloudserver.NewDigitalOceanServerResource,
+		cloudserver.NewVultrServerResource,
+		cloudserver.NewHostingerServerResource,
 	}
 }
 
@@ -289,6 +294,25 @@ func (p *CoolifyProvider) DataSources(ctx context.Context) []func() datasource.D
 		secretmanager.NewApplicationSecretManagerKeysDataSource,
 		secretmanager.NewServiceSecretManagerKeysDataSource,
 		secretmanager.NewDatabaseSecretManagerKeysDataSource,
+		cloudserver.NewHetznerLocationsDataSource,
+		cloudserver.NewHetznerServerTypesDataSource,
+		cloudserver.NewHetznerImagesDataSource,
+		cloudserver.NewHetznerSSHKeysDataSource,
+		cloudserver.NewHetznerFirewallsDataSource,
+		cloudserver.NewHetznerNetworksDataSource,
+		cloudserver.NewDigitalOceanRegionsDataSource,
+		cloudserver.NewDigitalOceanSizesDataSource,
+		cloudserver.NewDigitalOceanImagesDataSource,
+		cloudserver.NewDigitalOceanSSHKeysDataSource,
+		cloudserver.NewVultrRegionsDataSource,
+		cloudserver.NewVultrPlansDataSource,
+		cloudserver.NewVultrOperatingSystemsDataSource,
+		cloudserver.NewVultrSSHKeysDataSource,
+		cloudserver.NewHostingerDataCentersDataSource,
+		cloudserver.NewHostingerCatalogDataSource,
+		cloudserver.NewHostingerTemplatesDataSource,
+		cloudserver.NewHostingerSSHKeysDataSource,
+		cloudserver.NewHostingerPostInstallScriptsDataSource,
 	}
 }
 

@@ -1,0 +1,4 @@
+# Import a server that Coolify bought at the cloud by its uuid. Coolify does not return the cloud
+# token, the private key or the machine fields: the configured ones are taken as they are, without
+# a new machine.
+terraform import coolify_hetzner_server.web x8gk0g4
