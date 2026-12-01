@@ -51,6 +51,7 @@ func PreCheck(t *testing.T) {
 			t.Fatalf("%s must be set for acceptance tests", env)
 		}
 	}
+	skipUnprivileged(t)
 }
 
 // SkipBelow skips the test when the Coolify under test runs a version older than minimum, the first

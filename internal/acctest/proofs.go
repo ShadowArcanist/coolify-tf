@@ -24,6 +24,7 @@ const EnvTestProofs = "COOLIFY_TEST_PROOFS"
 // RequireProofs skips a proof test against a real Coolify unless EnvTestProofs is set.
 func RequireProofs(t *testing.T) {
 	t.Helper()
+	Privileged(t)
 	if os.Getenv("TF_ACC") != "" && os.Getenv(EnvTestProofs) == "" {
 		t.Skipf("a proof test needs a Coolify on this machine, docker and a token with every permission: set %s=1", EnvTestProofs)
 	}

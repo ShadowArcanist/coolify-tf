@@ -81,6 +81,7 @@ func CloudTarget(t *testing.T, cloud string) string {
 func CloudServerTarget(t *testing.T, cloud string) string {
 	t.Helper()
 	token := CloudTarget(t, cloud)
+	Privileged(t)
 	if os.Getenv(EnvTestCloudServers) != "1" {
 		t.Skipf("Cloud server tests skipped unless %s=1: they buy machines at %s", EnvTestCloudServers, cloud)
 	}
