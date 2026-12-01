@@ -92,8 +92,8 @@ var channels = map[string]channel{
 		text("smtp_from_address", "Sender address of the emails sent by SMTP.", 0, true, emailAddress),
 		text("smtp_from_name", "Sender name of the emails sent by SMTP, up to 255 characters.", 255, true),
 		text("smtp_recipients", "Recipients of the notification emails (comma separated), up to 1000 characters.", 1000, true),
-		text("smtp_host", "Host name or IP address of the SMTP server, up to 255 characters. Coolify resolves it and refuses "+
-			"local addresses (and private ones on Coolify Cloud) unless an instance admin allows them.", 255, true),
+		text("smtp_host", "Host name or IP address of the SMTP server, up to 255 characters. Since v4.7 Coolify resolves it and "+
+			"refuses local addresses (and private ones on Coolify Cloud) unless an instance admin allows them.", 255, true),
 		{Name: "smtp_port", Kind: common.SettingsInt64, Description: "Port of the SMTP server, 1 to 65535.",
 			Int64: []validator.Int64{int64validator.Between(1, 65535)}},
 		{Name: "smtp_encryption", Kind: common.SettingsString, Description: "Encryption of the SMTP connection: `starttls`, `tls` or `none`.",

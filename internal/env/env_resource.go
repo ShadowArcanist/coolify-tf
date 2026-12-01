@@ -147,7 +147,7 @@ func (r *envResource) schema() schema.Schema {
 		"is_literal":   boolSetting("Use the value as it is: Coolify does not replace `$VARIABLE` references in it. Default: `false`.", false),
 		"is_multiline": boolSetting("The value has more than one line. Default: `false`.", false),
 		"is_shown_once": boolSetting("Lock the value: Coolify never shows it again (also not to `read:sensitive` tokens). "+
-			"Coolify cannot unlock it, so changing it creates a new variable. Default: `false`.", true),
+			"Coolify v4.7 cannot unlock it, so changing it creates a new variable (on every version). Default: `false`.", true),
 		"comment": schema.StringAttribute{
 			MarkdownDescription: "Note about the variable, up to 256 characters.",
 			Optional:            true,
