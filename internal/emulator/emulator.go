@@ -111,6 +111,8 @@ type Emulator struct {
 	deleteOptions        map[string]map[string]bool     // delete options of each deleted database and service
 
 	githubInstallations map[int64]map[string][]string // branches by repository full name, by GitHub app id (AddGithubApp)
+
+	hooks *Hooks // test functions at exact points of the request flow (hooks.go)
 }
 
 type emulatedProject struct {
@@ -197,7 +199,8 @@ func New(t *testing.T) *Emulator {
 		servers: map[string]*emulatedServer{}, destinations: map[string]*emulatedDestination{},
 		applications: map[string]*emulatedApplication{}, databases: map[string]*emulatedDatabase{},
 		s3Storages: map[string]*emulatedS3Storage{}}
-	srv := httptest.NewServer(http.HandlerFunc(f.serve))
+	f.hooks = NewHooks(t)
+	srv := httptest.NewServer(f.hooks.Wrap(http.HandlerFunc(f.serve)))
 	t.Setenv("COOLIFY_ENDPOINT", srv.URL+"/api/v1") // provider.EnvEndpoint (no import: the provider's tests use this package)
 	t.Setenv("COOLIFY_TOKEN", f.token)
 	t.Setenv("DEVKIT_RUN", DevkitRun)
