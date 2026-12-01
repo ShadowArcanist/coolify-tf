@@ -28,6 +28,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/service"
 	"github.com/coollabsio/coolify-terraform/internal/storage"
 	"github.com/coollabsio/coolify-terraform/internal/tag"
+	"github.com/coollabsio/coolify-terraform/internal/team"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -247,6 +248,7 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		notification.NewTelegramResource,
 		notification.NewPushoverResource,
 		notification.NewWebhookResource,
+		team.NewTeamResource,
 	}
 }
 
