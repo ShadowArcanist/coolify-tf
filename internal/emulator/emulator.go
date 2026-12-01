@@ -61,6 +61,8 @@ type Emulator struct {
 	// deployAbility gives the token the deploy permission. Off, like the CI token.
 	deployAbility bool
 	requests      []emulatedRequest
+
+	scheduledTasks map[string][]*emulatedScheduledTask // by parent (e.g. applications/<uuid>)
 }
 
 type emulatedProject struct {
@@ -244,7 +246,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 	}
 
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1")
-	if f.routeEnv(w, r, path, body) {
+	if f.routeEnv(w, r, path, body) || f.routeScheduledTask(w, r, path, body) {
 		return
 	}
 	if uuid, ok := strings.CutPrefix(path, "/projects/"); ok && !strings.Contains(uuid, "/") {
