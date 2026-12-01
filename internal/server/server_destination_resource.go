@@ -192,6 +192,15 @@ func (r *serverDestinationResource) ImportState(ctx context.Context, req resourc
 	resource.ImportStatePassthroughID(ctx, path.Root("uuid"), req, resp)
 }
 
+var _ resource.ResourceWithMoveState = &serverDestinationResource{}
+
+// MoveState takes the destination from coolify-terraform's coolify_destination (`moved {}` blocks,
+// todo/13-migration.md).
+func (r *serverDestinationResource) MoveState(ctx context.Context) []resource.StateMover {
+	return common.MoveFrom(common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_destination",
+		Copy: map[string]string{"uuid": "uuid", "server_uuid": "server_uuid"}})
+}
+
 func destinationToModel(d *client.Destination) serverDestinationResourceModel {
 	return serverDestinationResourceModel{
 		UUID:       types.StringValue(d.UUID),
