@@ -157,9 +157,15 @@ func (f *Emulator) handleEnv(w http.ResponseWriter, r *http.Request, list, item,
 	}
 	switch {
 	case item == "" && r.Method == http.MethodGet:
+		// Applications list the normal variables first, then the preview ones
+		// (ApplicationsController.php#L4220 at v4.7.10).
 		out := []map[string]any{}
-		for _, e := range envs {
-			out = append(out, envJSON(e, kind))
+		for _, preview := range []bool{false, true} {
+			for _, e := range envs {
+				if e.IsPreview == preview {
+					out = append(out, envJSON(e, kind))
+				}
+			}
 		}
 		writeJSON(w, http.StatusOK, out)
 	case item == "" && r.Method == http.MethodPost:
@@ -183,6 +189,9 @@ func (f *Emulator) handleEnv(w http.ResponseWriter, r *http.Request, list, item,
 		e := &emulatedEnv{ID: f.nextID, UUID: emulatorUUID(), IsRuntime: true, IsBuildtime: true}
 		envFields(e, input, true)
 		f.envs[list] = append(envs, e)
+		if kind == "applications" && !preview {
+			f.addPreviewCopy(list, e)
+		}
 		if kind == "shared" {
 			writeJSON(w, http.StatusCreated, map[string]any{"id": e.ID})
 		} else {
@@ -260,4 +269,20 @@ func validateEnvInput(w http.ResponseWriter, input map[string]any, kind string, 
 		errs.checkAllowed(input, "key", "value", "is_literal", "is_multiline", "is_shown_once", "comment")
 	}
 	return !errs.reject(w)
+}
+
+// addPreviewCopy copies a new normal variable of an application to a preview variable with the
+// same key, unless the application has one: the created hook of the model, in every supported
+// version (EnvironmentVariable.php#L149-L180 at v4.7.10, #L137 at v4.5.3). So a preview variable
+// with the key of a normal one that exists already answers 409.
+func (f *Emulator) addPreviewCopy(list string, e *emulatedEnv) {
+	for _, other := range f.envs[list] {
+		if other.IsPreview && other.Key == e.Key {
+			return
+		}
+	}
+	f.nextID++
+	preview := *e
+	preview.ID, preview.UUID, preview.IsPreview = f.nextID, emulatorUUID(), true
+	f.envs[list] = append(f.envs[list], &preview)
 }
