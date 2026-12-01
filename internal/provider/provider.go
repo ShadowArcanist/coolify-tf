@@ -290,6 +290,7 @@ func (p *CoolifyProvider) DataSources(ctx context.Context) []func() datasource.D
 		server.NewDestinationsDataSource,
 		server.NewServerDomainsDataSource,
 		server.NewServerResourcesDataSource,
+		project.NewResourcesDataSource,
 		team.NewTeamDataSource,
 		team.NewTeamMembersDataSource,
 		application.NewApplicationDataSource,
