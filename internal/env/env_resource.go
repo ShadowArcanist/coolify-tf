@@ -450,10 +450,24 @@ func (r *envResource) ImportState(ctx context.Context, req resource.ImportStateR
 
 var _ resource.ResourceWithMoveState = &envResource{}
 
-// MoveState takes the variable of an application, a database or a service from the community providers (`moved {}` blocks, todo/13-migration.md).
+// MoveState takes a variable from the community providers (`moved {}` blocks, todo/13-migration.md):
+// an environment_variable by the parent it has, a shared_environment_variable by its scope.
 func (r *envResource) MoveState(ctx context.Context) []resource.StateMover {
-	if r.kind.shared || len(r.kind.parents) != 1 {
-		return nil // shared variables: import them (their sources do not say the scope clearly)
+	if r.kind.shared {
+		// Their environment scope names the environment by name or uuid (as configured), and a name
+		// cannot be told from a uuid: such variables are imported instead.
+		scope := map[string]string{"team_env": "team", "project_env": "project", "server_env": "server"}[r.kind.name]
+		if scope == "" {
+			return nil
+		}
+		copied := map[string]string{"id": "env_id"}
+		for _, p := range r.kind.parents {
+			copied[p.name] = p.name
+		}
+		return common.MoveFrom(common.MoveSource{
+			Provider: common.CoolifyTerraformProvider, Type: "coolify_shared_environment_variable",
+			When: "scope", WhenValue: scope, Copy: copied,
+		})
 	}
 	parent := r.kind.parents[0].name
 	return common.MoveFrom(common.MoveSource{
