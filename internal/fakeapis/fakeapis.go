@@ -86,6 +86,7 @@ type machine struct {
 	userData string
 	gets     int // GETs of this machine; the IP shows from the first one (DigitalOcean, Vultr, Hostinger)
 	fields   map[string]any
+	backups  bool // Hetzner: Coolify called the enable_backup action
 }
 
 // New returns the fakes with the catalogs of Catalogs and the pool servers of cfg.
@@ -171,13 +172,60 @@ type State struct {
 	Unplaced int `json:"unplaced"`
 	// Details lists every machine and record, for the CI log.
 	Details []string `json:"details"`
+	// MachineList lists every machine with what Coolify asked the cloud for, so that a test can
+	// check that a create field reached the cloud.
+	MachineList []MachineState `json:"machine_list"`
+}
+
+// MachineState is a machine at a fake cloud. ID is the cloud's id as text.
+type MachineState struct {
+	Cloud string `json:"cloud"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	MachineOptions
+}
+
+// MachineOptions are the settings that Coolify asked the cloud for, besides the place, the image and
+// the keys. Each is the zero value at the clouds that do not have it.
+type MachineOptions struct {
+	// Backups: Hetzner's enable_backup action after the create, Hostinger's setup.enable_backups.
+	Backups bool `json:"backups"`
+	// Monitoring: DigitalOcean's monitoring agent.
+	Monitoring bool `json:"monitoring"`
+	// Firewalls and Networks: the Hetzner firewall and network ids of the create.
+	Firewalls []int64 `json:"firewalls,omitempty"`
+	Networks  []int64 `json:"networks,omitempty"`
+	// PostInstallScript: Hostinger's setup.post_install_script_id, 0 for none.
+	PostInstallScript int64 `json:"post_install_script,omitempty"`
+}
+
+// options returns what Coolify asked the cloud for at the create of the machine.
+func (m *machine) options() MachineOptions {
+	var o MachineOptions
+	switch m.cloud {
+	case "hetzner":
+		o.Backups = m.backups
+		for _, f := range list(m.fields["firewalls"]) {
+			o.Firewalls = append(o.Firewalls, int64Of(object(f)["firewall"]))
+		}
+		for _, n := range list(m.fields["networks"]) {
+			o.Networks = append(o.Networks, int64Of(n))
+		}
+	case "digitalocean":
+		o.Monitoring = boolOr(m.fields["monitoring"], false)
+	case "hostinger":
+		o.Backups = boolOr(m.fields["enable_backups"], false)
+		o.PostInstallScript = int64Of(m.fields["post_install_script_id"])
+	}
+	return o
 }
 
 // State returns what is left at the fakes.
 func (s *Server) State() State {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := State{Machines: map[string]int{}, Records: len(s.records), PoolSize: len(s.cfg.Pool), PoolFree: len(s.free), Unplaced: s.unplaced, Details: []string{}}
+	st := State{Machines: map[string]int{}, Records: len(s.records), PoolSize: len(s.cfg.Pool), PoolFree: len(s.free), Unplaced: s.unplaced,
+		Details: []string{}, MachineList: []MachineState{}}
 	for _, cloud := range Clouds {
 		st.Machines[cloud] = 0
 	}
@@ -188,6 +236,7 @@ func (s *Server) State() State {
 			server = "pool server " + m.pool.IP
 		}
 		st.Details = append(st.Details, fmt.Sprintf("%s machine %v %q (%s, %s, %d keys)", m.cloud, m.id, m.name, m.status(s.cfg.Now(), s.cfg.Boot), server, len(m.keys)))
+		st.MachineList = append(st.MachineList, MachineState{Cloud: m.cloud, ID: idString(m.id), Name: m.name, MachineOptions: m.options()})
 	}
 	for _, r := range s.records {
 		st.Details = append(st.Details, fmt.Sprintf("cloudflare record %v %v %v", r["type"], r["name"], r["content"]))
@@ -429,6 +478,19 @@ func object(v any) map[string]any {
 func str(v any) string {
 	s, _ := v.(string)
 	return s
+}
+
+// int64Of returns the number v of a JSON body, or 0.
+func int64Of(v any) int64 {
+	switch v := v.(type) {
+	case float64:
+		return int64(v)
+	case int64:
+		return v
+	case int:
+		return int64(v)
+	}
+	return 0
 }
 
 // boolOr returns the boolean v, or def when v is not a boolean.

@@ -25,6 +25,9 @@ as Coolify uses them.
   machine.
 - Cloudflare: one zone; records filtered by exact lower-case `name` and `type`; Coolify's
   ownership comment is kept.
-- Admin `GET /state` (plain HTTP, port 8080, only on the coolify network): machines per cloud,
-  records, pool, unplaced. Unit tests: `fakeapis_test.go` (`httptest`, fake clock, pool in temp
+- Admin `GET /state` (plain HTTP, port 8080, on the coolify network; the runner reaches it at the
+  fake's container address): machines per cloud, records, pool, unplaced, and `machine_list`: each
+  machine with what Coolify asked the cloud for (`MachineOptions`: Hetzner backups, firewalls and
+  networks, DigitalOcean monitoring, Hostinger backups and post-install script). The cloud server
+  tests read it when `COOLIFY_TEST_FAKE_APIS_URL` names it. Unit tests: `fakeapis_test.go` (`httptest`, fake clock, pool in temp
   dirs).

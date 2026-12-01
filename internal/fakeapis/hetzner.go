@@ -99,6 +99,7 @@ func (s *Server) hetzner(w http.ResponseWriter, r *http.Request) {
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"action": hetznerAction("delete_server")})
 		case len(parts) == 4 && r.Method == http.MethodPost && parts[2] == "actions" && parts[3] == "enable_backup":
+			m.backups = true
 			writeJSON(w, http.StatusCreated, map[string]any{"action": hetznerAction("enable_backup")})
 		default:
 			hetznerError(w, http.StatusNotFound, "not_found", "not found", nil)

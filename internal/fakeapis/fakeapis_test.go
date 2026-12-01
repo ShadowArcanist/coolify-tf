@@ -417,6 +417,44 @@ func TestHostingerMachine(t *testing.T) {
 	}
 }
 
+// TestMachineOptions: the admin state shows what Coolify asked each cloud for: Hetzner's backups
+// (the action after the create), firewalls and networks, DigitalOcean's monitoring, Hostinger's
+// backups and post-install script; a machine without them shows none.
+func TestMachineOptions(t *testing.T) {
+	f := newFake(t, 0)
+	key, _ := newPublicKey(t)
+	hetzner := f.ok(http.MethodPost, "https://api.hetzner.cloud/v1/servers", map[string]any{
+		"name": "tfacc-hetzner", "server_type": "cx23", "image": 161547269, "location": "nbg1",
+		"firewalls": []any{map[string]any{"firewall": 2001}}, "networks": []any{3001},
+	}, http.StatusCreated)
+	hetznerID := idOf(get(hetzner, "server", "id"))
+	f.ok(http.MethodPost, "https://api.hetzner.cloud/v1/servers/"+hetznerID+"/actions/enable_backup", nil, http.StatusCreated)
+	f.ok(http.MethodPost, "https://api.hetzner.cloud/v1/servers", map[string]any{
+		"name": "tfacc-plain", "server_type": "cx23", "image": 161547269, "location": "nbg1",
+	}, http.StatusCreated)
+	droplet := f.ok(http.MethodPost, "https://api.digitalocean.com/v2/droplets", map[string]any{
+		"name": "tfacc-do", "region": "fra1", "size": "s-1vcpu-1gb", "image": "ubuntu-24-04-x64", "monitoring": true,
+	}, http.StatusAccepted)
+	vm := f.ok(http.MethodPost, "https://developers.hostinger.com/api/vps/v1/virtual-machines", map[string]any{
+		"item_id": "hostingercom-vps-kvm1-usd-1m",
+		"setup": map[string]any{"data_center_id": 9, "template_id": 1077, "enable_backups": true, "post_install_script_id": 501,
+			"public_key": map[string]any{"name": "tfacc", "key": key}},
+	}, http.StatusOK)
+	want := []fakeapis.MachineState{
+		{Cloud: "hetzner", ID: hetznerID, Name: "tfacc-hetzner", MachineOptions: fakeapis.MachineOptions{Backups: true, Firewalls: []int64{2001}, Networks: []int64{3001}}},
+		{Cloud: "hetzner", Name: "tfacc-plain"},
+		{Cloud: "digitalocean", ID: idOf(get(droplet, "droplet", "id")), Name: "tfacc-do", MachineOptions: fakeapis.MachineOptions{Monitoring: true}},
+		{Cloud: "hostinger", ID: idOf(get(vm, "virtual_machine", "id")), MachineOptions: fakeapis.MachineOptions{Backups: true, PostInstallScript: 501}},
+	}
+	got := f.s.State().MachineList
+	if len(got) == len(want) {
+		want[1].ID = got[1].ID
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("machine list\n%+v\nwant\n%+v", got, want)
+	}
+}
+
 // TestPoolExhausted: without a free pool server a machine gets a documentation address and never
 // runs, so Coolify never connects to it.
 func TestPoolExhausted(t *testing.T) {
