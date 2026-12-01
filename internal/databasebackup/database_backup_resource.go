@@ -452,3 +452,12 @@ func (r *databaseBackupResource) ImportState(ctx context.Context, req resource.I
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("database_uuid"), parts[0])...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("uuid"), parts[1])...)
 }
+
+var _ resource.ResourceWithMoveState = &databaseBackupResource{}
+
+// MoveState takes the backup from the community providers (`moved {}` blocks, todo/13-migration.md).
+func (r *databaseBackupResource) MoveState(ctx context.Context) []resource.StateMover {
+	return common.MoveFrom(
+		common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_database_backup", Copy: map[string]string{"uuid": "uuid", "database_uuid": "database_uuid"}},
+	)
+}

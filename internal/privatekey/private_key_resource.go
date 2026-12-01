@@ -334,3 +334,13 @@ func privateKeyToModel(k *client.PrivateKey, prior privateKeyResourceModel) priv
 		Fingerprint:         types.StringPointerValue(k.Fingerprint),
 	}
 }
+
+var _ resource.ResourceWithMoveState = &privateKeyResource{}
+
+// MoveState takes the private key from the community providers (`moved {}` blocks, todo/13-migration.md).
+func (r *privateKeyResource) MoveState(ctx context.Context) []resource.StateMover {
+	return common.MoveFrom(
+		common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_private_key", Copy: map[string]string{"uuid": "uuid"}},
+		common.MoveSource{Provider: common.SierraJCProvider, Type: "coolify_private_key", Copy: map[string]string{"uuid": "uuid"}},
+	)
+}

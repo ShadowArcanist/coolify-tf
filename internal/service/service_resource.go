@@ -511,3 +511,15 @@ func serviceState(ctx context.Context, s *client.Service, prior serviceModel, di
 	}
 	return m
 }
+
+var _ resource.ResourceWithMoveState = &serviceResource{}
+
+// MoveState takes the service from the community providers (`moved {}` blocks, todo/13-migration.md).
+func (r *serviceResource) MoveState(ctx context.Context) []resource.StateMover {
+	placement := map[string]string{"uuid": "uuid", "project_uuid": "project_uuid", "environment_uuid": "environment_uuid", "server_uuid": "server_uuid"}
+	destination := map[string]string{"destination_uuid": "destination_uuid"}
+	return common.MoveFrom(
+		common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_service", Copy: placement, Optional: destination},
+		common.MoveSource{Provider: common.SierraJCProvider, Type: "coolify_service", Copy: placement, Optional: destination},
+	)
+}

@@ -517,3 +517,12 @@ func tokenToModel(ctx context.Context, t *client.IntegrationToken, prior integra
 		Timeout:        prior.Timeout,
 	}
 }
+
+var _ resource.ResourceWithMoveState = &integrationTokenResource{}
+
+// MoveState takes the integration token from the community providers (`moved {}` blocks, todo/13-migration.md).
+func (r *integrationTokenResource) MoveState(ctx context.Context) []resource.StateMover {
+	return common.MoveFrom(
+		common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_integration_token", Copy: map[string]string{"uuid": "uuid"}},
+	)
+}

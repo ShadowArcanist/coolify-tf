@@ -434,3 +434,18 @@ func (r *databaseResource) Delete(ctx context.Context, req resource.DeleteReques
 func (r *databaseResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	common.ImportPlacement(ctx, req, resp, "database")
 }
+
+var _ resource.ResourceWithMoveState = &databaseResource{}
+
+// MoveState takes the database from the community providers (`moved {}` blocks, todo/13-migration.md).
+func (r *databaseResource) MoveState(ctx context.Context) []resource.StateMover {
+	placement := map[string]string{"uuid": "uuid", "project_uuid": "project_uuid", "environment_uuid": "environment_uuid", "server_uuid": "server_uuid"}
+	destination := map[string]string{"destination_uuid": "destination_uuid"}
+	sources := []common.MoveSource{
+		{Provider: common.CoolifyTerraformProvider, Type: "coolify_database_" + r.kind.name, Copy: placement, Optional: destination},
+	}
+	if r.kind.name == "postgresql" || r.kind.name == "mysql" { // SierraJC has only these two
+		sources = append(sources, common.MoveSource{Provider: common.SierraJCProvider, Type: "coolify_" + r.kind.name + "_database", Copy: placement, Optional: destination})
+	}
+	return common.MoveFrom(sources...)
+}

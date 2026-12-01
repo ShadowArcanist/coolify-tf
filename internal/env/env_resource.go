@@ -447,3 +447,17 @@ func (r *envResource) ImportState(ctx context.Context, req resource.ImportStateR
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 }
+
+var _ resource.ResourceWithMoveState = &envResource{}
+
+// MoveState takes the variable of an application, a database or a service from the community providers (`moved {}` blocks, todo/13-migration.md).
+func (r *envResource) MoveState(ctx context.Context) []resource.StateMover {
+	if r.kind.shared || len(r.kind.parents) != 1 {
+		return nil // shared variables: import them (their sources do not say the scope clearly)
+	}
+	parent := r.kind.parents[0].name
+	return common.MoveFrom(common.MoveSource{
+		Provider: common.CoolifyTerraformProvider, Type: "coolify_environment_variable", When: parent,
+		Copy: map[string]string{"uuid": "uuid", parent: parent},
+	})
+}

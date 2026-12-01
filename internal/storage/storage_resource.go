@@ -589,3 +589,17 @@ func (r *storageResource) ImportState(ctx context.Context, req resource.ImportSt
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(r.kind.parent), parts[0])...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("uuid"), parts[1])...)
 }
+
+var _ resource.ResourceWithMoveState = &storageResource{}
+
+// MoveState takes the storage from the community providers (`moved {}` blocks, todo/13-migration.md).
+func (r *storageResource) MoveState(ctx context.Context) []resource.StateMover {
+	src := common.MoveSource{
+		Provider: common.CoolifyTerraformProvider, Type: "coolify_storage", When: r.kind.parent,
+		Copy: map[string]string{"uuid": "uuid", r.kind.parent: r.kind.parent},
+	}
+	if r.kind.service {
+		src.Copy["resource_uuid"] = "resource_uuid"
+	}
+	return common.MoveFrom(src)
+}

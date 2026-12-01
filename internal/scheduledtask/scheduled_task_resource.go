@@ -293,3 +293,13 @@ func (r *scheduledTaskResource) ImportState(ctx context.Context, req resource.Im
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(r.kind.parent), parts[0])...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("uuid"), parts[1])...)
 }
+
+var _ resource.ResourceWithMoveState = &scheduledTaskResource{}
+
+// MoveState takes the scheduled task from the community providers (`moved {}` blocks, todo/13-migration.md).
+func (r *scheduledTaskResource) MoveState(ctx context.Context) []resource.StateMover {
+	return common.MoveFrom(common.MoveSource{
+		Provider: common.CoolifyTerraformProvider, Type: "coolify_scheduled_task", When: r.kind.parent,
+		Copy: map[string]string{"uuid": "uuid", r.kind.parent: r.kind.parent},
+	})
+}

@@ -147,3 +147,12 @@ func (r *tagResource) ImportState(ctx context.Context, req resource.ImportStateR
 func tagToModel(t *client.Tag) tagResourceModel {
 	return tagResourceModel{UUID: types.StringValue(t.UUID), Name: types.StringValue(t.Name)}
 }
+
+var _ resource.ResourceWithMoveState = &tagResource{}
+
+// MoveState takes the tag from the community providers (`moved {}` blocks, todo/13-migration.md).
+func (r *tagResource) MoveState(ctx context.Context) []resource.StateMover {
+	return common.MoveFrom(
+		common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_tag", Copy: map[string]string{"uuid": "uuid"}},
+	)
+}
