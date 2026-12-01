@@ -145,6 +145,18 @@ func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, var
 		return
 	}
 
+	// validateDataApplications and the docker_compose_domains checks of the git variants.
+	if domains := input["domains"]; domains != nil && f.proxyShouldRun(destination.UUID) &&
+		f.rejectDomainConflicts(w, input, splitDomains(normalizeApplicationDomains(stringOrEmpty(domains))), "") {
+		return
+	}
+	var composeItems []map[string]any
+	if variant != "dockerimage" && variant != "dockerfile" {
+		if composeItems, ok = f.checkComposeDomains(w, input, ""); !ok {
+			return
+		}
+	}
+
 	uuid := emulatorUUID()
 	app := map[string]any{
 		"description": stringOrNil(input["description"]), "ports_exposes": "80", "status": "exited:unhealthy",
@@ -248,6 +260,7 @@ func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, var
 	}
 	applyApplicationFields(app, input, true)
 	app["fqdn"], app["domain_port_overrides"] = applicationDomains(input["domains"], nil)
+	storeComposeDomains(app, composeItems, nil)
 	syncNoindexDomains(app, input["noindex_domains"])
 	if app["fqdn"] == nil && app["build_pack"] != "dockercompose" && input["autogenerate_domain"] != false {
 		app["fqdn"] = "http://" + uuid + ".127.0.0.1.sslip.io" // autogenerate_domain
@@ -375,6 +388,21 @@ func (f *Emulator) updateApplication(w http.ResponseWriter, r *http.Request, uui
 			}
 			input["git_repository"] = stored
 		}
+	}
+	if _, sent := input["domains"]; sent && a.Fields["build_pack"] == "dockercompose" {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+			"errors": map[string]any{"domains": "The domains field cannot be used for dockercompose applications. Use docker_compose_domains instead to set domains for individual services."}})
+		return
+	}
+	if domains, sent := input["domains"]; sent && f.proxyShouldRun(a.DestinationUUID) &&
+		f.rejectDomainConflicts(w, input, splitDomains(normalizeApplicationDomains(stringOrEmpty(domains))), a.UUID) {
+		return
+	}
+	if !f.updateComposeDomains(w, a, input) {
+		return
+	}
+	if pack, sent := input["build_pack"]; sent && pack != a.Fields["build_pack"] && a.Fields["build_pack"] == "dockercompose" {
+		a.Fields["docker_compose_domains"], a.Fields["docker_compose_raw"] = nil, nil // the saving hook of Application
 	}
 	applyApplicationFields(a.Fields, input, false)
 	// Unlike create, update stores a github.com URL as sent.
