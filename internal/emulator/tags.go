@@ -16,12 +16,15 @@ type emulatedTag struct {
 	UUID, Name string
 }
 
-// emulatorHTMLTag is what strip_tags removes (close enough for the emulator).
-var emulatorHTMLTag = regexp.MustCompile(`<[^>]*>?`)
+// emulatorHTMLTag is what strip_tags removes (close enough for the emulator); it removes NUL
+// characters too.
+var emulatorHTMLTag = regexp.MustCompile(`<[^>]*>?|\x00`)
 
-// normalizeTagName copies normalizeTagName(): strtolower(trim(strip_tags($name))).
+// normalizeTagName copies normalizeTagName(): strtolower(trim(strip_tags($name))), with PHP's
+// trim() and strtolower(), which changes only A-Z.
+// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/TagsController.php#L25-L28
 func normalizeTagName(name string) string {
-	return strings.ToLower(strings.TrimSpace(emulatorHTMLTag.ReplaceAllString(name, "")))
+	return phpStrtolower(phpTrim(emulatorHTMLTag.ReplaceAllString(name, "")))
 }
 
 // routeTags handles /tags, /tags/{uuid} and the tags of applications, databases and services. It
