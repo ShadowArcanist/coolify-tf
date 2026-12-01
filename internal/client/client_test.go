@@ -369,6 +369,11 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"patch-service-application-by-service-and-app-uuid", UpdateServiceApplicationRequest{}},
 		{"patch-service-database-by-service-and-database-uuid", UpdateServiceDatabaseRequest{}},
 		{"set-secret-manager-source", SetSecretManagerSourceRequest{}},
+		{"create-hetzner-server", CreateHetznerServerRequest{}},
+		{"create-digitalocean-server", CreateDigitalOceanServerRequest{}},
+		{"create-vultr-server", CreateVultrServerRequest{}},
+		{"create-hostinger-server", CreateHostingerServerRequest{}},
+		{"update-server-by-uuid", UpdateCloudServerRequest{}},
 	} {
 		allowed := specRequestFields(t, c.opID)
 		for _, field := range jsonFields(reflect.TypeOf(c.req)) {
@@ -419,6 +424,17 @@ var specMissingFields = map[string][]string{
 	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/InstanceEmailSettingsController.php#L15-L21
 	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/InstanceEmailSettingsController.php#L59-L76
 	"update-instance-email-settings": InstanceEmailFields,
+	// The spec has no request body for the DigitalOcean, Vultr and Hostinger creates: $allowedFields
+	// (without the deprecated cloud_provider_token_id):
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DigitalOceanController.php#L219-L232
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/VultrController.php#L202-L215
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/HostingerController.php#L135-L147
+	"create-digitalocean-server": {"cloud_provider_token_uuid", "region", "size", "image", "name", "private_key_uuid",
+		"enable_ipv6", "monitoring", "digitalocean_ssh_key_ids", "cloud_init_script", "instant_validate"},
+	"create-vultr-server": {"cloud_provider_token_uuid", "region", "plan", "os_id", "name", "private_key_uuid",
+		"enable_ipv6", "disable_public_ipv4", "vultr_ssh_key_ids", "cloud_init_script", "instant_validate"},
+	"create-hostinger-server": {"cloud_provider_token_uuid", "item_id", "data_center_id", "template_id", "name",
+		"private_key_uuid", "enable_backups", "public_key_ids", "post_install_script_id", "instant_validate"},
 }
 
 // TestSettingsFieldsMatchSpec: the fields that the settings updates may send are accepted by the
