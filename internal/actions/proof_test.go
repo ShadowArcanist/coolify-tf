@@ -259,7 +259,12 @@ var proofHTTP = &http.Client{
 // page returns the body of GET path at proofPort of the server, or an error when nothing answers
 // there with 200.
 func page(ctx context.Context, t *testing.T, path string) (string, error) {
-	url := "http://" + net.JoinHostPort(acctest.ServerHost(t), strconv.Itoa(proofPort)) + path
+	return pageAt(ctx, t, proofPort, path)
+}
+
+// pageAt is page at another port.
+func pageAt(ctx context.Context, t *testing.T, port int, path string) (string, error) {
+	url := "http://" + net.JoinHostPort(acctest.ServerHost(t), strconv.Itoa(port)) + path
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
