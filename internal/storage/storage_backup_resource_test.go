@@ -151,11 +151,22 @@ func testStorageBackupBasic(t *testing.T, s storageType, emu *emulator.Emulator)
 		step("  frequency = \"0 3 1 1 *\"", plancheck.ResourceActionCreate, map[string]any{
 			"frequency": "0 3 1 1 *", "enabled": true, "save_s3": false, "stop_during_backup": false,
 			"retention_amount_locally": 7, "retention_days_locally": 0, "retention_max_storage_locally": 0.0, "timeout": 36000}),
-		step("  frequency = \"yearly\"\n  enabled = false\n  retention_amount_locally = 3\n  retention_max_storage_locally = 1.5\n  timeout = 600",
+		// The S3 retention is kept without save_s3 too (for a later upload).
+		step(`  frequency = "yearly"
+  enabled = false
+  retention_amount_locally = 3
+  retention_max_storage_locally = 1.5
+  timeout = 600
+  retention_amount_s3 = 5
+  retention_days_s3 = 30
+  retention_max_storage_s3 = 2.5
+  missing_backup_notification_days = 3`,
 			plancheck.ResourceActionUpdate, map[string]any{
-				"frequency": "yearly", "enabled": false, "retention_amount_locally": 3, "retention_max_storage_locally": 1.5, "timeout": 600}),
+				"frequency": "yearly", "enabled": false, "retention_amount_locally": 3, "retention_max_storage_locally": 1.5, "timeout": 600,
+				"retention_amount_s3": 5, "retention_days_s3": 30, "retention_max_storage_s3": 2.5, "missing_backup_notification_days": 3}),
 		step("  frequency = \"yearly\"\n  enabled = false", plancheck.ResourceActionUpdate, map[string]any{
-			"retention_amount_locally": 7, "retention_max_storage_locally": 0.0, "timeout": 36000}),
+			"retention_amount_locally": 7, "retention_max_storage_locally": 0.0, "timeout": 36000,
+			"retention_amount_s3": 7, "retention_days_s3": 0, "retention_max_storage_s3": 0.0, "missing_backup_notification_days": 0}),
 	)
 }
 
