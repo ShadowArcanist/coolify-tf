@@ -14,11 +14,13 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/provider"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -160,7 +162,8 @@ func DataSourceCase(t *testing.T, steps ...tfresource.TestStep) tfresource.TestC
 }
 
 // CheckMoveState runs the resource's MoveState for a source state, as Terraform does for a
-// `moved {}` block, and checks the attributes of the result. want nil expects no move.
+// `moved {}` block, and checks the attributes of the result (strings, and Int64 values in decimal;
+// "" expects null). want nil expects no move.
 func CheckMoveState(t *testing.T, r resource.Resource, provider, typ, state string, want map[string]string) {
 	t.Helper()
 	mover, ok := r.(resource.ResourceWithMoveState)
@@ -183,10 +186,19 @@ func CheckMoveState(t *testing.T, r resource.Resource, provider, typ, state stri
 		return
 	}
 	for name, value := range want {
-		var got types.String
-		resp.Diagnostics.Append(resp.TargetState.GetAttribute(t.Context(), path.Root(name), &got)...)
-		if got.ValueString() != value {
-			t.Errorf("move from %s: %s = %q, want %q", typ, name, got.ValueString(), value)
+		var got attr.Value
+		if diags := resp.TargetState.GetAttribute(t.Context(), path.Root(name), &got); diags.HasError() {
+			t.Fatalf("move from %s: %s: %v", typ, name, diags)
+		}
+		var text string
+		switch v := got.(type) {
+		case types.String:
+			text = v.ValueString()
+		case types.Int64:
+			text = strconv.FormatInt(v.ValueInt64(), 10)
+		}
+		if got.IsNull() != (value == "") || text != value {
+			t.Errorf("move from %s: %s = %s, want %q", typ, name, got, value)
 		}
 	}
 }

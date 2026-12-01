@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 // The community providers that users move from with `moved {}` blocks (todo/13-migration.md).
@@ -23,13 +26,18 @@ type MoveSource struct {
 	// Type is the source resource type, e.g. coolify_environment.
 	Type string
 	// Copy maps our attribute to theirs. Only the identity is copied (uuids of the object and its
-	// parents, as strings): the refresh after the move reads everything else from Coolify.
+	// parents, numeric ids): the refresh after the move reads everything else from Coolify. A
+	// string or a number of theirs fits a String or an Int64 attribute of ours.
 	Copy map[string]string
 	// Optional maps attributes that are copied when the source has them.
 	Optional map[string]string
+	// Fixed sets our attributes to constant values (the fixed id of a settings resource).
+	Fixed map[string]string
 	// When names a source attribute that must be set for this source to apply: one of their
 	// types can match several of ours (an environment_variable of an application or a service).
 	When string
+	// WhenValue, if set, is the value that the When attribute must have (a shared variable's scope).
+	WhenValue string
 }
 
 // MoveFrom returns the state mover for `moved {}` blocks from the sources. A move from any
@@ -51,25 +59,62 @@ func MoveFrom(sources ...MoveSource) []resource.StateMover {
 					resp.Diagnostics.AddError("Cannot move the resource", "Reading the state of "+src.Type+": "+err.Error())
 					return
 				}
-				if v, _ := raw[src.When].(string); src.When != "" && v == "" {
+				if v, _ := raw[src.When].(string); src.When != "" && (v == "" || (src.WhenValue != "" && v != src.WhenValue)) {
 					continue
 				}
-				for ours, theirs := range src.Optional {
-					if v, ok := raw[theirs].(string); ok && v != "" {
-						resp.Diagnostics.Append(resp.TargetState.SetAttribute(ctx, path.Root(ours), v)...)
+				set := func(ours string, v any) bool {
+					value, ok := moveValue(ctx, resp, ours, v)
+					if ok {
+						resp.Diagnostics.Append(resp.TargetState.SetAttribute(ctx, path.Root(ours), value)...)
 					}
+					return ok
+				}
+				for ours, theirs := range src.Optional {
+					set(ours, raw[theirs])
+				}
+				for ours, value := range src.Fixed {
+					set(ours, value)
 				}
 				for ours, theirs := range src.Copy {
-					v, ok := raw[theirs].(string)
-					if !ok || v == "" {
+					if !set(ours, raw[theirs]) {
 						resp.Diagnostics.AddError("Cannot move the resource",
 							fmt.Sprintf("The state of %s has no %s. Import the object instead.", src.Type, theirs))
 						return
 					}
-					resp.Diagnostics.Append(resp.TargetState.SetAttribute(ctx, path.Root(ours), v)...)
 				}
 				return
 			}
 		},
 	}}
+}
+
+// moveValue converts a source value (a string or a JSON number) to the type of our attribute.
+// It answers false for a missing or empty value and for one that does not fit.
+func moveValue(ctx context.Context, resp *resource.MoveStateResponse, ours string, v any) (any, bool) {
+	typ, diags := resp.TargetState.Schema.TypeAtPath(ctx, path.Root(ours))
+	if diags.HasError() {
+		resp.Diagnostics.Append(diags...)
+		return nil, false
+	}
+	var s string
+	switch v := v.(type) {
+	case string:
+		s = v
+	case float64:
+		if v != math.Trunc(v) {
+			return nil, false
+		}
+		s = strconv.FormatInt(int64(v), 10)
+	}
+	if s == "" {
+		return nil, false
+	}
+	if typ.Equal(types.Int64Type) {
+		n, err := strconv.ParseInt(s, 10, 64)
+		if err != nil {
+			return nil, false
+		}
+		return types.Int64Value(n), true
+	}
+	return types.StringValue(s), true
 }
