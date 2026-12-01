@@ -46,7 +46,7 @@ resource "coolify_notification_pushover" "example" {
 - `deployment_success_pushover_notifications` (Boolean) Whether Coolify sends a notification by Pushover when a deployment succeeds.
 - `docker_cleanup_failure_pushover_notifications` (Boolean) Whether Coolify sends a notification by Pushover when a Docker cleanup of a server fails.
 - `docker_cleanup_success_pushover_notifications` (Boolean) Whether Coolify sends a notification by Pushover when a Docker cleanup of a server succeeds.
-- `image_vulnerabilities_pushover_notifications` (Boolean) Whether Coolify sends a notification by Pushover when an image scan finds vulnerabilities.
+- `image_vulnerabilities_pushover_notifications` (Boolean) Whether Coolify sends a notification by Pushover when an image scan finds vulnerabilities. Needs Coolify v4.7.0 or newer.
 - `pushover_api_token` (String, Sensitive) API token of the Pushover application, up to 255 characters. Terraform stores it in the state; use `pushover_api_token_wo` to keep it out. The provider never reads it back (Coolify returns it only to tokens with `read:sensitive`), so a change made outside Terraform does not show in the plan. Removing it from the configuration keeps the value in Coolify.
 - `pushover_api_token_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `pushover_api_token`, but write-only: Terraform never stores it. Needs `pushover_api_token_wo_version`; change the version to send a new value.
 - `pushover_api_token_wo_version` (Number) Any number that you change together with `pushover_api_token_wo`: a new version sends the value.

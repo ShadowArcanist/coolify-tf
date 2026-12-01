@@ -45,7 +45,7 @@ resource "coolify_notification_slack" "example" {
 - `deployment_success_slack_notifications` (Boolean) Whether Coolify sends a notification by Slack when a deployment succeeds.
 - `docker_cleanup_failure_slack_notifications` (Boolean) Whether Coolify sends a notification by Slack when a Docker cleanup of a server fails.
 - `docker_cleanup_success_slack_notifications` (Boolean) Whether Coolify sends a notification by Slack when a Docker cleanup of a server succeeds.
-- `image_vulnerabilities_slack_notifications` (Boolean) Whether Coolify sends a notification by Slack when an image scan finds vulnerabilities.
+- `image_vulnerabilities_slack_notifications` (Boolean) Whether Coolify sends a notification by Slack when an image scan finds vulnerabilities. Needs Coolify v4.7.0 or newer.
 - `restart_limit_reached_slack_notifications` (Boolean) Whether Coolify sends a notification by Slack when a container is restarted too often and reaches its restart limit.
 - `scheduled_task_failure_slack_notifications` (Boolean) Whether Coolify sends a notification by Slack when a scheduled task fails.
 - `scheduled_task_success_slack_notifications` (Boolean) Whether Coolify sends a notification by Slack when a scheduled task succeeds.

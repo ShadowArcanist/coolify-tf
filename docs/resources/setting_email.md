@@ -40,14 +40,14 @@ resource "coolify_setting_email" "this" {
 
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
-- `notification_from_address` (String) Sender address of the notification emails. Coolify returns it only to tokens with `read:sensitive`: for other tokens the provider keeps the configured value, and a change made outside Terraform does not show in the plan.
-- `notification_from_name` (String) Sender name of the notification emails, up to 255 characters. Coolify returns it only to tokens with `read:sensitive`: for other tokens the provider keeps the configured value, and a change made outside Terraform does not show in the plan.
+- `notification_from_address` (String) Sender address of the notification emails. Coolify returns it only to tokens with `read:sensitive`: for other tokens the provider keeps the configured value, and a change made outside Terraform does not show in the plan. Needs Coolify v4.7.0 or newer.
+- `notification_from_name` (String) Sender name of the notification emails, up to 255 characters. Coolify returns it only to tokens with `read:sensitive`: for other tokens the provider keeps the configured value, and a change made outside Terraform does not show in the plan. Needs Coolify v4.7.0 or newer.
 - `resend_api_key` (String, Sensitive) API key of Resend, up to 255 characters. Terraform stores it in the state; use `resend_api_key_wo` to keep it out. The provider never reads it back (Coolify returns it only to tokens with `read:sensitive`), so a change made outside Terraform does not show in the plan. Removing it from the configuration keeps the value in Coolify.
 - `resend_api_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `resend_api_key`, but write-only: Terraform never stores it. Needs `resend_api_key_wo_version`; change the version to send a new value.
 - `resend_api_key_wo_version` (Number) Any number that you change together with `resend_api_key_wo`: a new version sends the value.
 - `resend_enabled` (Boolean) Whether Coolify sends emails with Resend.
-- `resend_from_address` (String) Sender address of the emails sent by Resend. Coolify returns it only to tokens with `read:sensitive`: for other tokens the provider keeps the configured value, and a change made outside Terraform does not show in the plan.
-- `resend_from_name` (String) Sender name of the emails sent by Resend, up to 255 characters. Coolify returns it only to tokens with `read:sensitive`: for other tokens the provider keeps the configured value, and a change made outside Terraform does not show in the plan.
+- `resend_from_address` (String) Sender address of the emails sent by Resend. Coolify returns it only to tokens with `read:sensitive`: for other tokens the provider keeps the configured value, and a change made outside Terraform does not show in the plan. Needs Coolify v4.7.0 or newer.
+- `resend_from_name` (String) Sender name of the emails sent by Resend, up to 255 characters. Coolify returns it only to tokens with `read:sensitive`: for other tokens the provider keeps the configured value, and a change made outside Terraform does not show in the plan. Needs Coolify v4.7.0 or newer.
 - `smtp_ehlo_domain` (String) Host name that Coolify sends with SMTP `EHLO`, up to 253 characters. Coolify uses the system's when it is not set.
 - `smtp_enabled` (Boolean) Whether Coolify sends emails with the SMTP server of this resource.
 - `smtp_encryption` (String) Encryption of the SMTP connection: `starttls`, `tls` or `none`.

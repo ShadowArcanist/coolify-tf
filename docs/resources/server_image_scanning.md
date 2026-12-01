@@ -3,12 +3,12 @@
 page_title: "coolify_server_image_scanning Resource - coolify"
 subcategory: ""
 description: |-
-  The image scanning settings of a server. Coolify scans the images of the server's resources for vulnerabilities with Syft and Grype. Turning scanning on makes Coolify pull the scanner on the server in the background. Needs a team admin or owner. Every server has these settings: creating the resource changes the configured attributes; the others are read, not managed. Destroying it only removes it from the Terraform state: Coolify keeps the settings. Import it with the server uuid.
+  The image scanning settings of a server. Coolify scans the images of the server's resources for vulnerabilities with Syft and Grype. Turning scanning on makes Coolify pull the scanner on the server in the background. Needs a team admin or owner. Needs Coolify v4.7.0 or newer. Every server has these settings: creating the resource changes the configured attributes; the others are read, not managed. Destroying it only removes it from the Terraform state: Coolify keeps the settings. Import it with the server uuid.
 ---
 
 # coolify_server_image_scanning (Resource)
 
-The image scanning settings of a server. Coolify scans the images of the server's resources for vulnerabilities with Syft and Grype. Turning scanning on makes Coolify pull the scanner on the server in the background. Needs a team admin or owner. Every server has these settings: creating the resource changes the configured attributes; the others are read, not managed. Destroying it only removes it from the Terraform state: Coolify keeps the settings. Import it with the server uuid.
+The image scanning settings of a server. Coolify scans the images of the server's resources for vulnerabilities with Syft and Grype. Turning scanning on makes Coolify pull the scanner on the server in the background. Needs a team admin or owner. Needs Coolify v4.7.0 or newer. Every server has these settings: creating the resource changes the configured attributes; the others are read, not managed. Destroying it only removes it from the Terraform state: Coolify keeps the settings. Import it with the server uuid.
 
 ## Example Usage
 
@@ -32,10 +32,10 @@ resource "coolify_server_image_scanning" "example" {
 
 ### Optional
 
-- `image_scan_cpus` (Number) CPU limit of each scanner step: 0.5, 1, 2 or 4. Coolify refuses more than the server has.
-- `image_scan_grype_timeout` (Number) Time limit of one Grype run (vulnerability match) in seconds: 300, 600, 1200, 1800 or 3600.
-- `image_scan_memory_mb` (Number) Memory limit of each scanner step in MB: 1024, 2048, 4096 or 8192. Coolify refuses more than the server has.
-- `image_scan_syft_timeout` (Number) Time limit of one Syft run (package list of an image) in seconds: 300, 600, 1200, 1800 or 3600.
+- `image_scan_cpus` (Number) CPU limit of each scanner step: 0.5, 1, 2 or 4. Coolify refuses more than the server has. Needs Coolify v4.7.3 or newer.
+- `image_scan_grype_timeout` (Number) Time limit of one Grype run (vulnerability match) in seconds: 300, 600, 1200, 1800 or 3600. Needs Coolify v4.7.3 or newer.
+- `image_scan_memory_mb` (Number) Memory limit of each scanner step in MB: 1024, 2048, 4096 or 8192. Coolify refuses more than the server has. Needs Coolify v4.7.2 or newer.
+- `image_scan_syft_timeout` (Number) Time limit of one Syft run (package list of an image) in seconds: 300, 600, 1200, 1800 or 3600. Needs Coolify v4.7.3 or newer.
 - `is_image_scan_enabled` (Boolean) Scan the images of the server's resources.
 
 ## Import

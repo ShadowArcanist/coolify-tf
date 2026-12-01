@@ -38,7 +38,7 @@ resource "coolify_application_scheduled_task" "example" {
 - `container` (String) Container that runs the command: the service name in the Compose file of a Docker Compose application with more than one container. Other applications run it in their container.
 - `enabled` (Boolean) Coolify runs the task. An enabled task needs a token with the `deploy` permission. Coolify disables a task after 10 failed runs in a row over at least 24 hours; the next apply enables it again. Default: `true`.
 - `timeout` (Number) Seconds after which Coolify stops the command, 1 to 36000. Default: `300`.
-- `use_shell` (Boolean) Run the command with `sh -c`. Set it to `false` for containers without a shell: Coolify then splits the command into arguments and runs it without variables, pipes or redirects. Default: `true`.
+- `use_shell` (Boolean) Run the command with `sh -c`. Set it to `false` for containers without a shell: Coolify then splits the command into arguments and runs it without variables, pipes or redirects. `false` needs Coolify v4.7; before, Coolify always uses a shell. Default: `true`.
 
 ### Read-Only
 

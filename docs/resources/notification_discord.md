@@ -55,7 +55,7 @@ resource "coolify_notification_discord" "example" {
 - `discord_webhook_url_wo_version` (Number) Any number that you change together with `discord_webhook_url_wo`: a new version sends the value.
 - `docker_cleanup_failure_discord_notifications` (Boolean) Whether Coolify sends a notification by Discord when a Docker cleanup of a server fails.
 - `docker_cleanup_success_discord_notifications` (Boolean) Whether Coolify sends a notification by Discord when a Docker cleanup of a server succeeds.
-- `image_vulnerabilities_discord_notifications` (Boolean) Whether Coolify sends a notification by Discord when an image scan finds vulnerabilities.
+- `image_vulnerabilities_discord_notifications` (Boolean) Whether Coolify sends a notification by Discord when an image scan finds vulnerabilities. Needs Coolify v4.7.0 or newer.
 - `restart_limit_reached_discord_notifications` (Boolean) Whether Coolify sends a notification by Discord when a container is restarted too often and reaches its restart limit.
 - `scheduled_task_failure_discord_notifications` (Boolean) Whether Coolify sends a notification by Discord when a scheduled task fails.
 - `scheduled_task_success_discord_notifications` (Boolean) Whether Coolify sends a notification by Discord when a scheduled task succeeds.

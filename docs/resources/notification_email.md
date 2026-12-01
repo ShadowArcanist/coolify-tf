@@ -58,13 +58,13 @@ resource "coolify_notification_email" "example" {
 - `deployment_success_email_notifications` (Boolean) Whether Coolify sends a notification by email when a deployment succeeds.
 - `docker_cleanup_failure_email_notifications` (Boolean) Whether Coolify sends a notification by email when a Docker cleanup of a server fails.
 - `docker_cleanup_success_email_notifications` (Boolean) Whether Coolify sends a notification by email when a Docker cleanup of a server succeeds.
-- `image_vulnerabilities_email_notifications` (Boolean) Whether Coolify sends a notification by email when an image scan finds vulnerabilities.
+- `image_vulnerabilities_email_notifications` (Boolean) Whether Coolify sends a notification by email when an image scan finds vulnerabilities. Needs Coolify v4.7.0 or newer.
 - `resend_api_key` (String, Sensitive) API key of Resend, up to 255 characters. Terraform stores it in the state; use `resend_api_key_wo` to keep it out. The provider never reads it back (Coolify returns it only to tokens with `read:sensitive`), so a change made outside Terraform does not show in the plan. Removing it from the configuration keeps the value in Coolify.
 - `resend_api_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `resend_api_key`, but write-only: Terraform never stores it. Needs `resend_api_key_wo_version`; change the version to send a new value.
 - `resend_api_key_wo_version` (Number) Any number that you change together with `resend_api_key_wo`: a new version sends the value.
 - `resend_enabled` (Boolean) Whether Coolify sends the team's emails with Resend.
-- `resend_from_address` (String) Sender address of the emails sent by Resend. Coolify returns it only to tokens with `read:sensitive`: for other tokens the provider keeps the configured value, and a change made outside Terraform does not show in the plan.
-- `resend_from_name` (String) Sender name of the emails sent by Resend, up to 255 characters. Coolify returns it only to tokens with `read:sensitive`: for other tokens the provider keeps the configured value, and a change made outside Terraform does not show in the plan.
+- `resend_from_address` (String) Sender address of the emails sent by Resend. Coolify returns it only to tokens with `read:sensitive`: for other tokens the provider keeps the configured value, and a change made outside Terraform does not show in the plan. Needs Coolify v4.7.0 or newer.
+- `resend_from_name` (String) Sender name of the emails sent by Resend, up to 255 characters. Coolify returns it only to tokens with `read:sensitive`: for other tokens the provider keeps the configured value, and a change made outside Terraform does not show in the plan. Needs Coolify v4.7.0 or newer.
 - `restart_limit_reached_email_notifications` (Boolean) Whether Coolify sends a notification by email when a container is restarted too often and reaches its restart limit.
 - `scheduled_task_failure_email_notifications` (Boolean) Whether Coolify sends a notification by email when a scheduled task fails.
 - `scheduled_task_success_email_notifications` (Boolean) Whether Coolify sends a notification by email when a scheduled task succeeds.

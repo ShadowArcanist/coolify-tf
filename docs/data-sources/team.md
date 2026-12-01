@@ -31,4 +31,4 @@ output "team_name" {
 - `is_build_server_fallback_enabled` (Boolean) Whether deployments can fall back to the deployment server when no usable dedicated build server is available.
 - `name` (String) Name of the team.
 - `personal_team` (Boolean) Whether it is the personal team of a user.
-- `scan_images_on_new_servers` (Boolean) Whether Coolify turns on image scanning for servers that are added to the team from now on.
+- `scan_images_on_new_servers` (Boolean) Whether Coolify turns on image scanning for servers that are added to the team from now on. Null before Coolify v4.7, which does not have the setting.

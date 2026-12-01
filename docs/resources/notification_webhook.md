@@ -39,7 +39,7 @@ resource "coolify_notification_webhook" "example" {
 - `deployment_success_webhook_notifications` (Boolean) Whether Coolify sends a notification by webhook when a deployment succeeds.
 - `docker_cleanup_failure_webhook_notifications` (Boolean) Whether Coolify sends a notification by webhook when a Docker cleanup of a server fails.
 - `docker_cleanup_success_webhook_notifications` (Boolean) Whether Coolify sends a notification by webhook when a Docker cleanup of a server succeeds.
-- `image_vulnerabilities_webhook_notifications` (Boolean) Whether Coolify sends a notification by webhook when an image scan finds vulnerabilities.
+- `image_vulnerabilities_webhook_notifications` (Boolean) Whether Coolify sends a notification by webhook when an image scan finds vulnerabilities. Needs Coolify v4.7.0 or newer.
 - `restart_limit_reached_webhook_notifications` (Boolean) Whether Coolify sends a notification by webhook when a container is restarted too often and reaches its restart limit.
 - `scheduled_task_failure_webhook_notifications` (Boolean) Whether Coolify sends a notification by webhook when a scheduled task fails.
 - `scheduled_task_success_webhook_notifications` (Boolean) Whether Coolify sends a notification by webhook when a scheduled task succeeds.
