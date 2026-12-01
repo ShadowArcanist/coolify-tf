@@ -57,9 +57,10 @@ func trimsTo(value string) string {
 
 var (
 	// ValidationPatterns::NAME_PATTERN and DESCRIPTION_PATTERN. Coolify's \s (PCRE with /u) can
-	// match more whitespace than Go's, so \v and \p{Z} are allowed too: never refuse what Coolify takes.
-	namePattern        = regexp.MustCompile(`^[\p{L}\p{M}\p{N}\s\v\p{Z}\-_.@/&()#,:+]*$`)
-	descriptionPattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N}\s\v\p{Z}\-_.,!?()'"+=*@/&]*$`)
+	// match more whitespace than Go's, so \v, \p{Z} and U+0085 are allowed too: never refuse what
+	// Coolify takes.
+	namePattern        = regexp.MustCompile(`^[\p{L}\p{M}\p{N}\s\v\p{Z}\x{85}\-_.@/&()#,:+]*$`)
+	descriptionPattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N}\s\v\p{Z}\x{85}\-_.,!?()'"+=*@/&]*$`)
 )
 
 // Characters checks the length in characters, as Laravel's min and max rules count them

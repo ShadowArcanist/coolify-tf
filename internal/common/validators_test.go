@@ -29,6 +29,7 @@ func TestValidators_charactersCountCharacters(t *testing.T) {
 func TestValidators_coolifyName(t *testing.T) {
 	for value, want := range map[string]bool{
 		"my-app_1.0 (prod) #2, a@b/c&d:e+f": true, "Ünïcode": true, "a;b c": false, "<script>": false, "50%": false,
+		"next\U00000085line": true, // PCRE's \s with /u matches U+0085
 	} {
 		ok := true
 		for _, v := range NameRules() {
