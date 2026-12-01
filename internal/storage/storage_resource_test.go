@@ -430,7 +430,7 @@ func testStorageMounts(t *testing.T, s storageType) tfresource.TestCase {
 	})
 }
 
-// testStorageReplace: a new path on the server creates a new storage.
+// testStorageReplace: a new path on the server, or a file instead of a directory, creates a new storage.
 func testStorageReplace(t *testing.T, s storageType) tfresource.TestCase {
 	prefix := tfacctest.RandomWithPrefix("tfacc")
 	dir := func(fsPath string) string {
@@ -443,6 +443,20 @@ func testStorageReplace(t *testing.T, s storageType) tfresource.TestCase {
 			ConfigPlanChecks: tfresource.ConfigPlanChecks{
 				PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(s.addr("test"), plancheck.ResourceActionDestroyBeforeCreate)},
 				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+			},
+			Check: testCheckStorageMatchesAPI(t, s, "test"),
+		},
+		tfresource.TestStep{
+			// A file instead of the directory: a new storage in the default place, not at the directory's path.
+			Config: s.config(prefix, s.storage("test", fileBody("/data"))),
+			ConfigPlanChecks: tfresource.ConfigPlanChecks{
+				PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(s.addr("test"), plancheck.ResourceActionDestroyBeforeCreate)},
+				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+			},
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue(s.addr("test"), tfjsonpath.New("is_directory"), knownvalue.Bool(false)),
+				statecheck.ExpectKnownValue(s.addr("test"), tfjsonpath.New("fs_path"),
+					knownvalue.StringRegexp(regexp.MustCompile(`^`+s.dir+`/[^/]+/data$`))),
 			},
 			Check: testCheckStorageMatchesAPI(t, s, "test"),
 		},

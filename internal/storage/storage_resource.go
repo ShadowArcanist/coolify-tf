@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -132,11 +133,12 @@ func (r *storageResource) Metadata(ctx context.Context, req resource.MetadataReq
 	resp.TypeName = req.ProviderTypeName + "_" + r.kind.name
 }
 
-// createOnly is an Optional + Computed bool that the update endpoint does not take.
+// createOnly is a bool that the update endpoint does not take, false by default (as in Coolify), so
+// removing it from the configuration plans false again.
 func createOnly(description string) schema.BoolAttribute {
 	return schema.BoolAttribute{
-		MarkdownDescription: description, Optional: true, Computed: true,
-		PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown(), boolplanmodifier.RequiresReplace()},
+		MarkdownDescription: description, Optional: true, Computed: true, Default: booldefault.StaticBool(false),
+		PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
 	}
 }
 
