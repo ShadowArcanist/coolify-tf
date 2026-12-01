@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -23,11 +24,12 @@ type emulatedStorage struct {
 	IsDirectory            bool
 	IsHostFile             bool
 	IsPreviewSuffixEnabled bool
-	ResourceUUID           string // the container of a service
+	Backup                 map[string]any // the backup schedule as the API answers it, or nil
+	ResourceUUID           string         // the container of a service
 }
 
 var (
-	emulatorStorageRoute       = regexp.MustCompile(`^/(applications|databases|services)/([^/]+)/storages(?:/([^/]+))?$`)
+	emulatorStorageRoute       = regexp.MustCompile(`^/(applications|databases|services)/([^/]+)/storages(?:/([^/]+)(/backups)?)?$`)
 	emulatorVolumeNamePattern  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`) // ValidationPatterns::VOLUME_NAME_PATTERN
 	emulatorConfigurationDirs  = map[string]string{"applications": "/data/coolify/applications", "databases": "/data/coolify/databases", "services": "/data/coolify/services"}
 	emulatorShellUnsafeStrings = []string{"`", "$(", "${", "|", "&", ";", "\n", "\r", "\t", ">", "<"} // validateShellSafePath
@@ -46,13 +48,16 @@ func (f *Emulator) routeStorage(w http.ResponseWriter, r *http.Request, path str
 	if m == nil {
 		return false
 	}
-	kind, parent, item := m[1], m[2], m[3]
+	kind, parent, item, backups := m[1], m[2], m[3], m[4] != ""
 	if !f.envParentExists(kind, parent) {
 		// storages() of ApplicationsController has no period; the other methods have one.
 		names := map[string]string{"applications": "Application not found.", "databases": "Database not found.", "services": "Service not found."}
 		message := names[kind]
-		if kind == "applications" && r.Method != http.MethodPost && r.Method != http.MethodDelete {
+		if kind == "applications" && r.Method != http.MethodPost && r.Method != http.MethodDelete && !backups {
 			message = "Application not found"
+		}
+		if backups && r.Method == http.MethodDelete {
+			message = "Resource not found." // VolumeBackupsController::destroy()
 		}
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": message})
 		return true
@@ -62,6 +67,8 @@ func (f *Emulator) routeStorage(w http.ResponseWriter, r *http.Request, path str
 	}
 	list := kind + "/" + parent
 	switch {
+	case backups:
+		f.storageBackup(w, r, list, item, body)
 	case item == "" && r.Method == http.MethodGet:
 		if f.failingReadBack(w, "storages/"+list) {
 			return true
@@ -87,6 +94,12 @@ func (f *Emulator) routeStorage(w http.ResponseWriter, r *http.Request, path str
 			if s.Persistent && kind == "services" {
 				writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 					"message": "This storage is read-only (managed by docker-compose or service definition) and cannot be deleted."})
+				return true
+			}
+			if s.Backup != nil { // abortIfScheduledBackupsExist()
+				what := map[bool]string{true: "volume backup schedule and its archives before deleting the volume.",
+					false: "directory backup schedule and its archives before deleting the directory."}[s.Persistent]
+				writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Delete this " + what})
 				return true
 			}
 			f.storages[list] = append(f.storages[list][:i], f.storages[list][i+1:]...)
@@ -437,4 +450,135 @@ func shellUnsafe(input, context string) string {
 		}
 	}
 	return ""
+}
+
+// Storage backup schedules copy upsert and destroy of
+// app/Http/Controllers/Api/VolumeBackupsController.php. The emulator has no S3 storages, so
+// save_s3 always fails, like a team without a usable one. Backups never run.
+
+var emulatorCronPattern = regexp.MustCompile(`^(\S+\s+){4}\S+$`)
+
+func (f *Emulator) storageBackup(w http.ResponseWriter, r *http.Request, list, item string, body []byte) {
+	var s *emulatedStorage
+	for _, candidate := range f.storages[list] {
+		if candidate.UUID == item {
+			s = candidate
+		}
+	}
+	switch r.Method {
+	case http.MethodPut:
+		input, ok := readInput(w, r, body)
+		if !ok {
+			return
+		}
+		if stop, _ := input["stop_during_backup"].(bool); stop && !f.deployAbility {
+			writeJSON(w, http.StatusForbidden, map[string]any{
+				"message": "Missing required permissions: deploy. A backup that stops the containers needs a token with the deploy permission."})
+			return
+		}
+		if s == nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Storage not found."})
+			return
+		}
+		errs := validationErrors{}
+		errs.checkAllowed(input, "frequency", "enabled", "save_s3", "disable_local_backup", "stop_during_backup", "s3_storage_uuid",
+			"s3_storage_uuids", "retention_amount_locally", "retention_days_locally", "retention_max_storage_locally", "retention_amount_s3",
+			"retention_days_s3", "retention_max_storage_s3", "timeout", "missing_backup_notification_days")
+		frequency, _ := input["frequency"].(string)
+		switch {
+		case frequency == "":
+			errs.add("frequency", "The frequency field is required.")
+		case !emulatorCronPattern.MatchString(frequency) &&
+			!slices.Contains([]string{"every_minute", "hourly", "daily", "weekly", "monthly", "yearly"}, frequency):
+			errs.add("frequency", "The frequency must be a valid cron or human expression.")
+		}
+		for field, limits := range map[string][2]float64{"retention_amount_locally": {0, 10000}, "retention_days_locally": {0, 2147483647},
+			"retention_max_storage_locally": {0, 9999999999}, "retention_amount_s3": {0, 10000}, "retention_days_s3": {0, 2147483647},
+			"retention_max_storage_s3": {0, 9999999999}, "timeout": {60, 36000}, "missing_backup_notification_days": {0, 365}} {
+			if v, sent := input[field].(float64); sent && (v < limits[0] || v > limits[1]) {
+				errs.add(field, "The "+strings.ReplaceAll(field, "_", " ")+" field is out of range.")
+			}
+		}
+		saveS3, _ := input["save_s3"].(bool)
+		if disable, _ := input["disable_local_backup"].(bool); disable && !saveS3 {
+			errs.add("disable_local_backup", "Local backups can only be disabled when S3 backups are enabled.")
+		}
+		if saveS3 {
+			field := "s3_storage_uuid"
+			if _, sent := input["s3_storage_uuids"]; sent {
+				field = "s3_storage_uuids"
+			}
+			errs.add(field, "Select a usable S3 storage owned by your team.")
+		}
+		if !s.Persistent && (!s.IsDirectory || s.IsHostFile) {
+			errs.add("storage_uuid", "Only directory file storages can be backed up.")
+		}
+		if errs.reject(w) {
+			return
+		}
+		status, message, uuid := http.StatusOK, "Storage backup schedule updated.", ""
+		if s.Backup == nil {
+			status, message, uuid = http.StatusCreated, "Storage backup schedule created.", emulatorUUID()
+		} else {
+			uuid = stringOrEmpty(s.Backup["uuid"])
+		}
+		number := func(field string, def float64) float64 {
+			if v, ok := input[field].(float64); ok {
+				return v
+			}
+			return def
+		}
+		enabled, sent := input["enabled"].(bool)
+		if !sent {
+			enabled = true
+		}
+		stop, _ := input["stop_during_backup"].(bool)
+		storageType := "directory"
+		if s.Persistent {
+			storageType = "persistent"
+		}
+		timeout := number("timeout", 36000)
+		notify := number("missing_backup_notification_days", 0)
+		if s.Backup != nil { // a missing timeout or notification setting keeps the old one
+			oldTimeout, _ := s.Backup["timeout"].(float64)
+			oldNotify, _ := s.Backup["missing_backup_notification_days"].(float64)
+			timeout = number("timeout", oldTimeout)
+			notify = number("missing_backup_notification_days", oldNotify)
+		}
+		s.Backup = map[string]any{"uuid": uuid, "message": message, "storage_uuid": s.UUID, "storage_type": storageType,
+			"frequency": frequency, "enabled": enabled, "save_s3": false, "disable_local_backup": false, "stop_during_backup": stop,
+			"s3_storage_uuid": nil, "s3_storage_uuids": []string{},
+			"retention_amount_locally": number("retention_amount_locally", 7), "retention_days_locally": number("retention_days_locally", 0),
+			"retention_max_storage_locally": number("retention_max_storage_locally", 0), "retention_amount_s3": number("retention_amount_s3", 7),
+			"retention_days_s3": number("retention_days_s3", 0), "retention_max_storage_s3": number("retention_max_storage_s3", 0),
+			"timeout": timeout, "missing_backup_notification_days": notify}
+		writeJSON(w, status, s.Backup)
+	case http.MethodDelete:
+		switch {
+		case s == nil:
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Storage not found."})
+		case s.Backup == nil:
+			writeJSON(w, http.StatusNotFound, map[string]any{"message": "Storage backup schedule not found."})
+		default:
+			s.Backup = nil
+			writeJSON(w, http.StatusOK, map[string]any{"message": "Storage backup schedule and archives deleted."})
+		}
+	default:
+		f.t.Errorf("Coolify emulator: unexpected request %s %s", r.Method, r.URL.Path)
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Not found."})
+	}
+}
+
+// StorageBackup returns the backup schedule of the storage as the API answered it, or nil.
+func (f *Emulator) StorageBackup(storageUUID string) map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, list := range f.storages {
+		for _, s := range list {
+			if s.UUID == storageUUID {
+				return s.Backup
+			}
+		}
+	}
+	return nil
 }
