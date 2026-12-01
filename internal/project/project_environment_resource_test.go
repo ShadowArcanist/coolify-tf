@@ -291,6 +291,11 @@ func testProjectEnvironmentValidation(t *testing.T) tfresource.TestCase {
 				ExpectError: regexp.MustCompile(`must be lower case and must not contain /`),
 			},
 			{
+				// A Roman numeral is a number, but mb_strtolower changes it.
+				Config:      acctest.ProjectEnvironmentConfig(project, "staging Ⅱ", ""),
+				ExpectError: regexp.MustCompile(`must be lower case and must not contain /`),
+			},
+			{
 				Config:      acctest.ProjectEnvironmentConfig(project, "team/staging", ""),
 				ExpectError: regexp.MustCompile(`must be lower case and must not contain /`),
 			},

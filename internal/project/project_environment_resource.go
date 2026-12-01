@@ -40,8 +40,9 @@ type projectEnvironmentResourceModel struct {
 }
 
 // Coolify stores environment names in lower case with "-" for "/" (Environment::customizeName),
-// so the configuration must use that form already.
-var environmentNamePattern = regexp.MustCompile(`^[^\p{Lu}\p{Lt}/]*$`)
+// so the configuration must use that form already. mb_strtolower also changes the Roman numerals
+// U+2160-U+216F, which are numbers (Nl) that NAME_PATTERN allows, not upper-case letters.
+var environmentNamePattern = regexp.MustCompile(`^[^\p{Lu}\p{Lt}\x{2160}-\x{216F}/]*$`)
 
 func (r *projectEnvironmentResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_project_environment"
