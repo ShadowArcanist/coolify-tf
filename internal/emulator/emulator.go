@@ -179,9 +179,9 @@ type emulatedPrivateKey struct {
 }
 
 type emulatedRequest struct {
-	Method, Path, Body string
-	Status             int
-	Header             http.Header
+	Method, Path, Query, Body string
+	Status                    int
+	Header                    http.Header
 }
 
 // DevkitRun is the DEVKIT_RUN value in emulator tests, so a test can tell that it runs against the
@@ -303,6 +303,26 @@ func (f *Emulator) checkRequests() {
 			f.t.Errorf("%s %s: X-Devkit-Run = %q, want %q", r.Method, r.Path, got, DevkitRun)
 		}
 	}
+	f.checkSpec()
+}
+
+// checkSpec fails the test for each request that api/openapi.json does not have (spec.go), once per
+// problem.
+func (f *Emulator) checkSpec() {
+	ops, err := loadSpec()
+	if err != nil {
+		f.t.Errorf("contract check: %v", err)
+		return
+	}
+	seen := map[string]bool{}
+	for _, r := range f.requests {
+		for _, problem := range specProblems(ops, r.Method, strings.TrimPrefix(r.Path, "/api/v1"), r.Query, r.Body) {
+			if !seen[problem] {
+				seen[problem] = true
+				f.t.Errorf("contract check: %s", problem)
+			}
+		}
+	}
 }
 
 // statusRecorder remembers the status code for the request log.
@@ -324,7 +344,7 @@ func (f *Emulator) serve(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	f.route(rec, r, body)
 	f.requests = append(f.requests, emulatedRequest{
-		Method: r.Method, Path: r.URL.Path, Body: string(body), Status: rec.status, Header: r.Header.Clone(),
+		Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, Body: string(body), Status: rec.status, Header: r.Header.Clone(),
 	})
 }
 
