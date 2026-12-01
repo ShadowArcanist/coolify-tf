@@ -233,6 +233,7 @@ func (p *CoolifyProvider) DataSources(ctx context.Context) []func() datasource.D
 		application.NewApplicationDataSource,
 		database.NewDatabaseDataSource,
 		service.NewServiceDataSource,
+		s3storage.NewS3StorageDataSource,
 	}
 }
 
