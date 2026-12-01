@@ -66,6 +66,20 @@ func TagName() []validator.String {
 	}
 }
 
+// EmailAddress checks Laravel's `email` rule (RFC validation) only for the basic form: a local
+// part, @ and a domain. Coolify checks the rest.
+func EmailAddress() validator.String {
+	return stringvalidator.RegexMatches(regexp.MustCompile(`^[^@\s]+@[^@\s]+$`), "must be an email address")
+}
+
+// Hostname copies App\Rules\ValidHostname (RFC 1123): labels of 1 to 63 letters, digits and
+// hyphens, not starting or ending with a hyphen, at most 253 characters.
+func Hostname() validator.String {
+	return stringvalidator.All(stringvalidator.LengthAtMost(253), stringvalidator.RegexMatches(
+		regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$`),
+		"must be a host name: letters, digits, hyphens and dots"))
+}
+
 // CanonicalIPv6 refuses an IPv6 address that is not in its short lower-case form (RFC 5952) or
 // has brackets. Coolify stores the short form (normalizeIpAddress), so another form would come
 // back changed. Host names and IPv4 addresses pass.
