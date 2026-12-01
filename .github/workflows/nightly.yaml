@@ -127,6 +127,11 @@ jobs:
           COOLIFY_TEST_RANDOM: "15"
         run: .github/scripts/run-acceptance.sh "$GROUP" -timeout=45m
 
+      # The fake cloud and Cloudflare APIs of coolify-up.sh (.github/scripts/fake-apis.sh): every
+      # Hetzner, DigitalOcean and Vultr machine that the tests bought must be deleted again.
+      - name: Check the fake clouds
+        run: .github/scripts/fake-apis.sh check
+
       - name: Show the Coolify logs
         if: ${{ failure() }}
         run: |

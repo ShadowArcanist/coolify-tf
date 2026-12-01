@@ -127,7 +127,7 @@ jobs:
           docker run --rm --volume "$PWD:/mnt:ro"
           koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d
           --severity=style .github/scripts/coolify-up.sh .github/scripts/acceptance-packages.sh .github/scripts/run-acceptance.sh
-          .github/scripts/ci-services.sh
+          .github/scripts/ci-services.sh .github/scripts/fake-apis.sh
 
   unit:
     name: Emulator tests (${{ matrix.cli }} ${{ matrix.version }})
@@ -223,7 +223,9 @@ jobs:
   # the provider documents (read, write, delete); the "full" group runs the packages with tests
   # that need more (deploy, read:sensitive, write:sensitive) with a token that has every
   # permission, so deploys, starts and stops really run. client.MinimumVersion is the oldest
-  # supported version and api/README.md the newest (the migration job uses it).
+  # supported version and api/README.md the newest (the migration job uses it). Coolify calls fake
+  # cloud and Cloudflare APIs on the runner (.github/scripts/fake-apis.sh), so the cloud, cloud server,
+  # integration token and DNS tests run without an account or a secret.
   acceptance:
     name: Acceptance tests (${{ matrix.group }}, Coolify ${{ matrix.coolify.version }}, ${{ matrix.cli }})
     needs: unit
@@ -316,6 +318,11 @@ jobs:
           TF_ACC: "1"
           GROUP: ${{ matrix.group }}
         run: .github/scripts/run-acceptance.sh "$GROUP" -timeout=30m
+
+      # The fake cloud and Cloudflare APIs of coolify-up.sh (.github/scripts/fake-apis.sh): every
+      # Hetzner, DigitalOcean and Vultr machine that the tests bought must be deleted again.
+      - name: Check the fake clouds
+        run: .github/scripts/fake-apis.sh check
 
       - name: Show the Coolify logs
         if: ${{ failure() }}
