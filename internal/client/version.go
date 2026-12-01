@@ -8,9 +8,11 @@ import (
 	"strings"
 )
 
-// MinimumVersion is the oldest Coolify version that the provider supports (decided with the user
-// 2026-12-01). Items that need a newer Coolify say so at plan time (NeedsVersion).
-const MinimumVersion = "4.5.0"
+// MinimumVersion is the oldest Coolify version that the provider supports: v4.5 (decided with the
+// user 2026-12-01), from its first patch v4.5.1, because an env var update on v4.5.0 clears the
+// value when the request has none (EnvironmentVariablesController, fixed in v4.5.1). Items that
+// need a newer Coolify say so at plan time (NeedsVersion).
+const MinimumVersion = "4.5.1"
 
 // Version returns the version of the Coolify instance (GET /version answers it as plain text).
 // The first answer is kept: the version does not change while Terraform runs.

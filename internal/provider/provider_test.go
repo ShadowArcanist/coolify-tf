@@ -123,7 +123,7 @@ func configureProvider(t *testing.T, offline bool, endpoint, token *string, allo
 // TestProvider_versionCheck: Configure refuses a Coolify older than the minimum version, and says
 // nothing for a supported version or a failed version request.
 func TestProvider_versionCheck(t *testing.T) {
-	for version, refuse := range map[string]bool{"4.4.6": true, "4.0.0-beta.420": true, client.MinimumVersion: false,
+	for version, refuse := range map[string]bool{"4.4.6": true, "4.5.0": true, "4.0.0-beta.420": true, client.MinimumVersion: false,
 		"4.6.0": false, client.TestedVersion: false, "4.8.0": false, "": false} {
 		t.Run(version, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
