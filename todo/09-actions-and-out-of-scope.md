@@ -1,5 +1,9 @@
 # 09 Operations that are not resources
 
+**Done (2026-12-01):** 14 Terraform actions in `internal/actions` (deploy with `wait`, start, stop,
+restart, the validations and the run-now operations). Facts in AGENTS.md "Actions". The rest of
+this file is the plan as written before.
+
 The API has about 74 operations that do something once instead of managing an object:
 deploy, start, stop, restart, clone, rollback, validate, run a backup, run a cleanup, logs,
 imports, server transfers. The devkit counts 57 of them as missing.

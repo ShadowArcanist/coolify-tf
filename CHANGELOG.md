@@ -111,3 +111,17 @@ FEATURES:
 * **New Data Source:** `coolify_hostinger_templates`
 * **New Data Source:** `coolify_hostinger_ssh_keys`
 * **New Data Source:** `coolify_hostinger_post_install_scripts`
+* **New Action:** `coolify_deploy`
+* **New Action:** `coolify_start`
+* **New Action:** `coolify_stop`
+* **New Action:** `coolify_restart`
+* **New Action:** `coolify_validate_server`
+* **New Action:** `coolify_validate_s3_storage`
+* **New Action:** `coolify_validate_cloud_token`
+* **New Action:** `coolify_run_database_backup`
+* **New Action:** `coolify_run_scheduled_task`
+* **New Action:** `coolify_run_docker_cleanup`
+* **New Action:** `coolify_run_storage_backup`
+* **New Action:** `coolify_restart_proxy`
+* **New Action:** `coolify_sync_dns_zones`
+* **New Action:** `coolify_import_secret_manager_keys`

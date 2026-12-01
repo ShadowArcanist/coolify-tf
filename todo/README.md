@@ -24,7 +24,7 @@ it. The spec is not exact (AGENTS.md, quirk 12): the controller is the truth.
 | `coolify_service` | done (templates, Compose files, URLs) | [06-services.md](06-services.md) |
 | Environment variables (resource and shared) | done | [07-environment-variables.md](07-environment-variables.md) |
 | Other resources (tags, S3, git apps, tokens, storages, tasks, settings) | tags done; **next**: S3 storages | [08-other-resources.md](08-other-resources.md) |
-| Operations that are not resources (deploy, start, logs) | decide per item | [09-actions-and-out-of-scope.md](09-actions-and-out-of-scope.md) |
+| Operations that are not resources (deploy, start, logs) | done: 14 actions | [09-actions-and-out-of-scope.md](09-actions-and-out-of-scope.md) |
 | CI test infrastructure for servers and deploys | todo, blocks 02/04/05/06 acceptance | [10-ci-test-infrastructure.md](10-ci-test-infrastructure.md) |
 | First release (GPG, environment, rulesets, Registry) | todo | [11-release.md](11-release.md) |
 | Provider and tooling gaps (devkit, emulator, upgrades) | todo | [12-provider-and-tooling.md](12-provider-and-tooling.md) |
