@@ -297,6 +297,14 @@ Facts from the controllers at v4.5.3, v4.6.0 and v4.7.10 are in todo/14-coolify-
   so `coolify_deploy` warns and does not wait for it. Only v4.7 pulls the latest images of a
   service on deploy.
 - An action that needs a newer Coolify sets `minimum` on its `simpleAction`.
+- Settings: `SettingsField.Minimum` (common settings: team, notifications, instance email) and
+  `settingKind.minimum` / `settingField.minimum` (server settings) gate a field or a whole
+  resource and add "Needs Coolify vX or newer." to its description. Before v4.7 the instance
+  email settings drop unknown fields without an error, so the gate is the only protection.
+- Scheduled tasks before v4.7 have no `use_shell` (the job always runs `sh -c`): the provider
+  leaves it out and stores `true` when the answer has none; only `use_shell = false` is gated.
+- Answer fields that an older Coolify lacks are pointers (`client.Team.ScanImagesOnNewServers`,
+  `client.ScheduledTask.UseShell`), so a data source shows null, not `false`.
 
 ### Projects
 
