@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -473,23 +472,11 @@ func (r *integrationTokenResource) Delete(ctx context.Context, req resource.Dele
 	}
 	// Coolify answers 409 while the token manages DNS records. It releases the records of a deleted
 	// application or service in the background, so a destroy that deletes them together waits.
-	deadline := time.Now().Add(r.deleteWait)
-	for {
-		err := r.client.DeleteIntegrationToken(ctx, state.UUID.ValueString())
-		var apiErr *client.APIError
-		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusConflict && time.Now().Before(deadline) {
-			select {
-			case <-ctx.Done():
-				resp.Diagnostics.AddError("Error deleting integration token", err.Error())
-				return
-			case <-time.After(5 * time.Second):
-				continue
-			}
-		}
-		if err != nil && !client.IsNotFound(err) {
-			resp.Diagnostics.AddError("Error deleting integration token", err.Error())
-		}
-		return
+	err := common.RetryOnConflict(ctx, r.deleteWait, func() error {
+		return r.client.DeleteIntegrationToken(ctx, state.UUID.ValueString())
+	})
+	if err != nil && !client.IsNotFound(err) {
+		resp.Diagnostics.AddError("Error deleting integration token", err.Error())
 	}
 }
 
