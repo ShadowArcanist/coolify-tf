@@ -49,3 +49,21 @@ State on 2026-11-30: no environments, no rulesets.
   deploy features).
 - A version policy (0.x: breaking changes allowed with a note in CHANGELOG `BREAKING
   CHANGES:`).
+
+## Pre-releases for coming Coolify versions (proposed 2026-12-01, decide at the first release)
+
+The user's idea, like Coolify's own branches, with one change recommended:
+
+- `main` builds the stable releases. They support the released Coolify versions (v4.5 and newer,
+  see todo/14).
+- A branch `release/coolify-<x.y>` (e.g. `release/coolify-4.8`) follows a coming Coolify
+  version and builds pre-releases from it: `-alpha.N` while that Coolify is unreleased,
+  `-rc.N` while it is a release candidate. When that Coolify is released, the branch merges
+  into `main` and the next stable release includes it.
+- The provider has **its own** semver, not Coolify's (e.g. provider `v0.3.0-rc.1` for Coolify
+  v4.8.0-rc.1). CHANGELOG.md says which Coolify versions each provider version supports.
+- Terraform installs a pre-release only when the configuration pins that exact version, so
+  users of `~> 0.2` never get one.
+- `release.yaml` today accepts only tags on `main` and a dated CHANGELOG section: it must also
+  accept a pre-release tag (`v*-alpha.*`, `v*-rc.*`) on a `release/*` branch, and GoReleaser
+  must mark it as a pre-release (`prerelease: auto`).
