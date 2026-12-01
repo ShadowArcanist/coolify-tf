@@ -306,3 +306,71 @@ resource "coolify_application_env" "preview" {
 		},
 	)
 }
+
+// Many variables on one application in one apply, with Terraform's default parallelism (10): 30
+// creates, 30 updates and 30 deletes run at the same time. Coolify may answer 429 (the client
+// waits) and handles each request in its own transaction; at the end state, API and
+// configuration must agree.
+
+func TestAccApplicationEnv_raceMany(t *testing.T) { tfresource.Test(t, testEnvRaceMany(t)) }
+func TestApplicationEnv_raceMany(t *testing.T) {
+	acctest.NewDestinationTestEmulator(t)
+	tfresource.UnitTest(t, testEnvRaceMany(t))
+}
+
+const manyEnvs = 30
+
+func testEnvRaceMany(t *testing.T) tfresource.TestCase {
+	prefix := tfacctest.RandomWithPrefix("tfacc-race")
+	keyPrefix := envKey() + "_"
+	config := func(comment string) string {
+		return applicationEnvType.parent(prefix) + fmt.Sprintf(`
+resource "coolify_application_env" "many" {
+  count            = %d
+  application_uuid = coolify_application.test.uuid
+  key              = "%s${count.index}"
+  value            = "value ${count.index}"
+  comment          = %q
+}
+`, manyEnvs, keyPrefix, comment)
+	}
+	return applicationEnvType.testCase(t,
+		tfresource.TestStep{Config: config("first"), Check: checkManyEnvs(t, keyPrefix, manyEnvs, "first")},
+		tfresource.TestStep{Config: config("second"), Check: checkManyEnvs(t, keyPrefix, manyEnvs, "second")},
+		tfresource.TestStep{Config: applicationEnvType.parent(prefix), Check: checkManyEnvs(t, keyPrefix, 0, "")},
+	)
+}
+
+// checkManyEnvs: Coolify has exactly n normal variables with the key prefix, each with the comment
+// and in the state (coolify_application_env.many) with its uuid.
+func checkManyEnvs(t *testing.T, keyPrefix string, n int, comment string) tfresource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		envs, err := acctest.Client(t).ListEnvs(t.Context(), "/applications/"+applicationUUID(s)+"/envs")
+		if err != nil {
+			return err
+		}
+		inState := map[string]string{} // uuid: key
+		for addr, rs := range s.RootModule().Resources {
+			if strings.HasPrefix(addr, "coolify_application_env.many") {
+				inState[rs.Primary.Attributes["uuid"]] = rs.Primary.Attributes["key"]
+			}
+		}
+		found := 0
+		for _, e := range envs {
+			if e.IsPreview || !strings.HasPrefix(e.Key, keyPrefix) {
+				continue
+			}
+			found++
+			if key, ok := inState[e.UUID]; !ok || key != e.Key {
+				return fmt.Errorf("Coolify has %s (%s), the state does not", e.Key, e.UUID)
+			}
+			if e.Comment == nil || *e.Comment != comment {
+				return fmt.Errorf("%s: Coolify has the comment %v, want %q", e.Key, e.Comment, comment)
+			}
+		}
+		if found != n || len(inState) != n {
+			return fmt.Errorf("Coolify has %d variables, the state %d, want %d", found, len(inState), n)
+		}
+		return nil
+	}
+}
