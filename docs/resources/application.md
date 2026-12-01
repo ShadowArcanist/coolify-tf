@@ -85,6 +85,30 @@ resource "coolify_application" "docs" {
   http_basic_auth_password_wo_version = 1
 }
 
+# A Docker Compose file of a repository: each service gets its own domains (web1 on container
+# port 80; web2 redirects example.com to www.example.com).
+resource "coolify_application" "stack" {
+  project_uuid     = coolify_project.example.uuid
+  environment_uuid = data.coolify_project_environment.production.uuid
+  server_uuid      = data.coolify_server.localhost.uuid
+
+  git_public = {
+    repository = "https://github.com/coollabsio/coolify-examples"
+    branch     = "main"
+    build_pack = "dockercompose"
+  }
+
+  base_directory          = "/internal/double-mount"
+  docker_compose_location = "/docker-compose.yaml"
+  docker_compose_domains = {
+    web1 = { domains = ["https://stack.example.com:80"] }
+    web2 = {
+      domains  = ["https://example.com", "https://www.example.com"]
+      redirect = "www"
+    }
+  }
+}
+
 # A private repository that Coolify clones with a deploy key.
 variable "deploy_key" {
   type      = string
@@ -179,6 +203,7 @@ resource "coolify_application" "shop" {
 - `docker_cleanup` (Boolean) Whether destroy runs a Docker cleanup when the disk of the server is at its cleanup threshold. Only affects destroy (and replace); default `true`.
 - `docker_compose_custom_build_command` (String) Command instead of `docker compose build` (build pack `dockercompose`). Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
 - `docker_compose_custom_start_command` (String) Command instead of `docker compose up` (build pack `dockercompose`). Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
+- `docker_compose_domains` (Attributes Map) Domains of the services of a Docker Compose application (`build_pack = "dockercompose"`), by the service name in the compose file. Coolify reads the compose file from the repository in the background after the create; until then an update of this attribute waits (up to a minute). Coolify drops the domains of a service that the compose file does not have, and adds a generated domain for a service whose compose file uses `SERVICE_FQDN_*` or `SERVICE_URL_*`: list such services too, or the plan shows the difference. Removing the attribute keeps the domains; `domains = []` removes the domains of a service. (see [below for nested schema](#nestedatt--docker_compose_domains))
 - `docker_compose_location` (String) Path of the Compose file in the repository (build pack `dockercompose`). Default: `/docker-compose.yaml`.
 - `docker_image` (Attributes) Run a Docker image. (see [below for nested schema](#nestedatt--docker_image))
 - `docker_images_to_keep` (Number) Images of earlier deployments to keep for rollbacks, 0 to 100.
@@ -186,6 +211,7 @@ resource "coolify_application" "shop" {
 - `dockerfile_location` (String) Path of the Dockerfile in the repository (build pack `dockerfile`). Default: `/Dockerfile`.
 - `dockerfile_target_build` (String) Build stage of the Dockerfile (`--target`).
 - `domains` (List of String) URLs that the proxy routes to the application, e.g. `https://app.example.com`, in lower case as Coolify stores them. A port (`https://app.example.com:3000`) routes the URL to that container port instead of the first of `ports_exposes`; Coolify gives the `www.` counterpart of a URL the same port unless it has its own. Default: a generated URL on the server's wildcard or sslip.io domain (see `autogenerate_domain`).
+- `force_domain_override` (Boolean) Whether Coolify accepts `domains` and `docker_compose_domains` that another application or service already uses (else it answers 409 "Domain conflicts detected"). Two resources with one domain make the routing unpredictable. Only affects the requests of create and update; Coolify does not store it. Default `false`.
 - `git_commit_sha` (String) Commit to build. Default: `HEAD`, the newest commit of the branch.
 - `git_https_password` (String, Sensitive) Password or token for a private repository over HTTPS on a git host that is not github.com (`git_public` only). Terraform stores it in the state; use `git_https_password_wo` to keep it out. Coolify does not return it, so a change made outside Terraform does not show in the plan.
 - `git_https_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `git_https_password`, but write-only: Terraform never stores it. Needs `git_https_password_wo_version`; change the version to send a new value.
@@ -285,6 +311,18 @@ Required:
 - `build_pack` (String) How Coolify builds it: `nixpacks`, `railpack`, `static`, `dockerfile` or `dockercompose`.
 - `private_key_uuid` (String) UUID of the `coolify_private_key`. Coolify cannot change it later, so changing it creates a new application.
 - `repository` (String) SSH URL of the repository, e.g. `git@github.com:owner/repo.git`.
+
+
+<a id="nestedatt--docker_compose_domains"></a>
+### Nested Schema for `docker_compose_domains`
+
+Required:
+
+- `domains` (List of String) URLs of the service, e.g. `https://app.example.com`, in lower case. A port (`https://app.example.com:3000`) routes the URL to that container port.
+
+Optional:
+
+- `redirect` (String) Redirect between `www.` and the domain without it: `both` (no redirect), `www` or `non-www`. Default: none.
 
 
 <a id="nestedatt--docker_image"></a>

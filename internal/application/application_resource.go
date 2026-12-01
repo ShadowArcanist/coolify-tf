@@ -72,6 +72,9 @@ type applicationResourceModel struct {
 	Limits          types.Object `tfsdk:"limits"`
 	Tags            types.Set    `tfsdk:"tags"`
 
+	DockerComposeDomains types.Map  `tfsdk:"docker_compose_domains"`
+	ForceDomainOverride  types.Bool `tfsdk:"force_domain_override"`
+
 	DeleteConfigurations    types.Bool `tfsdk:"delete_configurations"`
 	DeleteVolumes           types.Bool `tfsdk:"delete_volumes"`
 	DockerCleanup           types.Bool `tfsdk:"docker_cleanup"`
@@ -353,7 +356,14 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 				},
 				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 			},
-			"limits": common.LimitsAttribute(),
+			"limits":                 common.LimitsAttribute(),
+			"docker_compose_domains": composeDomainsAttribute(),
+			"force_domain_override": schema.BoolAttribute{
+				MarkdownDescription: "Whether Coolify accepts `domains` and `docker_compose_domains` that another application or service " +
+					"already uses (else it answers 409 \"Domain conflicts detected\"). Two resources with one domain make the routing unpredictable. " +
+					"Only affects the requests of create and update; Coolify does not store it. Default `false`.",
+				Optional: true, Computed: true, Default: booldefault.StaticBool(false),
+			},
 		},
 	}
 	for name, attribute := range flatAttributes() {
@@ -522,6 +532,7 @@ func (r *applicationResource) ValidateConfig(ctx context.Context, req resource.V
 				"Coolify accepts HTTPS credentials only for a public git source (git_public) on a host that is not github.com.")
 		}
 	}
+	validateComposeConfig(c, &resp.Diagnostics)
 }
 
 func (r *applicationResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -549,6 +560,12 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 	}
 	if !plan.Autogenerate.IsNull() && !plan.Autogenerate.IsUnknown() {
 		fields.Extra["autogenerate_domain"] = plan.Autogenerate.ValueBool()
+	}
+	if !plan.DockerComposeDomains.IsNull() && !plan.DockerComposeDomains.IsUnknown() {
+		fields.Extra["docker_compose_domains"] = composeDomainsRequest(plan.DockerComposeDomains, true)
+	}
+	if plan.ForceDomainOverride.ValueBool() {
+		fields.Extra["force_domain_override"] = true
 	}
 	if resp.Diagnostics.HasError() {
 		return
@@ -627,8 +644,9 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 		resp.Diagnostics.AddError("Error reading application after create", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, joinModel(ctx, applicationToModel(ctx, app, plan, &resp.Diagnostics),
-		flatState(ctx, app, planFlat, &resp.Diagnostics), &resp.Diagnostics))...)
+	model := applicationToModel(ctx, app, plan, &resp.Diagnostics)
+	missingComposeServices(plan.DockerComposeDomains, model.DockerComposeDomains, &resp.Diagnostics)
+	resp.Diagnostics.Append(resp.State.Set(ctx, joinModel(ctx, model, flatState(ctx, app, planFlat, &resp.Diagnostics), &resp.Diagnostics))...)
 }
 
 func (r *applicationResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -668,6 +686,17 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 	if plan.Domains.IsNull() && !state.Domains.IsNull() {
 		none := "" // Coolify turns "" into null: no domains (autogenerate_domain = false).
 		update.Domains = &none
+	}
+	if pack, _ := buildPackOf(planFlat); pack == "dockercompose" {
+		// Coolify refuses domains for Docker Compose; its own parser may still set some (SERVICE_FQDN_*).
+		update.Domains = nil
+	}
+	// Sent only when changed: Coolify refuses it until it has loaded the compose file.
+	if !plan.DockerComposeDomains.IsNull() && !plan.DockerComposeDomains.IsUnknown() && !plan.DockerComposeDomains.Equal(state.DockerComposeDomains) {
+		update.Extra["docker_compose_domains"] = composeDomainsRequest(plan.DockerComposeDomains, false)
+	}
+	if plan.ForceDomainOverride.ValueBool() {
+		update.Extra["force_domain_override"] = true
 	}
 	if resp.Diagnostics.HasError() {
 		return
@@ -735,7 +764,16 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 			return
 		}
 	}
-	if err := r.client.UpdateApplication(ctx, uuid, update); err != nil {
+	if update.Extra["docker_compose_domains"] != nil && composePortRemoved(plan.DockerComposeDomains, state.DockerComposeDomains) {
+		// As for domains: clear the compose domains first, or Coolify would keep the ports.
+		if err := r.updateApplication(ctx, uuid, client.UpdateApplicationRequest{ApplicationFields: client.ApplicationFields{
+			Extra: map[string]any{"docker_compose_domains": composeDomainsCleared(plan.DockerComposeDomains)},
+		}}); err != nil {
+			resp.Diagnostics.AddError("Error updating application", "Clearing the compose domains to remove a port: "+err.Error())
+			return
+		}
+	}
+	if err := r.updateApplication(ctx, uuid, update); err != nil {
 		resp.Diagnostics.AddError("Error updating application", err.Error())
 		return
 	}
@@ -749,8 +787,9 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 		resp.Diagnostics.AddError("Error reading application after update", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, joinModel(ctx, applicationToModel(ctx, app, plan, &resp.Diagnostics),
-		flatState(ctx, app, planFlat, &resp.Diagnostics), &resp.Diagnostics))...)
+	model := applicationToModel(ctx, app, plan, &resp.Diagnostics)
+	missingComposeServices(plan.DockerComposeDomains, model.DockerComposeDomains, &resp.Diagnostics)
+	resp.Diagnostics.Append(resp.State.Set(ctx, joinModel(ctx, model, flatState(ctx, app, planFlat, &resp.Diagnostics), &resp.Diagnostics))...)
 }
 
 func (r *applicationResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -847,6 +886,9 @@ func nullUnknown(m *applicationResourceModel) {
 	if m.Domains.IsUnknown() {
 		m.Domains = types.ListNull(types.StringType)
 	}
+	if m.DockerComposeDomains.IsUnknown() {
+		m.DockerComposeDomains = types.MapNull(composeDomainType)
+	}
 	if !common.FullyKnown(m.HealthCheck) {
 		m.HealthCheck = types.ObjectNull(healthCheckAttrTypes)
 	}
@@ -901,6 +943,11 @@ func applicationToModel(ctx context.Context, a *client.Application, prior applic
 	deleteOptionsState(&m, prior)
 	m.Domains = domainsState(ctx, a.FQDN, prior.Domains, diags)
 	m.NoindexDomains, m.Autogenerate = noindexState(ctx, a.Extra["noindex_domains"], diags), prior.Autogenerate
+	m.DockerComposeDomains = composeDomainsState(ctx, a.Extra["docker_compose_domains"], prior.DockerComposeDomains, diags)
+	m.ForceDomainOverride = prior.ForceDomainOverride
+	if m.ForceDomainOverride.IsNull() || m.ForceDomainOverride.IsUnknown() {
+		m.ForceDomainOverride = types.BoolValue(false) // after an import
+	}
 	var d diag.Diagnostics
 
 	// Coolify's answer does not tell the git sources apart (the private key id and the Dockerfile

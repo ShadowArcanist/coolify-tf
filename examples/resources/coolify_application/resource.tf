@@ -70,6 +70,30 @@ resource "coolify_application" "docs" {
   http_basic_auth_password_wo_version = 1
 }
 
+# A Docker Compose file of a repository: each service gets its own domains (web1 on container
+# port 80; web2 redirects example.com to www.example.com).
+resource "coolify_application" "stack" {
+  project_uuid     = coolify_project.example.uuid
+  environment_uuid = data.coolify_project_environment.production.uuid
+  server_uuid      = data.coolify_server.localhost.uuid
+
+  git_public = {
+    repository = "https://github.com/coollabsio/coolify-examples"
+    branch     = "main"
+    build_pack = "dockercompose"
+  }
+
+  base_directory          = "/internal/double-mount"
+  docker_compose_location = "/docker-compose.yaml"
+  docker_compose_domains = {
+    web1 = { domains = ["https://stack.example.com:80"] }
+    web2 = {
+      domains  = ["https://example.com", "https://www.example.com"]
+      redirect = "www"
+    }
+  }
+}
+
 # A private repository that Coolify clones with a deploy key.
 variable "deploy_key" {
   type      = string
