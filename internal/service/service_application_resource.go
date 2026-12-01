@@ -205,3 +205,13 @@ func (r *serviceApplicationResource) Delete(ctx context.Context, req resource.De
 func (r *serviceApplicationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	importContainer(ctx, req, resp)
 }
+
+var _ resource.ResourceWithMoveState = &serviceApplicationResource{}
+
+// MoveState takes the container from coolify-terraform's coolify_service_application (`moved {}`
+// blocks, todo/13-migration.md). Their identity is the container uuid: like an import by uuid, it
+// goes into name, and Read finds the container and sets its name.
+func (r *serviceApplicationResource) MoveState(ctx context.Context) []resource.StateMover {
+	return common.MoveFrom(common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_service_application",
+		Copy: map[string]string{"service_uuid": "service_uuid", "name": "uuid", "uuid": "uuid"}})
+}
