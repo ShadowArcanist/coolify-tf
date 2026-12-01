@@ -299,9 +299,7 @@ func (r *envResource) importHint(ctx context.Context, plan common.Values) string
 		} else {
 			parts = append(parts, env.UUID)
 		}
-		return fmt.Sprintf("\n\nThe variable %s already exists in Coolify: someone made it in the Coolify UI, through the API or "+
-			"with another Terraform configuration. To manage it with this resource, import it (an import block with id = %q), "+
-			"or remove it in Coolify.", key, strings.Join(parts, "/"))
+		return common.AlreadyExists("The variable "+key, strings.Join(parts, "/"))
 	}
 	return ""
 }

@@ -121,3 +121,11 @@ func NullValue(ctx context.Context, t attr.Type) attr.Value {
 // https://github.com/coollabsio/coolify/blob/v4.7.10/app/Support/ValidationPatterns.php#L646-L696
 var DomainPattern = regexp.MustCompile(`^https?://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+` +
 	`(?:/[A-Za-z0-9\-_.+!*'{}^~\[\]#%"/?:@=]*)?$`)
+
+// AlreadyExists is the text to add to Coolify's 409 answer of a create: the object (e.g. `the
+// variable KEY`) exists, so the resource must import it. id is its import ID.
+func AlreadyExists(object, id string) string {
+	return fmt.Sprintf("\n\n%s already exists in Coolify: someone made it in the Coolify UI, through the API or "+
+		"with another Terraform configuration. To manage it with this resource, import it (an import block with id = %q), "+
+		"or remove it in Coolify.", object, id)
+}
