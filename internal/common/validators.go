@@ -11,12 +11,48 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 
-// Trimmed refuses a value that starts or ends with whitespace. Coolify trims every string it
-// receives (Laravel's TrimStrings middleware), so it would store a value that is not the
-// configured one and Terraform would fail with "Provider produced inconsistent result".
+// laravelTrimmed is a character that Laravel's Str::trim removes at the start and the end of a
+// string: PCRE's \s with /u (Unicode white space), NUL, and Str::INVISIBLE_CHARACTERS (zero-width
+// characters, fillers such as U+3164 that are letters, and marks such as U+034F that are not).
+// https://github.com/laravel/framework/blob/v12.74.0/src/Illuminate/Support/Str.php#L32 and #L1608-L1620
+const laravelTrimmed = `[\s\v\p{Z}\x{85}\x00\x{AD}\x{34F}\x{61C}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180E}\x{200B}-\x{200F}` +
+	`\x{2060}-\x{2065}\x{206A}-\x{206F}\x{2800}\x{3164}\x{FEFF}\x{FFA0}\x{1D159}\x{1D173}-\x{1D17A}\x{E0020}]`
+
+// Trimmed refuses a value that starts or ends with whitespace or an invisible character. Coolify
+// trims every string it receives (Laravel's TrimStrings middleware with Str::trim), so it would
+// store a value that is not the configured one and Terraform would fail with "Provider produced
+// inconsistent result". Str::trim removes more than Go's \s: no-break spaces, \v, zero-width
+// characters and some letters (U+3164 HANGUL FILLER).
 func Trimmed() validator.String {
-	return stringvalidator.RegexMatches(regexp.MustCompile(`^(\S(?s:.*\S)?)?$`),
-		"must not start or end with whitespace, because Coolify removes it")
+	return trimmed{}
+}
+
+type trimmed struct{}
+
+func (trimmed) Description(context.Context) string {
+	return "must not start or end with whitespace or an invisible character, because Coolify removes it"
+}
+
+func (v trimmed) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (v trimmed) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if value := req.ConfigValue.ValueString(); trimsTo(value) != value {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid Attribute Value Match",
+			fmt.Sprintf("Attribute %s %s, got: %q", req.Path, v.Description(ctx), value))
+	}
+}
+
+var (
+	leadingTrimmed  = regexp.MustCompile(`^` + laravelTrimmed + `+`)
+	trailingTrimmed = regexp.MustCompile(laravelTrimmed + `+$`)
+)
+
+// trimsTo returns the value as Coolify stores it after Laravel's TrimStrings middleware (Str::trim).
+func trimsTo(value string) string {
+	return trailingTrimmed.ReplaceAllString(leadingTrimmed.ReplaceAllString(value, ""), "")
 }
 
 var (
