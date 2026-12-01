@@ -40,6 +40,22 @@ func TestValidators_coolifyName(t *testing.T) {
 	}
 }
 
+// TestValidators_tagName: Coolify stores strtolower(trim(strip_tags(name))), and strip_tags also
+// removes NUL characters.
+func TestValidators_tagName(t *testing.T) {
+	for value, want := range map[string]bool{
+		"prod": true, "ünï 日本": true, "Ärger": true, "a>b": true, "Prod": false, "a<b": false, "a\x00b": false, "a": false,
+	} {
+		ok := true
+		for _, v := range TagName() {
+			ok = ok && validString(v, value)
+		}
+		if ok != want {
+			t.Errorf("TagName on %q = %v, want %v", value, ok, want)
+		}
+	}
+}
+
 // TestValidators_trimmed follows Laravel's Str::trim, which TrimStrings runs on every request:
 // besides ASCII whitespace it removes Unicode spaces, \v, NUL and invisible characters, some of
 // which NAME_PATTERN allows (U+00A0 is \s, U+3164 HANGUL FILLER is a letter, U+034F a mark).

@@ -91,14 +91,14 @@ func DescriptionRules() []validator.String {
 }
 
 // TagName checks a tag name like Coolify stores it: trimmed, lower case (strtolower changes only
-// A-Z) and without HTML tags (strip_tags), 2 to 255 characters. Another name would come back
-// changed.
+// A-Z) and without HTML tags or NUL characters (strip_tags removes both), 2 to 255 characters.
+// Another name would come back changed.
 func TagName() []validator.String {
 	return []validator.String{
 		Characters(2, 255),
 		Trimmed(),
-		stringvalidator.RegexMatches(regexp.MustCompile(`^[^A-Z<]*$`),
-			"must be lower case and must not contain <, because Coolify changes the name"),
+		stringvalidator.RegexMatches(regexp.MustCompile(`^[^A-Z<\x00]*$`),
+			"must be lower case and must not contain < or a NUL character, because Coolify changes the name"),
 	}
 }
 
