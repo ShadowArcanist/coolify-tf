@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 	"regexp"
 	"strings"
 
@@ -71,7 +72,7 @@ func (r *projectEnvironmentResource) Schema(ctx context.Context, req resource.Sc
 				MarkdownDescription: "Name of the environment, unique in the project. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . @ & ( ) # , : +`. " +
 					"It must be lower case and must not contain `/`, because Coolify stores names in lower case with `-` for `/`.",
 				Required: true,
-				Validators: coolifyName(
+				Validators: common.NameRules(
 					stringvalidator.RegexMatches(environmentNamePattern, "must be lower case and must not contain /, because Coolify changes it"),
 				),
 			},
@@ -79,7 +80,7 @@ func (r *projectEnvironmentResource) Schema(ctx context.Context, req resource.Sc
 				MarkdownDescription: "Description of the environment, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' \" + = * / @ &`. " +
 					"Omit it for no description (`\"\"` is not allowed).",
 				Optional:   true,
-				Validators: coolifyDescription(),
+				Validators: common.DescriptionRules(),
 			},
 		},
 	}

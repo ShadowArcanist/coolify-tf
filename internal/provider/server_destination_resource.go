@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 	"regexp"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
@@ -87,8 +88,8 @@ func (r *serverDestinationResource) Schema(ctx context.Context, req resource.Sch
 				Optional:            true,
 				Computed:            true,
 				Validators: []validator.String{
-					characters(1, 255),
-					trimmed(),
+					common.Characters(1, 255),
+					common.Trimmed(),
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
@@ -126,7 +127,7 @@ func (r *serverDestinationResource) Create(ctx context.Context, req resource.Cre
 
 	// Create answers with the new destination, so there is no read-back.
 	destination, err := r.client.CreateDestination(ctx, plan.ServerUUID.ValueString(), client.CreateDestinationRequest{
-		Name:    knownStringPointer(plan.Name),
+		Name:    common.KnownStringPointer(plan.Name),
 		Network: plan.Network.ValueString(),
 	})
 	if err != nil {

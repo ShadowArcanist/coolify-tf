@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
@@ -77,7 +78,7 @@ func (d *serverDataSource) ConfigValidators(ctx context.Context) []datasource.Co
 }
 
 func (d *serverDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	d.client = configureDataSource(req, resp)
+	d.client = common.ConfigureDataSource(req, resp)
 }
 
 func (d *serverDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
@@ -95,7 +96,7 @@ func (d *serverDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 			resp.Diagnostics.AddError("Error listing servers", err.Error())
 			return
 		}
-		found, problem := findByName(servers, func(s client.Server) string { return s.Name }, func(s client.Server) string { return s.UUID },
+		found, problem := common.FindByName(servers, func(s client.Server) string { return s.Name }, func(s client.Server) string { return s.UUID },
 			config.Name.ValueString(), "server")
 		if problem != "" {
 			resp.Diagnostics.AddAttributeError(path.Root("name"), "Server not found", problem)
@@ -120,8 +121,8 @@ func (d *serverDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 		IP:          types.StringValue(server.IP),
 		Port:        types.Int64Value(server.Port),
 		User:        types.StringValue(server.User),
-		ProxyType:   emptyIsNull(server.Proxy.Type),
-		ServerRole:  emptyIsNull(server.Settings.ServerRole),
+		ProxyType:   common.EmptyIsNull(server.Proxy.Type),
+		ServerRole:  common.EmptyIsNull(server.Settings.ServerRole),
 		IsReachable: types.BoolValue(server.Settings.IsReachable),
 		IsUsable:    types.BoolValue(server.Settings.IsUsable),
 	})...)

@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 	"slices"
 	"strings"
 	"testing"
@@ -16,7 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
-// The tags set works the same for applications, databases and services (resource_tags.go): the
+// The tags set works the same for applications, databases and services (common/tags.go): the
 // shared case runs for an application, a PostgreSQL database (all database types share the code)
 // and a service.
 
@@ -141,7 +142,7 @@ resource "coolify_tag" "owned" {
 					if err != nil {
 						return err
 					}
-					return testClient(t).AddResourceTags(t.Context(), resourcePath(r.kind, uuid), []string{extra})
+					return testClient(t).AddResourceTags(t.Context(), common.ResourcePath(r.kind, uuid), []string{extra})
 				},
 				ConfigPlanChecks: tfresource.ConfigPlanChecks{
 					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectResourceAction(r.addr, plancheck.ResourceActionUpdate)},
@@ -161,7 +162,7 @@ func testCheckResourceTags(t *testing.T, r taggedResource, want ...string) tfres
 		if err != nil {
 			return err
 		}
-		tags, err := testClient(t).ListResourceTags(t.Context(), resourcePath(r.kind, uuid))
+		tags, err := testClient(t).ListResourceTags(t.Context(), common.ResourcePath(r.kind, uuid))
 		if err != nil {
 			return err
 		}

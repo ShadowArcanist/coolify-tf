@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 	"strings"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
@@ -70,14 +71,14 @@ func (r *privateKeyResource) Schema(ctx context.Context, req resource.SchemaRequ
 			"name": schema.StringAttribute{
 				MarkdownDescription: "Name of the private key. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`.",
 				Required:            true,
-				Validators:          coolifyName(),
+				Validators:          common.NameRules(),
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "Description of the private key, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' \" + = * / @ &`. " +
 					"Without it, Coolify sets \"Created by Coolify via API\". Removing it from the configuration keeps the current description.",
 				Optional:   true,
 				Computed:   true,
-				Validators: coolifyDescription(),
+				Validators: common.DescriptionRules(),
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},

@@ -1,4 +1,4 @@
-package provider
+package common
 
 import (
 	"context"
@@ -17,7 +17,7 @@ func validString(v validator.String, value string) bool {
 
 // TestValidators_charactersCountCharacters: Laravel's min and max count characters, not bytes.
 func TestValidators_charactersCountCharacters(t *testing.T) {
-	v := characters(3, 4)
+	v := Characters(3, 4)
 	for value, want := range map[string]bool{"äöü": true, "abcd": true, "ab": false, "abcde": false, "日本語の名": false, "a\nb": true} {
 		if got := validString(v, value); got != want {
 			t.Errorf("characters(3, 4) on %q = %v, want %v", value, got, want)
@@ -31,7 +31,7 @@ func TestValidators_coolifyName(t *testing.T) {
 		"my-app_1.0 (prod) #2, a@b/c&d:e+f": true, "Ünïcode": true, "a;b c": false, "<script>": false, "50%": false,
 	} {
 		ok := true
-		for _, v := range coolifyName() {
+		for _, v := range NameRules() {
 			ok = ok && validString(v, value)
 		}
 		if ok != want {

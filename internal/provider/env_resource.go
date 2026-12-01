@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -114,7 +115,7 @@ func (r *envResource) schema() schema.Schema {
 	key := schema.StringAttribute{
 		MarkdownDescription: "Name of the variable: letters, numbers, `_` and `.`, not starting with a number, up to 255 characters.",
 		Required:            true,
-		Validators: []validator.String{trimmed(), stringvalidator.LengthAtMost(255),
+		Validators: []validator.String{common.Trimmed(), stringvalidator.LengthAtMost(255),
 			stringvalidator.RegexMatches(envKeyPattern, "must contain only letters, numbers, _ and ., and not start with a number")},
 	}
 	if !k.shared {
@@ -220,35 +221,35 @@ func (r *envResource) Configure(ctx context.Context, req resource.ConfigureReque
 }
 
 // listPath returns the path of the list from the parents in v.
-func (r *envResource) listPath(v dbValues) string {
+func (r *envResource) listPath(v common.Values) string {
 	args := make([]any, len(r.kind.parents))
 	for i, p := range r.kind.parents {
-		args[i] = url.PathEscape(v.str(p.name).ValueString())
+		args[i] = url.PathEscape(v.Str(p.name).ValueString())
 	}
 	return fmt.Sprintf(r.kind.list, args...)
 }
 
 // itemPath returns the path of the variable in the list.
-func (r *envResource) itemPath(v dbValues) string {
+func (r *envResource) itemPath(v common.Values) string {
 	if r.kind.shared {
-		return r.listPath(v) + "/" + strconv.FormatInt(v.i64("id").ValueInt64(), 10)
+		return r.listPath(v) + "/" + strconv.FormatInt(v.Int64("id").ValueInt64(), 10)
 	}
-	return r.listPath(v) + "/" + url.PathEscape(v.str("uuid").ValueString())
+	return r.listPath(v) + "/" + url.PathEscape(v.Str("uuid").ValueString())
 }
 
 // request returns the body of create (state empty) or update.
-func (r *envResource) request(ctx context.Context, config tfsdk.Config, plan, state dbValues, creating bool, diags *diag.Diagnostics) any {
-	value, d := secretToSend(ctx, config, "value", plan.str("value"), state.str("value"), plan.i64("value_wo_version"), state.i64("value_wo_version"), creating)
+func (r *envResource) request(ctx context.Context, config tfsdk.Config, plan, state common.Values, creating bool, diags *diag.Diagnostics) any {
+	value, d := common.SecretToSend(ctx, config, "value", plan.Str("value"), state.Str("value"), plan.Int64("value_wo_version"), state.Int64("value_wo_version"), creating)
 	diags.Append(d...)
 	req := client.EnvRequest{
-		Key:         plan.str("key").ValueStringPointer(),
+		Key:         plan.Str("key").ValueStringPointer(),
 		Value:       value,
-		IsLiteral:   knownBoolPointer(plan.boolean("is_literal")),
-		IsMultiline: knownBoolPointer(plan.boolean("is_multiline")),
-		IsShownOnce: knownBoolPointer(plan.boolean("is_shown_once")),
-		Comment:     knownStringPointer(plan.str("comment")),
+		IsLiteral:   common.KnownBoolPointer(plan.Bool("is_literal")),
+		IsMultiline: common.KnownBoolPointer(plan.Bool("is_multiline")),
+		IsShownOnce: common.KnownBoolPointer(plan.Bool("is_shown_once")),
+		Comment:     common.KnownStringPointer(plan.Str("comment")),
 	}
-	if !creating && req.Comment == nil && !state.str("comment").IsNull() {
+	if !creating && req.Comment == nil && !state.Str("comment").IsNull() {
 		empty := "" // Coolify turns "" into null: this clears the comment.
 		req.Comment = &empty
 	}
@@ -257,20 +258,20 @@ func (r *envResource) request(ctx context.Context, config tfsdk.Config, plan, st
 	}
 	return client.ApplicationEnvRequest{
 		EnvRequest:  req,
-		IsPreview:   knownBoolPointer(plan.boolean("is_preview")),
-		IsRuntime:   knownBoolPointer(plan.boolean("is_runtime")),
-		IsBuildtime: knownBoolPointer(plan.boolean("is_buildtime")),
+		IsPreview:   common.KnownBoolPointer(plan.Bool("is_preview")),
+		IsRuntime:   common.KnownBoolPointer(plan.Bool("is_runtime")),
+		IsBuildtime: common.KnownBoolPointer(plan.Bool("is_buildtime")),
 	}
 }
 
 // find returns the variable of prior in the list, or nil when it is gone.
-func (r *envResource) find(ctx context.Context, prior dbValues) (*client.EnvVar, error) {
+func (r *envResource) find(ctx context.Context, prior common.Values) (*client.EnvVar, error) {
 	envs, err := r.client.ListEnvs(ctx, r.listPath(prior))
 	if err != nil {
 		return nil, err
 	}
 	for _, env := range envs {
-		if (r.kind.shared && env.ID == prior.i64("id").ValueInt64()) || (!r.kind.shared && env.UUID == prior.str("uuid").ValueString()) {
+		if (r.kind.shared && env.ID == prior.Int64("id").ValueInt64()) || (!r.kind.shared && env.UUID == prior.Str("uuid").ValueString()) {
 			return &env, nil
 		}
 	}
@@ -279,12 +280,12 @@ func (r *envResource) find(ctx context.Context, prior dbValues) (*client.EnvVar,
 
 // stateFrom maps the variable in the list to the state. The parents and the value are not in the
 // answer, so they come from prior.
-func (r *envResource) stateFrom(env *client.EnvVar, prior dbValues, diags *diag.Diagnostics) types.Object {
+func (r *envResource) stateFrom(env *client.EnvVar, prior common.Values, diags *diag.Diagnostics) types.Object {
 	m := map[string]attr.Value{
 		"key":              types.StringValue(env.Key),
-		"value":            prior.str("value"),
+		"value":            prior.Str("value"),
 		"value_wo":         types.StringNull(),
-		"value_wo_version": prior.i64("value_wo_version"),
+		"value_wo_version": prior.Int64("value_wo_version"),
 		"is_literal":       types.BoolValue(env.IsLiteral),
 		"is_multiline":     types.BoolValue(env.IsMultiline),
 		"is_shown_once":    types.BoolValue(env.IsShownOnce),
@@ -302,7 +303,7 @@ func (r *envResource) stateFrom(env *client.EnvVar, prior dbValues, diags *diag.
 		m["is_preview"], m["is_runtime"], m["is_buildtime"] = types.BoolValue(env.IsPreview), types.BoolValue(env.IsRuntime), types.BoolValue(env.IsBuildtime)
 	}
 	for _, p := range r.kind.parents {
-		m[p.name] = prior.str(p.name)
+		m[p.name] = prior.Str(p.name)
 	}
 	obj, d := types.ObjectValue(r.attrTypes(), m)
 	diags.Append(d...)
@@ -310,11 +311,11 @@ func (r *envResource) stateFrom(env *client.EnvVar, prior dbValues, diags *diag.
 }
 
 func (r *envResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	plan := dbValuesFrom(ctx, req.Plan.Get, &resp.Diagnostics)
+	plan := common.ValuesFrom(ctx, req.Plan.Get, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	body := r.request(ctx, req.Config, plan, dbValues{}, true, &resp.Diagnostics)
+	body := r.request(ctx, req.Config, plan, common.Values{}, true, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -330,8 +331,8 @@ func (r *envResource) Create(ctx context.Context, req resource.CreateRequest, re
 	saved := map[string]attr.Value{}
 	for name, v := range plan {
 		saved[name] = v
-		if !fullyKnown(v) {
-			saved[name] = nullValue(ctx, attrTypes[name])
+		if !common.FullyKnown(v) {
+			saved[name] = common.NullValue(ctx, attrTypes[name])
 		}
 	}
 	if r.kind.shared {
@@ -348,7 +349,7 @@ func (r *envResource) Create(ctx context.Context, req resource.CreateRequest, re
 
 	env, err := r.find(ctx, saved)
 	if err == nil && env == nil {
-		err = fmt.Errorf("the new variable %s is not in the list of Coolify", plan.str("key").ValueString())
+		err = fmt.Errorf("the new variable %s is not in the list of Coolify", plan.Str("key").ValueString())
 	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading environment variable after create", err.Error())
@@ -358,7 +359,7 @@ func (r *envResource) Create(ctx context.Context, req resource.CreateRequest, re
 }
 
 func (r *envResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	state := dbValuesFrom(ctx, req.State.Get, &resp.Diagnostics)
+	state := common.ValuesFrom(ctx, req.State.Get, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -378,8 +379,8 @@ func (r *envResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 }
 
 func (r *envResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	plan := dbValuesFrom(ctx, req.Plan.Get, &resp.Diagnostics)
-	state := dbValuesFrom(ctx, req.State.Get, &resp.Diagnostics)
+	plan := common.ValuesFrom(ctx, req.Plan.Get, &resp.Diagnostics)
+	state := common.ValuesFrom(ctx, req.State.Get, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -399,7 +400,7 @@ func (r *envResource) Update(ctx context.Context, req resource.UpdateRequest, re
 	plan[r.idAttribute()] = state[r.idAttribute()]
 	env, err := r.find(ctx, plan)
 	if err == nil && env == nil {
-		err = fmt.Errorf("the variable %s is not in the list of Coolify", plan.str("key").ValueString())
+		err = fmt.Errorf("the variable %s is not in the list of Coolify", plan.Str("key").ValueString())
 	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading environment variable after update", err.Error())
@@ -409,7 +410,7 @@ func (r *envResource) Update(ctx context.Context, req resource.UpdateRequest, re
 }
 
 func (r *envResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	state := dbValuesFrom(ctx, req.State.Get, &resp.Diagnostics)
+	state := common.ValuesFrom(ctx, req.State.Get, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -427,7 +428,7 @@ func (r *envResource) ImportState(ctx context.Context, req resource.ImportStateR
 	}
 	want = append(want, "<"+r.idAttribute()+">")
 	parts := strings.Split(req.ID, "/")
-	if len(parts) != len(want) || slicesContainEmpty(parts) {
+	if len(parts) != len(want) || common.ContainsEmpty(parts) {
 		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("Expected %s, got %q.", strings.Join(want, "/"), req.ID))
 		return
 	}

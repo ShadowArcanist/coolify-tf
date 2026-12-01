@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 	"regexp"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
@@ -73,20 +74,20 @@ func (r *serverResource) Schema(ctx context.Context, req resource.SchemaRequest,
 			"name": schema.StringAttribute{
 				MarkdownDescription: "Name of the server. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`.",
 				Required:            true,
-				Validators: coolifyName(stringvalidator.RegexMatches(regexp.MustCompile(`^[^\x00-\x1F\x7F]*$`),
+				Validators: common.NameRules(stringvalidator.RegexMatches(regexp.MustCompile(`^[^\x00-\x1F\x7F]*$`),
 					"must not contain control characters such as tabs or line breaks")),
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "Description of the server, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' \" + = * / @ &`. " +
 					"Omit it for no description (`\"\"` is not allowed).",
 				Optional:   true,
-				Validators: coolifyDescription(),
+				Validators: common.DescriptionRules(),
 			},
 			"ip": schema.StringAttribute{
 				MarkdownDescription: "IP address or host name that Coolify connects to over SSH. An IPv6 address must be in its short lower-case form without brackets " +
 					"(e.g. `2a01:4f8::1`), as Coolify stores it. No other server may use the same address and port.",
 				Required:   true,
-				Validators: []validator.String{trimmed(), canonicalIPv6{}},
+				Validators: []validator.String{common.Trimmed(), common.CanonicalIPv6{}},
 			},
 			"port": schema.Int64Attribute{
 				MarkdownDescription: "SSH port. Default: `22`.",
@@ -162,14 +163,6 @@ func (r *serverResource) Configure(ctx context.Context, req resource.ConfigureRe
 	r.client = c
 }
 
-// knownStringPointer returns nil for an unknown or null value: Coolify then keeps or sets its default.
-func knownStringPointer(v types.String) *string {
-	if v.IsUnknown() {
-		return nil
-	}
-	return v.ValueStringPointer()
-}
-
 func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan serverResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -184,9 +177,9 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 		Port:            plan.Port.ValueInt64(),
 		User:            plan.User.ValueString(),
 		PrivateKeyUUID:  plan.PrivateKeyUUID.ValueString(),
-		ServerRole:      knownStringPointer(plan.ServerRole),
+		ServerRole:      common.KnownStringPointer(plan.ServerRole),
 		InstantValidate: plan.InstantValidate.ValueBool(),
-		ProxyType:       knownStringPointer(plan.ProxyType),
+		ProxyType:       common.KnownStringPointer(plan.ProxyType),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating server", err.Error())
@@ -255,9 +248,9 @@ func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest,
 		Port:            plan.Port.ValueInt64(),
 		User:            plan.User.ValueString(),
 		PrivateKeyUUID:  plan.PrivateKeyUUID.ValueString(),
-		ServerRole:      knownStringPointer(plan.ServerRole),
+		ServerRole:      common.KnownStringPointer(plan.ServerRole),
 		InstantValidate: plan.InstantValidate.ValueBool(),
-		ProxyType:       knownStringPointer(plan.ProxyType),
+		ProxyType:       common.KnownStringPointer(plan.ProxyType),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating server", err.Error())
@@ -305,18 +298,10 @@ func serverToModel(s *client.Server, prior serverResourceModel) serverResourceMo
 		Port:            types.Int64Value(s.Port),
 		User:            types.StringValue(s.User),
 		PrivateKeyUUID:  prior.PrivateKeyUUID,
-		ProxyType:       emptyIsNull(s.Proxy.Type),
-		ServerRole:      emptyIsNull(s.Settings.ServerRole),
+		ProxyType:       common.EmptyIsNull(s.Proxy.Type),
+		ServerRole:      common.EmptyIsNull(s.Settings.ServerRole),
 		InstantValidate: prior.InstantValidate,
 		IsReachable:     types.BoolValue(s.Settings.IsReachable),
 		IsUsable:        types.BoolValue(s.Settings.IsUsable),
 	}
-}
-
-// emptyIsNull maps "" (a value an older server may not have) to null.
-func emptyIsNull(v string) types.String {
-	if v == "" {
-		return types.StringNull()
-	}
-	return types.StringValue(v)
 }

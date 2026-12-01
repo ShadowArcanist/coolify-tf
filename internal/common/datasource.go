@@ -1,4 +1,4 @@
-package provider
+package common
 
 import (
 	"fmt"
@@ -8,9 +8,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 )
 
-// findByName returns the one item called name, or a message for the user when there is none or
+// FindByName returns the one item called name, or a message for the user when there is none or
 // more than one. Names are not unique in Coolify: the message lists the uuids to choose from.
-func findByName[T any](items []T, nameOf, uuidOf func(T) string, name, kind string) (T, string) {
+func FindByName[T any](items []T, nameOf, uuidOf func(T) string, name, kind string) (T, string) {
 	var matches []T
 	for _, item := range items {
 		if nameOf(item) == name {
@@ -31,9 +31,9 @@ func findByName[T any](items []T, nameOf, uuidOf func(T) string, name, kind stri
 	return none, fmt.Sprintf("Coolify has %d %ss named %q (uuids %s). Use uuid to choose one.", len(matches), kind, name, strings.Join(uuids, ", "))
 }
 
-// configureDataSource returns the API client that the provider's Configure made. It is nil
+// ConfigureDataSource returns the API client that the provider's Configure made. It is nil
 // before the provider is configured (e.g. during validation).
-func configureDataSource(req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) *client.Client {
+func ConfigureDataSource(req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) *client.Client {
 	if req.ProviderData == nil {
 		return nil
 	}

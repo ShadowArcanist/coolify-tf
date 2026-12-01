@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -54,7 +55,7 @@ func (r *tagResource) Schema(ctx context.Context, req resource.SchemaRequest, re
 				MarkdownDescription: "Name of the tag, unique in the team: 2 to 255 characters, lower case, without `<`. " +
 					"A rename changes the tag on every resource that has it.",
 				Required:   true,
-				Validators: tagName(),
+				Validators: common.TagName(),
 			},
 		},
 	}

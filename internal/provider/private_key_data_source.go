@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 	"strings"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
@@ -67,7 +68,7 @@ func (d *privateKeyDataSource) ConfigValidators(ctx context.Context) []datasourc
 }
 
 func (d *privateKeyDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	d.client = configureDataSource(req, resp)
+	d.client = common.ConfigureDataSource(req, resp)
 }
 
 func (d *privateKeyDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
@@ -84,7 +85,7 @@ func (d *privateKeyDataSource) Read(ctx context.Context, req datasource.ReadRequ
 			resp.Diagnostics.AddError("Error listing private keys", err.Error())
 			return
 		}
-		found, problem := findByName(keys, func(k client.PrivateKey) string { return k.Name }, func(k client.PrivateKey) string { return k.UUID },
+		found, problem := common.FindByName(keys, func(k client.PrivateKey) string { return k.Name }, func(k client.PrivateKey) string { return k.UUID },
 			config.Name.ValueString(), "private key")
 		if problem != "" {
 			resp.Diagnostics.AddAttributeError(path.Root("name"), "Private key not found", problem)

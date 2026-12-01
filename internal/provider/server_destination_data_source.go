@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
@@ -64,7 +65,7 @@ func (d *serverDestinationDataSource) ConfigValidators(ctx context.Context) []da
 }
 
 func (d *serverDestinationDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	d.client = configureDataSource(req, resp)
+	d.client = common.ConfigureDataSource(req, resp)
 }
 
 func (d *serverDestinationDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {

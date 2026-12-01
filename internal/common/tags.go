@@ -1,4 +1,4 @@
-package provider
+package common
 
 import (
 	"context"
@@ -16,20 +16,20 @@ import (
 // Applications, databases and services have tags. Create takes them in the body (Coolify only adds
 // tags there, also on update), so changes go through POST and DELETE /<kind>/{uuid}/tags.
 
-// tagsAttribute is the tags set; kind is "application", "database" or "service".
-func tagsAttribute(kind string) schema.SetAttribute {
+// TagsAttribute is the tags set; kind is "application", "database" or "service".
+func TagsAttribute(kind string) schema.SetAttribute {
 	return schema.SetAttribute{
 		MarkdownDescription: "Names of the tags of the " + kind + " (lower case, 2 to 255 characters, without `<`). " +
 			"Coolify creates a missing tag and keeps it when it is removed from the " + kind + "; use `coolify_tag` to own a tag. " +
 			"Tags added outside Terraform are removed on the next apply. Omit it for no tags (an empty set is not allowed).",
 		Optional:    true,
 		ElementType: types.StringType,
-		Validators:  []validator.Set{setvalidator.SizeAtLeast(1), setvalidator.ValueStringsAre(tagName()...)},
+		Validators:  []validator.Set{setvalidator.SizeAtLeast(1), setvalidator.ValueStringsAre(TagName()...)},
 	}
 }
 
-// tagNames returns the names of a known tags set; nil when it is null.
-func tagNames(ctx context.Context, tags types.Set, diags *diag.Diagnostics) []string {
+// TagNames returns the names of a known tags set; nil when it is null.
+func TagNames(ctx context.Context, tags types.Set, diags *diag.Diagnostics) []string {
 	if tags.IsNull() || tags.IsUnknown() {
 		return nil
 	}
@@ -38,13 +38,13 @@ func tagNames(ctx context.Context, tags types.Set, diags *diag.Diagnostics) []st
 	return names
 }
 
-// resourcePath is the API path of an application, database or service, e.g. /applications/{uuid}.
-func resourcePath(kind, uuid string) string {
+// ResourcePath is the API path of an application, database or service, e.g. /applications/{uuid}.
+func ResourcePath(kind, uuid string) string {
 	return "/" + kind + "s/" + url.PathEscape(uuid)
 }
 
-// readTags returns the tags of the resource for the state: null when it has none.
-func readTags(ctx context.Context, c *client.Client, path string, diags *diag.Diagnostics) types.Set {
+// ReadTags returns the tags of the resource for the state: null when it has none.
+func ReadTags(ctx context.Context, c *client.Client, path string, diags *diag.Diagnostics) types.Set {
 	tags, err := c.ListResourceTags(ctx, path)
 	if err != nil {
 		diags.AddError("Error reading tags", err.Error())
@@ -62,9 +62,9 @@ func readTags(ctx context.Context, c *client.Client, path string, diags *diag.Di
 	return v
 }
 
-// syncTags gives the resource exactly the planned tags: it adds the missing ones and removes the others.
-func syncTags(ctx context.Context, c *client.Client, path string, plan types.Set, diags *diag.Diagnostics) {
-	want := tagNames(ctx, plan, diags)
+// SyncTags gives the resource exactly the planned tags: it adds the missing ones and removes the others.
+func SyncTags(ctx context.Context, c *client.Client, path string, plan types.Set, diags *diag.Diagnostics) {
+	want := TagNames(ctx, plan, diags)
 	current, err := c.ListResourceTags(ctx, path)
 	if err != nil {
 		diags.AddError("Error reading tags", err.Error())

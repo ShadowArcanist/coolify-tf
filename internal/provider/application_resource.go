@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 	"net/url"
 	"regexp"
 	"strings"
@@ -18,7 +19,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -99,16 +99,6 @@ type healthCheckModel struct {
 	StartPeriod types.Int64  `tfsdk:"start_period"`
 }
 
-type limitsModel struct {
-	Memory            types.String `tfsdk:"memory"`
-	MemorySwap        types.String `tfsdk:"memory_swap"`
-	MemorySwappiness  types.Int64  `tfsdk:"memory_swappiness"`
-	MemoryReservation types.String `tfsdk:"memory_reservation"`
-	CPUs              types.String `tfsdk:"cpus"`
-	CPUSet            types.String `tfsdk:"cpuset"`
-	CPUShares         types.Int64  `tfsdk:"cpu_shares"`
-}
-
 var (
 	dockerImageAttrTypes = map[string]attr.Type{"image": types.StringType, "tag": types.StringType}
 	gitPublicAttrTypes   = map[string]attr.Type{"repository": types.StringType, "branch": types.StringType, "build_pack": types.StringType}
@@ -124,38 +114,15 @@ var (
 		"method": types.StringType, "return_code": types.Int64Type, "scheme": types.StringType, "interval": types.Int64Type,
 		"timeout": types.Int64Type, "retries": types.Int64Type, "start_period": types.Int64Type,
 	}
-	limitsAttrTypes = map[string]attr.Type{
-		"memory": types.StringType, "memory_swap": types.StringType, "memory_swappiness": types.Int64Type,
-		"memory_reservation": types.StringType, "cpus": types.StringType, "cpuset": types.StringType, "cpu_shares": types.Int64Type,
-	}
 )
 
 var (
-	// A domain in the form Coolify stores it: lower-case http(s) URL without a port. Coolify lower-cases
-	// the scheme and host and moves a port into its port overrides (DomainPortOverrides::normalize).
-	applicationDomainPattern = regexp.MustCompile(`^https?://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(/[^\s,]*)?$`)
-	portsExposesPattern      = regexp.MustCompile(`^\d+(,\d+)*$`)
-	httpsGitURLPattern       = regexp.MustCompile(`^https?://\S+$`)
+	portsExposesPattern = regexp.MustCompile(`^\d+(,\d+)*$`)
+	httpsGitURLPattern  = regexp.MustCompile(`^https?://\S+$`)
 )
 
 func (r *applicationResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_application"
-}
-
-// computedString is an Optional + Computed string that keeps its state value when it is not configured.
-func computedString(description string, validators ...validator.String) schema.StringAttribute {
-	return schema.StringAttribute{
-		MarkdownDescription: description, Optional: true, Computed: true, Validators: validators,
-		PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
-	}
-}
-
-// computedInt64 is an Optional + Computed number that keeps its state value when it is not configured.
-func computedInt64(description string) schema.Int64Attribute {
-	return schema.Int64Attribute{
-		MarkdownDescription: description, Optional: true, Computed: true,
-		PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
-	}
 }
 
 // sourceChanges replaces the application when this source block replaces another one in the
@@ -193,13 +160,13 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 				Computed:            true,
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
-			"name": computedString("Name of the application. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. "+
-				"Default: a name that Coolify makes from the image or the repository.", coolifyName()...),
+			"name": common.ComputedString("Name of the application. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. "+
+				"Default: a name that Coolify makes from the image or the repository.", common.NameRules()...),
 			"description": schema.StringAttribute{
 				MarkdownDescription: "Description of the application, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' \" + = * / @ &`. " +
 					"Omit it for no description (`\"\"` is not allowed).",
 				Optional:   true,
-				Validators: coolifyDescription(),
+				Validators: common.DescriptionRules(),
 			},
 			"domains": schema.ListAttribute{
 				MarkdownDescription: "URLs that the proxy routes to the application, e.g. `https://app.example.com`, in the form Coolify stores them: " +
@@ -210,12 +177,12 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 				Validators: []validator.List{
 					listvalidator.SizeAtLeast(1),
 					listvalidator.UniqueValues(),
-					listvalidator.ValueStringsAre(stringvalidator.RegexMatches(applicationDomainPattern,
+					listvalidator.ValueStringsAre(stringvalidator.RegexMatches(common.DomainPattern,
 						"must be a lower-case http or https URL without a port, because Coolify stores it in that form")),
 				},
 				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 			},
-			"ports_exposes": computedString("Container ports that the application listens on, comma separated, e.g. `3000` or `80,443`.",
+			"ports_exposes": common.ComputedString("Container ports that the application listens on, comma separated, e.g. `3000` or `80,443`.",
 				stringvalidator.RegexMatches(portsExposesPattern, "must be port numbers separated by commas")),
 			"docker_image": schema.SingleNestedAttribute{
 				MarkdownDescription: "Run a Docker image.",
@@ -224,9 +191,9 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 					"image": schema.StringAttribute{
 						MarkdownDescription: "Image name without the tag, e.g. `nginx` or `ghcr.io/owner/app`.",
 						Required:            true,
-						Validators:          []validator.String{trimmed(), stringvalidator.LengthBetween(1, 255)},
+						Validators:          []validator.String{common.Trimmed(), stringvalidator.LengthBetween(1, 255)},
 					},
-					"tag": computedString("Image tag. Default: `latest`.", trimmed()),
+					"tag": common.ComputedString("Image tag. Default: `latest`.", common.Trimmed()),
 				},
 				PlanModifiers: []planmodifier.Object{sourceChanges()},
 			},
@@ -238,12 +205,12 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 						MarkdownDescription: "HTTPS URL of the repository, e.g. `https://github.com/owner/repo`. " +
 							"On create, Coolify stores a github.com URL as `owner/repo`; the provider treats both forms as the same.",
 						Required:   true,
-						Validators: []validator.String{trimmed(), stringvalidator.RegexMatches(httpsGitURLPattern, "must be an https URL")},
+						Validators: []validator.String{common.Trimmed(), stringvalidator.RegexMatches(httpsGitURLPattern, "must be an https URL")},
 					},
 					"branch": schema.StringAttribute{
 						MarkdownDescription: "Branch to build.",
 						Required:            true,
-						Validators:          []validator.String{trimmed()},
+						Validators:          []validator.String{common.Trimmed()},
 					},
 					"build_pack": schema.StringAttribute{
 						MarkdownDescription: "How Coolify builds it: `nixpacks`, `railpack`, `static`, `dockerfile` or `dockercompose` " +
@@ -275,12 +242,12 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 					"repository": schema.StringAttribute{
 						MarkdownDescription: "SSH URL of the repository, e.g. `git@github.com:owner/repo.git`.",
 						Required:            true,
-						Validators:          []validator.String{trimmed()},
+						Validators:          []validator.String{common.Trimmed()},
 					},
 					"branch": schema.StringAttribute{
 						MarkdownDescription: "Branch to build.",
 						Required:            true,
-						Validators:          []validator.String{trimmed()},
+						Validators:          []validator.String{common.Trimmed()},
 					},
 					"build_pack": schema.StringAttribute{
 						MarkdownDescription: "How Coolify builds it: `nixpacks`, `railpack`, `static`, `dockerfile` or `dockercompose`.",
@@ -304,24 +271,24 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 						MarkdownDescription: "Whether Coolify checks the health.", Optional: true, Computed: true,
 						PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 					},
-					"path":         computedString("Path, e.g. `/health`."),
-					"port":         computedString("Port; default: the first of `ports_exposes`."),
-					"host":         computedString("Host header, e.g. `localhost`."),
-					"method":       computedString("HTTP method, e.g. `GET`."),
-					"return_code":  computedInt64("Expected HTTP status, e.g. `200`."),
-					"scheme":       computedString("`http` or `https`."),
-					"interval":     computedInt64("Seconds between checks."),
-					"timeout":      computedInt64("Seconds before a check fails."),
-					"retries":      computedInt64("Failed checks before the container is unhealthy."),
-					"start_period": computedInt64("Seconds after the start in which failures do not count."),
+					"path":         common.ComputedString("Path, e.g. `/health`."),
+					"port":         common.ComputedString("Port; default: the first of `ports_exposes`."),
+					"host":         common.ComputedString("Host header, e.g. `localhost`."),
+					"method":       common.ComputedString("HTTP method, e.g. `GET`."),
+					"return_code":  common.ComputedInt64("Expected HTTP status, e.g. `200`."),
+					"scheme":       common.ComputedString("`http` or `https`."),
+					"interval":     common.ComputedInt64("Seconds between checks."),
+					"timeout":      common.ComputedInt64("Seconds before a check fails."),
+					"retries":      common.ComputedInt64("Failed checks before the container is unhealthy."),
+					"start_period": common.ComputedInt64("Seconds after the start in which failures do not count."),
 				},
 				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 			},
-			"limits": limitsAttribute(),
+			"limits": common.LimitsAttribute(),
 		},
 	}
-	resp.Schema.Attributes["tags"] = tagsAttribute("application")
-	for name, attribute := range placementAttributes("application") {
+	resp.Schema.Attributes["tags"] = common.TagsAttribute("application")
+	for name, attribute := range common.PlacementAttributes("application") {
 		resp.Schema.Attributes[name] = attribute
 	}
 }
@@ -351,14 +318,14 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	placement := placementFrom(ctx, plan.ProjectUUID, plan.EnvironmentUUID, plan.ServerUUID, plan.DestinationUUID, plan.Tags, &resp.Diagnostics)
+	placement := common.PlacementFrom(ctx, plan.ProjectUUID, plan.EnvironmentUUID, plan.ServerUUID, plan.DestinationUUID, plan.Tags, &resp.Diagnostics)
 
 	var uuid string
 	var err error
 	if image, ok := dockerImageFrom(ctx, plan.DockerImage, &resp.Diagnostics); ok {
 		uuid, err = r.client.CreateDockerImageApplication(ctx, client.CreateDockerImageApplicationRequest{
 			Placement: placement, ApplicationFields: fields,
-			DockerRegistryImageName: image.Image.ValueString(), DockerRegistryImageTag: knownStringPointer(image.Tag),
+			DockerRegistryImageName: image.Image.ValueString(), DockerRegistryImageTag: common.KnownStringPointer(image.Tag),
 		})
 	} else if git, ok := gitPublicFrom(ctx, plan.GitPublic, &resp.Diagnostics); ok {
 		uuid, err = r.client.CreatePublicApplication(ctx, client.CreatePublicApplicationRequest{
@@ -432,7 +399,7 @@ func (r *applicationResource) Read(ctx context.Context, req resource.ReadRequest
 		resp.Diagnostics.AddError("Error reading application", err.Error())
 		return
 	}
-	state.Tags = readTags(ctx, r.client, resourcePath("application", app.UUID), &resp.Diagnostics)
+	state.Tags = common.ReadTags(ctx, r.client, common.ResourcePath("application", app.UUID), &resp.Diagnostics)
 	model := applicationToModel(ctx, app, state, &resp.Diagnostics)
 	if !resp.Diagnostics.HasError() {
 		resp.Diagnostics.Append(resp.State.Set(ctx, model)...)
@@ -453,7 +420,7 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 	if image, ok := dockerImageFrom(ctx, plan.DockerImage, &resp.Diagnostics); ok {
 		update.DockerRegistryImageName = image.Image.ValueStringPointer()
-		update.DockerRegistryImageTag = knownStringPointer(image.Tag)
+		update.DockerRegistryImageTag = common.KnownStringPointer(image.Tag)
 	} else if git, ok := gitPublicFrom(ctx, plan.GitPublic, &resp.Diagnostics); ok {
 		update.GitRepository = git.Repository.ValueStringPointer()
 		update.GitBranch = git.Branch.ValueStringPointer()
@@ -479,7 +446,7 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 	if !plan.Tags.Equal(state.Tags) {
-		if syncTags(ctx, r.client, resourcePath("application", uuid), plan.Tags, &resp.Diagnostics); resp.Diagnostics.HasError() {
+		if common.SyncTags(ctx, r.client, common.ResourcePath("application", uuid), plan.Tags, &resp.Diagnostics); resp.Diagnostics.HasError() {
 			return
 		}
 	}
@@ -506,16 +473,16 @@ func (r *applicationResource) Delete(ctx context.Context, req resource.DeleteReq
 // ImportState takes "<project_uuid>/<environment_uuid>/<server_uuid>/<application_uuid>": Coolify
 // returns the placement only as numeric ids.
 func (r *applicationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	importPlacement(ctx, req, resp, "application")
+	common.ImportPlacement(ctx, req, resp, "application")
 }
 
 // applicationFields returns the fields of the plan that every variant and the update share.
 // Unknown and null values are not sent: Coolify keeps its value.
 func applicationFields(ctx context.Context, plan applicationResourceModel, diags *diag.Diagnostics) client.ApplicationFields {
 	fields := client.ApplicationFields{
-		Name:         knownStringPointer(plan.Name),
-		Description:  knownStringPointer(plan.Description),
-		PortsExposes: knownStringPointer(plan.PortsExposes),
+		Name:         common.KnownStringPointer(plan.Name),
+		Description:  common.KnownStringPointer(plan.Description),
+		PortsExposes: common.KnownStringPointer(plan.PortsExposes),
 	}
 	if !plan.Domains.IsNull() && !plan.Domains.IsUnknown() {
 		var domains []string
@@ -526,29 +493,15 @@ func applicationFields(ctx context.Context, plan applicationResourceModel, diags
 	if !plan.HealthCheck.IsNull() && !plan.HealthCheck.IsUnknown() {
 		var h healthCheckModel
 		diags.Append(plan.HealthCheck.As(ctx, &h, basetypes.ObjectAsOptions{UnhandledUnknownAsEmpty: true})...)
-		fields.HealthCheckEnabled = knownBoolPointer(h.Enabled)
-		fields.HealthCheckPath, fields.HealthCheckPort, fields.HealthCheckHost = knownStringPointer(h.Path), knownStringPointer(h.Port), knownStringPointer(h.Host)
-		fields.HealthCheckMethod, fields.HealthCheckScheme = knownStringPointer(h.Method), knownStringPointer(h.Scheme)
-		fields.HealthCheckReturnCode, fields.HealthCheckInterval = knownInt64Pointer(h.ReturnCode), knownInt64Pointer(h.Interval)
-		fields.HealthCheckTimeout, fields.HealthCheckRetries = knownInt64Pointer(h.Timeout), knownInt64Pointer(h.Retries)
-		fields.HealthCheckStartPeriod = knownInt64Pointer(h.StartPeriod)
+		fields.HealthCheckEnabled = common.KnownBoolPointer(h.Enabled)
+		fields.HealthCheckPath, fields.HealthCheckPort, fields.HealthCheckHost = common.KnownStringPointer(h.Path), common.KnownStringPointer(h.Port), common.KnownStringPointer(h.Host)
+		fields.HealthCheckMethod, fields.HealthCheckScheme = common.KnownStringPointer(h.Method), common.KnownStringPointer(h.Scheme)
+		fields.HealthCheckReturnCode, fields.HealthCheckInterval = common.KnownInt64Pointer(h.ReturnCode), common.KnownInt64Pointer(h.Interval)
+		fields.HealthCheckTimeout, fields.HealthCheckRetries = common.KnownInt64Pointer(h.Timeout), common.KnownInt64Pointer(h.Retries)
+		fields.HealthCheckStartPeriod = common.KnownInt64Pointer(h.StartPeriod)
 	}
-	fields.LimitsFields = limitsRequest(ctx, plan.Limits, diags)
+	fields.LimitsFields = common.LimitsRequest(ctx, plan.Limits, diags)
 	return fields
-}
-
-func knownBoolPointer(v types.Bool) *bool {
-	if v.IsUnknown() {
-		return nil
-	}
-	return v.ValueBoolPointer()
-}
-
-func knownInt64Pointer(v types.Int64) *int64 {
-	if v.IsUnknown() {
-		return nil
-	}
-	return v.ValueInt64Pointer()
 }
 
 // objectFrom reads a configured object; it reports false for a null or unknown object.
@@ -590,21 +543,15 @@ func nullUnknown(m *applicationResourceModel) {
 	if m.Domains.IsUnknown() {
 		m.Domains = types.ListNull(types.StringType)
 	}
-	if !fullyKnown(m.HealthCheck) {
+	if !common.FullyKnown(m.HealthCheck) {
 		m.HealthCheck = types.ObjectNull(healthCheckAttrTypes)
 	}
-	if !fullyKnown(m.Limits) {
-		m.Limits = types.ObjectNull(limitsAttrTypes)
+	if !common.FullyKnown(m.Limits) {
+		m.Limits = types.ObjectNull(common.LimitsAttrTypes)
 	}
-	if !fullyKnown(m.DockerImage) {
+	if !common.FullyKnown(m.DockerImage) {
 		m.DockerImage = types.ObjectNull(dockerImageAttrTypes)
 	}
-}
-
-// fullyKnown reports whether the value and everything in it is known.
-func fullyKnown(v attr.Value) bool {
-	tv, err := v.ToTerraformValue(context.Background())
-	return err == nil && tv.IsFullyKnown()
 }
 
 // normalizedGitRepository returns the repository as Coolify stores it: a github.com URL becomes
@@ -690,7 +637,7 @@ func applicationToModel(ctx context.Context, a *client.Application, prior applic
 		StartPeriod: types.Int64Value(a.HealthCheckStartPeriod),
 	})
 	diags.Append(d...)
-	m.Limits = limitsState(ctx, a.Limits, diags)
+	m.Limits = common.LimitsState(ctx, a.Limits, diags)
 	return m
 }
 

@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
@@ -55,7 +56,7 @@ func (d *projectDataSource) ConfigValidators(ctx context.Context) []datasource.C
 }
 
 func (d *projectDataSource) Configure(ctx context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	d.client = configureDataSource(req, resp)
+	d.client = common.ConfigureDataSource(req, resp)
 }
 
 func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
@@ -78,7 +79,7 @@ func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 			resp.Diagnostics.AddError("Error listing projects", err.Error())
 			return
 		}
-		found, problem := findByName(projects, func(p client.Project) string { return p.Name }, func(p client.Project) string { return p.UUID },
+		found, problem := common.FindByName(projects, func(p client.Project) string { return p.Name }, func(p client.Project) string { return p.UUID },
 			config.Name.ValueString(), "project")
 		if problem != "" {
 			resp.Diagnostics.AddAttributeError(path.Root("name"), "Project not found", problem)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 	"sort"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
@@ -90,19 +91,19 @@ func (r *serviceResource) Schema(ctx context.Context, req resource.SchemaRequest
 			Computed:            true,
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 		},
-		"name": computedString("Name of the service. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. "+
-			"Default: a name that Coolify makes from the template.", coolifyName()...),
+		"name": common.ComputedString("Name of the service. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. "+
+			"Default: a name that Coolify makes from the template.", common.NameRules()...),
 		"description": schema.StringAttribute{
 			MarkdownDescription: "Description of the service, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' \" + = * / @ &`. " +
 				"Omit it for no description (`\"\"` is not allowed).",
 			Optional:   true,
-			Validators: coolifyDescription(),
+			Validators: common.DescriptionRules(),
 		},
 		"type": schema.StringAttribute{
 			MarkdownDescription: "One-click template of Coolify, e.g. `plausible` or `it-tools`. Set this or `docker_compose`. " +
 				"Changing it creates a new service.",
 			Optional:      true,
-			Validators:    []validator.String{trimmed()},
+			Validators:    []validator.String{common.Trimmed()},
 			PlanModifiers: []planmodifier.String{typeChanges()},
 		},
 		"docker_compose": schema.StringAttribute{
@@ -122,7 +123,7 @@ func (r *serviceResource) Schema(ctx context.Context, req resource.SchemaRequest
 				"in the form Coolify stores it (lower case, without a port). Containers that are not in the map keep their URLs.",
 			ElementType: types.StringType,
 			Optional:    true,
-			Validators: []validator.Map{mapvalidator.ValueStringsAre(stringvalidator.RegexMatches(applicationDomainPattern,
+			Validators: []validator.Map{mapvalidator.ValueStringsAre(stringvalidator.RegexMatches(common.DomainPattern,
 				"must be a lower-case http or https URL without a port, because Coolify stores it in that form"))},
 		},
 		"applications": schema.ListNestedAttribute{
@@ -142,9 +143,9 @@ func (r *serviceResource) Schema(ctx context.Context, req resource.SchemaRequest
 				"uuid": schema.StringAttribute{Computed: true, MarkdownDescription: "UUID of the container in Coolify."},
 			}},
 		},
-		"tags": tagsAttribute("service"),
+		"tags": common.TagsAttribute("service"),
 	}
-	for name, attribute := range placementAttributes("service") {
+	for name, attribute := range common.PlacementAttributes("service") {
 		attrs[name] = attribute
 	}
 	resp.Schema = schema.Schema{
@@ -202,12 +203,12 @@ func (r *serviceResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 	uuid, err := r.client.CreateService(ctx, client.CreateServiceRequest{
-		Placement:              placementFrom(ctx, plan.ProjectUUID, plan.EnvironmentUUID, plan.ServerUUID, plan.DestinationUUID, plan.Tags, &resp.Diagnostics),
-		Type:                   knownStringPointer(plan.Type),
+		Placement:              common.PlacementFrom(ctx, plan.ProjectUUID, plan.EnvironmentUUID, plan.ServerUUID, plan.DestinationUUID, plan.Tags, &resp.Diagnostics),
+		Type:                   common.KnownStringPointer(plan.Type),
 		DockerComposeRaw:       base64Pointer(plan.DockerCompose),
-		Name:                   knownStringPointer(plan.Name),
-		Description:            knownStringPointer(plan.Description),
-		ConnectToDockerNetwork: knownBoolPointer(plan.ConnectToDockerNetwork),
+		Name:                   common.KnownStringPointer(plan.Name),
+		Description:            common.KnownStringPointer(plan.Description),
+		ConnectToDockerNetwork: common.KnownBoolPointer(plan.ConnectToDockerNetwork),
 		URLs:                   urls,
 	})
 	if err != nil {
@@ -259,7 +260,7 @@ func (r *serviceResource) Read(ctx context.Context, req resource.ReadRequest, re
 		resp.Diagnostics.AddError("Error reading service", err.Error())
 		return
 	}
-	state.Tags = readTags(ctx, r.client, resourcePath("service", service.UUID), &resp.Diagnostics)
+	state.Tags = common.ReadTags(ctx, r.client, common.ResourcePath("service", service.UUID), &resp.Diagnostics)
 	model := serviceState(ctx, service, state, &resp.Diagnostics)
 	if !resp.Diagnostics.HasError() {
 		resp.Diagnostics.Append(resp.State.Set(ctx, model)...)
@@ -274,9 +275,9 @@ func (r *serviceResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 	update := client.UpdateServiceRequest{
-		Name:                   knownStringPointer(plan.Name),
-		Description:            knownStringPointer(plan.Description),
-		ConnectToDockerNetwork: knownBoolPointer(plan.ConnectToDockerNetwork),
+		Name:                   common.KnownStringPointer(plan.Name),
+		Description:            common.KnownStringPointer(plan.Description),
+		ConnectToDockerNetwork: common.KnownBoolPointer(plan.ConnectToDockerNetwork),
 	}
 	if update.Description == nil && !state.Description.IsNull() {
 		empty := "" // Coolify turns "" into null: this clears the description.
@@ -297,7 +298,7 @@ func (r *serviceResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 	if !plan.Tags.Equal(state.Tags) {
-		if syncTags(ctx, r.client, resourcePath("service", uuid), plan.Tags, &resp.Diagnostics); resp.Diagnostics.HasError() {
+		if common.SyncTags(ctx, r.client, common.ResourcePath("service", uuid), plan.Tags, &resp.Diagnostics); resp.Diagnostics.HasError() {
 			return
 		}
 	}
@@ -322,7 +323,7 @@ func (r *serviceResource) Delete(ctx context.Context, req resource.DeleteRequest
 
 // ImportState takes "<project_uuid>/<environment_uuid>/<server_uuid>/<service_uuid>".
 func (r *serviceResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	importPlacement(ctx, req, resp, "service")
+	common.ImportPlacement(ctx, req, resp, "service")
 }
 
 // serviceState maps the GET answer to the state. The placement, the template and the Compose file
@@ -359,13 +360,13 @@ func serviceState(ctx context.Context, s *client.Service, prior serviceModel, di
 
 	dbs := append([]client.ServiceDatabase(nil), s.Databases...)
 	sort.Slice(dbs, func(i, j int) bool { return dbs[i].Name < dbs[j].Name })
-	dbValues := make([]attr.Value, 0, len(dbs))
+	dbList := make([]attr.Value, 0, len(dbs))
 	for _, db := range dbs {
 		v, d := types.ObjectValue(serviceDatabaseAttrTypes, map[string]attr.Value{"name": types.StringValue(db.Name), "uuid": types.StringValue(db.UUID)})
 		diags.Append(d...)
-		dbValues = append(dbValues, v)
+		dbList = append(dbList, v)
 	}
-	m.Databases, d = types.ListValue(types.ObjectType{AttrTypes: serviceDatabaseAttrTypes}, dbValues)
+	m.Databases, d = types.ListValue(types.ObjectType{AttrTypes: serviceDatabaseAttrTypes}, dbList)
 	diags.Append(d...)
 
 	if !prior.URLs.IsNull() && !prior.URLs.IsUnknown() {

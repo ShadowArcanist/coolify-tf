@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -54,13 +55,13 @@ func (r *projectResource) Schema(ctx context.Context, req resource.SchemaRequest
 			"name": schema.StringAttribute{
 				MarkdownDescription: "Name of the project. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`.",
 				Required:            true,
-				Validators:          coolifyName(),
+				Validators:          common.NameRules(),
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "Description of the project, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' \" + = * / @ &`. " +
 					"Omit it for no description (Coolify stores an empty description and a missing one the same way, so `\"\"` is not allowed).",
 				Optional:   true,
-				Validators: coolifyDescription(),
+				Validators: common.DescriptionRules(),
 			},
 		},
 	}

@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 	"regexp"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
@@ -15,7 +16,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 // One implementation serves every database type (coolify_postgresql, coolify_mysql, ...): a
@@ -38,7 +38,7 @@ type databaseField struct {
 }
 
 func identifier(name, description string) databaseField {
-	return databaseField{name, description, []validator.String{trimmed(), stringvalidator.LengthBetween(1, 63)}}
+	return databaseField{name, description, []validator.String{common.Trimmed(), stringvalidator.LengthBetween(1, 63)}}
 }
 
 func password(name, description string) databaseField {
@@ -149,7 +149,7 @@ func (r *databaseResource) schema() schema.Schema {
 		delete(attrs, "public_port")
 	}
 	for _, f := range k.fields {
-		attrs[f.name] = computedString(f.description, f.validators...)
+		attrs[f.name] = common.ComputedString(f.description, f.validators...)
 	}
 	for _, s := range k.secrets {
 		for name, attribute := range secretAttributes(s.name, s.description) {
@@ -206,31 +206,15 @@ func (r *databaseResource) Configure(ctx context.Context, req resource.Configure
 	r.client = c
 }
 
-// dbValues are the attributes of a plan or state.
-type dbValues map[string]attr.Value
-
-func (v dbValues) str(name string) types.String {
-	if x, ok := v[name].(types.String); ok {
-		return x
-	}
-	return types.StringNull()
-}
-
-func (v dbValues) i64(name string) types.Int64 {
-	if x, ok := v[name].(types.Int64); ok {
-		return x
-	}
-	return types.Int64Null()
-}
-
-func (v dbValues) common() databaseModel {
+// databaseCommon reads the attributes that every database type has.
+func databaseCommon(v common.Values) databaseModel {
 	m := databaseModel{
-		UUID: v.str("uuid"), ProjectUUID: v.str("project_uuid"), EnvironmentUUID: v.str("environment_uuid"),
-		ServerUUID: v.str("server_uuid"), DestinationUUID: v.str("destination_uuid"), Name: v.str("name"),
-		Description: v.str("description"), Image: v.str("image"), PublicPort: v.i64("public_port"),
-		Limits: types.ObjectNull(limitsAttrTypes), Tags: types.SetNull(types.StringType),
+		UUID: v.Str("uuid"), ProjectUUID: v.Str("project_uuid"), EnvironmentUUID: v.Str("environment_uuid"),
+		ServerUUID: v.Str("server_uuid"), DestinationUUID: v.Str("destination_uuid"), Name: v.Str("name"),
+		Description: v.Str("description"), Image: v.Str("image"), PublicPort: v.Int64("public_port"),
+		Limits: types.ObjectNull(common.LimitsAttrTypes), Tags: types.SetNull(types.StringType),
 	}
-	m.IsPublic = v.boolean("is_public")
+	m.IsPublic = v.Bool("is_public")
 	if x, ok := v["limits"].(types.Object); ok {
 		m.Limits = x
 	}
@@ -240,37 +224,23 @@ func (v dbValues) common() databaseModel {
 	return m
 }
 
-// dbValuesFrom reads a plan or state (get is its Get method) as a map of attributes.
-func dbValuesFrom(ctx context.Context, get func(context.Context, any) diag.Diagnostics, diags *diag.Diagnostics) dbValues {
-	var obj types.Object
-	diags.Append(get(ctx, &obj)...)
-	return obj.Attributes()
-}
-
-func (v dbValues) boolean(name string) types.Bool {
-	if x, ok := v[name].(types.Bool); ok {
-		return x
-	}
-	return types.BoolNull()
-}
-
 // typeFields returns the fields of the type to send; state is empty on create.
-func (r *databaseResource) typeFields(ctx context.Context, config tfsdk.Config, plan, state dbValues, creating bool, diags *diag.Diagnostics) map[string]any {
+func (r *databaseResource) typeFields(ctx context.Context, config tfsdk.Config, plan, state common.Values, creating bool, diags *diag.Diagnostics) map[string]any {
 	out := map[string]any{}
 	for _, f := range r.kind.fields {
-		if v := knownStringPointer(plan.str(f.name)); v != nil {
+		if v := common.KnownStringPointer(plan.Str(f.name)); v != nil {
 			out[f.name] = *v
 		}
 	}
 	for _, s := range r.kind.secrets {
-		v, d := secretToSend(ctx, config, s.name, plan.str(s.name), state.str(s.name), plan.i64(s.name+"_wo_version"), state.i64(s.name+"_wo_version"), creating)
+		v, d := common.SecretToSend(ctx, config, s.name, plan.Str(s.name), state.Str(s.name), plan.Int64(s.name+"_wo_version"), state.Int64(s.name+"_wo_version"), creating)
 		diags.Append(d...)
 		if v != nil {
 			out[s.name] = *v
 		}
 	}
 	if r.kind.conf != "" {
-		if v := configToSend(plan.str(r.kind.conf), state.str(r.kind.conf), creating); v != nil {
+		if v := configToSend(plan.Str(r.kind.conf), state.Str(r.kind.conf), creating); v != nil {
 			out[r.kind.conf] = *v
 		}
 	}
@@ -279,8 +249,8 @@ func (r *databaseResource) typeFields(ctx context.Context, config tfsdk.Config, 
 
 // stateFrom maps the GET answer to the state. The placement, the secrets and the configuration
 // file are not in the answer, so they come from prior (the plan or the state).
-func (r *databaseResource) stateFrom(ctx context.Context, db *client.Database, prior dbValues, diags *diag.Diagnostics) types.Object {
-	c := databaseState(ctx, db, prior.common(), diags)
+func (r *databaseResource) stateFrom(ctx context.Context, db *client.Database, prior common.Values, diags *diag.Diagnostics) types.Object {
+	c := databaseState(ctx, db, databaseCommon(prior), diags)
 	m := map[string]attr.Value{
 		"uuid": c.UUID, "project_uuid": c.ProjectUUID, "environment_uuid": c.EnvironmentUUID, "server_uuid": c.ServerUUID,
 		"destination_uuid": c.DestinationUUID, "name": c.Name, "description": c.Description, "image": c.Image, "limits": c.Limits,
@@ -296,10 +266,10 @@ func (r *databaseResource) stateFrom(ctx context.Context, db *client.Database, p
 		}
 	}
 	for _, s := range r.kind.secrets {
-		m[s.name], m[s.name+"_wo"], m[s.name+"_wo_version"] = prior.str(s.name), types.StringNull(), prior.i64(s.name+"_wo_version")
+		m[s.name], m[s.name+"_wo"], m[s.name+"_wo_version"] = prior.Str(s.name), types.StringNull(), prior.Int64(s.name+"_wo_version")
 	}
 	if r.kind.conf != "" {
-		m[r.kind.conf] = prior.str(r.kind.conf)
+		m[r.kind.conf] = prior.Str(r.kind.conf)
 	}
 	obj, d := types.ObjectValue(r.attrTypes(), m)
 	diags.Append(d...)
@@ -308,18 +278,18 @@ func (r *databaseResource) stateFrom(ctx context.Context, db *client.Database, p
 
 func (r *databaseResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	title := r.kind.title + " database"
-	plan := dbValuesFrom(ctx, req.Plan.Get, &resp.Diagnostics)
+	plan := common.ValuesFrom(ctx, req.Plan.Get, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	common := plan.common()
-	fields := databaseFields(ctx, common, nil, &resp.Diagnostics)
-	typeFields := r.typeFields(ctx, req.Config, plan, dbValues{}, true, &resp.Diagnostics)
+	shared := databaseCommon(plan)
+	fields := databaseFields(ctx, shared, nil, &resp.Diagnostics)
+	typeFields := r.typeFields(ctx, req.Config, plan, common.Values{}, true, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	uuid, err := r.client.CreateDatabase(ctx, r.kind.name, client.CreateDatabaseRequest{
-		Placement:      placementFrom(ctx, common.ProjectUUID, common.EnvironmentUUID, common.ServerUUID, common.DestinationUUID, common.Tags, &resp.Diagnostics),
+		Placement:      common.PlacementFrom(ctx, shared.ProjectUUID, shared.EnvironmentUUID, shared.ServerUUID, shared.DestinationUUID, shared.Tags, &resp.Diagnostics),
 		DatabaseFields: fields,
 		TypeFields:     typeFields,
 	})
@@ -339,8 +309,8 @@ func (r *databaseResource) Create(ctx context.Context, req resource.CreateReques
 	saved := map[string]attr.Value{}
 	for name, v := range plan {
 		saved[name] = v
-		if !fullyKnown(v) {
-			saved[name] = nullValue(ctx, attrTypes[name])
+		if !common.FullyKnown(v) {
+			saved[name] = common.NullValue(ctx, attrTypes[name])
 		}
 	}
 	saved["uuid"] = types.StringValue(uuid)
@@ -360,11 +330,11 @@ func (r *databaseResource) Create(ctx context.Context, req resource.CreateReques
 }
 
 func (r *databaseResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	state := dbValuesFrom(ctx, req.State.Get, &resp.Diagnostics)
+	state := common.ValuesFrom(ctx, req.State.Get, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	db, err := r.client.GetDatabase(ctx, state.str("uuid").ValueString())
+	db, err := r.client.GetDatabase(ctx, state.Str("uuid").ValueString())
 	if client.IsNotFound(err) {
 		resp.State.RemoveResource(ctx) // Deleted outside Terraform; plan will create it again.
 		return
@@ -373,7 +343,7 @@ func (r *databaseResource) Read(ctx context.Context, req resource.ReadRequest, r
 		resp.Diagnostics.AddError("Error reading "+r.kind.title+" database", err.Error())
 		return
 	}
-	state["tags"] = readTags(ctx, r.client, resourcePath("database", db.UUID), &resp.Diagnostics)
+	state["tags"] = common.ReadTags(ctx, r.client, common.ResourcePath("database", db.UUID), &resp.Diagnostics)
 	obj := r.stateFrom(ctx, db, state, &resp.Diagnostics)
 	if !resp.Diagnostics.HasError() {
 		resp.Diagnostics.Append(resp.State.Set(ctx, obj)...)
@@ -382,24 +352,24 @@ func (r *databaseResource) Read(ctx context.Context, req resource.ReadRequest, r
 
 func (r *databaseResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	title := r.kind.title + " database"
-	plan := dbValuesFrom(ctx, req.Plan.Get, &resp.Diagnostics)
-	state := dbValuesFrom(ctx, req.State.Get, &resp.Diagnostics)
+	plan := common.ValuesFrom(ctx, req.Plan.Get, &resp.Diagnostics)
+	state := common.ValuesFrom(ctx, req.State.Get, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	stateCommon := state.common()
-	fields := databaseFields(ctx, plan.common(), &stateCommon, &resp.Diagnostics)
+	stateCommon := databaseCommon(state)
+	fields := databaseFields(ctx, databaseCommon(plan), &stateCommon, &resp.Diagnostics)
 	typeFields := r.typeFields(ctx, req.Config, plan, state, false, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	uuid := state.str("uuid").ValueString()
+	uuid := state.Str("uuid").ValueString()
 	if err := r.client.UpdateDatabase(ctx, uuid, client.UpdateDatabaseRequest{DatabaseFields: fields, TypeFields: typeFields}); err != nil {
 		resp.Diagnostics.AddError("Error updating "+title, err.Error())
 		return
 	}
-	if !plan.common().Tags.Equal(stateCommon.Tags) {
-		if syncTags(ctx, r.client, resourcePath("database", uuid), plan.common().Tags, &resp.Diagnostics); resp.Diagnostics.HasError() {
+	if !databaseCommon(plan).Tags.Equal(stateCommon.Tags) {
+		if common.SyncTags(ctx, r.client, common.ResourcePath("database", uuid), databaseCommon(plan).Tags, &resp.Diagnostics); resp.Diagnostics.HasError() {
 			return
 		}
 	}
@@ -424,14 +394,5 @@ func (r *databaseResource) Delete(ctx context.Context, req resource.DeleteReques
 
 // ImportState takes "<project_uuid>/<environment_uuid>/<server_uuid>/<database_uuid>".
 func (r *databaseResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	importPlacement(ctx, req, resp, "database")
-}
-
-// nullValue returns the null value of the type.
-func nullValue(ctx context.Context, t attr.Type) attr.Value {
-	v, err := t.ValueFromTerraform(ctx, tftypes.NewValue(t.TerraformType(ctx), nil))
-	if err != nil {
-		panic(fmt.Sprintf("null value of %s: %v", t, err)) // only for the schema's own types
-	}
-	return v
+	common.ImportPlacement(ctx, req, resp, "database")
 }

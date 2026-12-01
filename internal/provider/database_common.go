@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/base64"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
@@ -14,7 +15,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
-	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -44,15 +44,15 @@ func databaseAttributes(kind string) map[string]schema.Attribute {
 			Computed:            true,
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 		},
-		"name": computedString("Name. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. "+
-			"Default: a name that Coolify makes from the type and the uuid.", coolifyName()...),
+		"name": common.ComputedString("Name. Coolify requires 3 to 255 characters: letters, numbers, spaces and `- _ . / @ & ( ) # , : +`. "+
+			"Default: a name that Coolify makes from the type and the uuid.", common.NameRules()...),
 		"description": schema.StringAttribute{
 			MarkdownDescription: "Description, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' \" + = * / @ &`. " +
 				"Omit it for no description (`\"\"` is not allowed).",
 			Optional:   true,
-			Validators: coolifyDescription(),
+			Validators: common.DescriptionRules(),
 		},
-		"image": computedString("Docker image with tag. Default: Coolify's image for the type.", trimmed()),
+		"image": common.ComputedString("Docker image with tag. Default: Coolify's image for the type.", common.Trimmed()),
 		"is_public": schema.BoolAttribute{
 			MarkdownDescription: "Whether Coolify makes the database reachable from outside the server on `public_port`. " +
 				"Changing it later starts or stops a proxy on the server, so the API token then needs the `deploy` permission.",
@@ -65,10 +65,10 @@ func databaseAttributes(kind string) map[string]schema.Attribute {
 			Optional:            true,
 			Validators:          []validator.Int64{int64validator.Between(1024, 65535)},
 		},
-		"limits": limitsAttribute(),
-		"tags":   tagsAttribute("database"),
+		"limits": common.LimitsAttribute(),
+		"tags":   common.TagsAttribute("database"),
 	}
-	for name, attribute := range placementAttributes("database") {
+	for name, attribute := range common.PlacementAttributes("database") {
 		attrs[name] = attribute
 	}
 	return attrs
@@ -87,14 +87,14 @@ func validatePublic(isPublic types.Bool, publicPort types.Int64, diags *diag.Dia
 // permission (state is nil on create).
 func databaseFields(ctx context.Context, plan databaseModel, state *databaseModel, diags *diag.Diagnostics) client.DatabaseFields {
 	fields := client.DatabaseFields{
-		Name:         knownStringPointer(plan.Name),
-		Description:  knownStringPointer(plan.Description),
-		Image:        knownStringPointer(plan.Image),
-		PublicPort:   knownInt64Pointer(plan.PublicPort),
-		LimitsFields: limitsRequest(ctx, plan.Limits, diags),
+		Name:         common.KnownStringPointer(plan.Name),
+		Description:  common.KnownStringPointer(plan.Description),
+		Image:        common.KnownStringPointer(plan.Image),
+		PublicPort:   common.KnownInt64Pointer(plan.PublicPort),
+		LimitsFields: common.LimitsRequest(ctx, plan.Limits, diags),
 	}
 	if state == nil || !plan.IsPublic.Equal(state.IsPublic) {
-		fields.IsPublic = knownBoolPointer(plan.IsPublic)
+		fields.IsPublic = common.KnownBoolPointer(plan.IsPublic)
 	}
 	if state != nil && fields.Description == nil && !state.Description.IsNull() {
 		empty := "" // Coolify turns "" into null: this clears the description.
@@ -118,7 +118,7 @@ func databaseState(ctx context.Context, d *client.Database, prior databaseModel,
 		Image:           types.StringValue(d.Image),
 		IsPublic:        types.BoolValue(d.IsPublic),
 		PublicPort:      types.Int64PointerValue(d.PublicPort),
-		Limits:          limitsState(ctx, d.Limits, diags),
+		Limits:          common.LimitsState(ctx, d.Limits, diags),
 	}
 	if d.Description != nil && *d.Description != "" {
 		m.Description = types.StringValue(*d.Description)
@@ -151,23 +151,6 @@ func secretAttributes(name, description string) map[string]schema.Attribute {
 			Validators:          []validator.Int64{int64validator.AlsoRequires(path.MatchRoot(name + "_wo"))},
 		},
 	}
-}
-
-// secretToSend returns the secret to send: on create (creating) the configured one, on update only
-// when it changed (another value, or another write-only version).
-func secretToSend(ctx context.Context, config tfsdk.Config, name string, plan, state types.String, planVersion, stateVersion types.Int64, creating bool) (*string, diag.Diagnostics) {
-	if !plan.IsNull() {
-		if creating || !plan.Equal(state) {
-			return plan.ValueStringPointer(), nil
-		}
-		return nil, nil
-	}
-	if planVersion.IsNull() || (!creating && planVersion.Equal(stateVersion)) {
-		return nil, nil
-	}
-	var writeOnly types.String
-	diags := config.GetAttribute(ctx, path.Root(name+"_wo"), &writeOnly)
-	return writeOnly.ValueStringPointer(), diags
 }
 
 // configToSend returns a configuration file (base64 encoded, as Coolify wants it): on create when
