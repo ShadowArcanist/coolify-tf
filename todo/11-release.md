@@ -4,14 +4,12 @@
 the Registry name. Do this only when the user asks for a release (roadmap: after
 applications, databases and env vars work).
 
-## Decided (2026-12-01): name and owner
+## Decided (2026-12-01): no publication before the move to coollabsio
 
-The user decided "for now use mine": the provider publishes as `shadowarcanist/coolify`
-(`main.go` serves `registry.terraform.io/shadowarcanist/coolify`, README and guide use that
-source). The Registry needs a public repository named `terraform-provider-coolify` under
-`ShadowArcanist`: the repository `ShadowArcanist/coolify-tf` must be renamed to it (the user does
-that, or asks for it). When the Coolify organization takes the provider over, the address moves
-to `coollabsio/coolify` and users change `source` (the Registry has no redirects).
+The user tests the provider until it is production ready, then moves it to the coollabsio
+organization, which publishes it. No Registry account, no namespace under ShadowArcanist, no
+repository rename. The address stays `registry.terraform.io/coollabsio/coolify` (`main.go`), so
+test states need no `replace-provider` later; testers use a local build with `dev_overrides`.
 
 ## Background: name and owner
 

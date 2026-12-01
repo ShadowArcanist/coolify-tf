@@ -25,15 +25,17 @@ deployments are left out on purpose. Next: the release candidate.
 | Migration from the community providers (`moved {}`, guide) | done (end-to-end test in CI) | [13-migration.md](13-migration.md) |
 | Coolify versions | v4.5 to v4.7 done (CI matrix, plan-time checks); v4.8 and rc builds open | [14-coolify-versions.md](14-coolify-versions.md) |
 | Stronger tests (races, outside changes, `not-covered.txt` gaps) | in progress | `not-covered.txt` |
-| Release candidate (Registry `shadowarcanist/coolify`, GPG, environment, rulesets) | next | [11-release.md](11-release.md) |
+| Production ready, then the move to coollabsio (which publishes it: Registry, GPG, rulesets) | next | [11-release.md](11-release.md) |
 | Provider and tooling gaps (devkit, emulator, upgrades) | open | [12-provider-and-tooling.md](12-provider-and-tooling.md) |
 
 ## Order and why
 
-1. **Release candidate** (decided 2026-12-01): stop adding features, tag an rc, let the nightly
-   random and fuzz tests run for about a week, and let the team review AGENTS.md and
-   `not-covered.txt` instead of the whole diff ([11](11-release.md)).
-2. **Close the gaps of `not-covered.txt`**, secrets first.
+1. **Production ready** (decided 2026-12-01): no new features; deeper tests (races, outside
+   changes, every area against real Coolify, the services that tests now skip), the gaps of
+   `not-covered.txt` (secrets first), and the nightly random and fuzz runs. Nothing is published
+   before the move ([11](11-release.md)).
+2. **Move to the coollabsio organization**: the team reviews the AGENTS.md files and
+   `not-covered.txt` instead of the whole diff, then publishes.
 3. **Coolify v4.8** on a `release/coolify-4.8` branch with pre-releases
    ([11](11-release.md), [14](14-coolify-versions.md)).
 

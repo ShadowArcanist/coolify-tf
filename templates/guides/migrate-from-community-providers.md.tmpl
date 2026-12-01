@@ -32,7 +32,7 @@ Moves between providers need Terraform 1.8 or later.
    terraform {
      required_providers {
        coolify = {
-         source = "shadowarcanist/coolify"
+         source = "coollabsio/coolify"
        }
        coolify_legacy = {
          source  = "coolify-terraform/coolify" # or "sierrajc/coolify"

@@ -21,7 +21,7 @@ Status: release candidate. Supports Coolify v4.5.1 to v4.7.10 (the API spec of t
 terraform {
   required_providers {
     coolify = {
-      source = "shadowarcanist/coolify"
+      source = "coollabsio/coolify"
     }
   }
 }
