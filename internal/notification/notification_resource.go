@@ -48,6 +48,16 @@ var (
 	hostname   = common.Hostname()
 )
 
+// v47 marks a field that Coolify v4.7 added to the notification settings models ($fillable):
+// older versions refuse it (422 "This field is not allowed.").
+func v47(f common.SettingsField) common.SettingsField {
+	f.Minimum = "4.7.0"
+	return f
+}
+
+// newEvents are the events that Coolify v4.7 added (client.NotificationEvents).
+var newEvents = map[string]bool{"image_vulnerabilities": true}
+
 func boolField(name, description string) common.SettingsField {
 	return common.SettingsField{Name: name, Kind: common.SettingsBool, Description: description}
 }
@@ -96,8 +106,8 @@ var channels = map[string]channel{
 			"when it is not set.", 0, false, hostname),
 		boolField("resend_enabled", "Whether Coolify sends the team's emails with Resend."),
 		secret("resend_api_key", "API key of Resend, up to 255 characters.", common.Characters(1, 255)),
-		text("resend_from_address", "Sender address of the emails sent by Resend.", 0, true, emailAddress),
-		text("resend_from_name", "Sender name of the emails sent by Resend, up to 255 characters.", 255, true),
+		v47(text("resend_from_address", "Sender address of the emails sent by Resend.", 0, true, emailAddress)),
+		v47(text("resend_from_name", "Sender name of the emails sent by Resend, up to 255 characters.", 255, true)),
 		boolField("use_instance_email_settings", "Whether Coolify sends the team's emails with the email settings of the "+
 			"instance (`coolify_setting_email`) instead."),
 		boolField("deployment_commit_details_email_notifications", "Whether the deployment emails include the details of the commit."),
@@ -132,13 +142,19 @@ var channels = map[string]channel{
 // topics and the team id.
 func (c channel) allFields() []common.SettingsField {
 	fields := append([]common.SettingsField{}, c.fields...)
+	add := func(event string, f common.SettingsField) {
+		if newEvents[event] {
+			f = v47(f)
+		}
+		fields = append(fields, f)
+	}
 	for _, event := range client.NotificationEvents {
-		fields = append(fields, boolField(client.NotificationEventField(event, c.name),
+		add(event, boolField(client.NotificationEventField(event, c.name),
 			"Whether Coolify sends a notification by "+c.title+" when "+events[event]+"."))
 	}
 	if c.name == "telegram" {
 		for _, event := range client.NotificationEvents {
-			fields = append(fields, text(client.TelegramThreadField(event),
+			add(event, text(client.TelegramThreadField(event),
 				"ID of the Telegram topic (message thread) for the notification when "+events[event]+", up to 255 characters.", 255, true))
 		}
 	}
