@@ -82,7 +82,7 @@ func (r *tagResource) Create(ctx context.Context, req resource.CreateRequest, re
 	// Create answers with the tag, so no read-back is needed.
 	tag, err := r.client.CreateTag(ctx, client.TagRequest{Name: plan.Name.ValueString()})
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating tag", err.Error())
+		resp.Diagnostics.AddError("Error creating tag", err.Error()+r.importHint(ctx, plan.Name.ValueString(), err))
 		return
 	}
 	if tag.UUID == "" {
@@ -142,6 +142,23 @@ func (r *tagResource) Delete(ctx context.Context, req resource.DeleteRequest, re
 
 func (r *tagResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("uuid"), req, resp)
+}
+
+// importHint tells how to import the tag that Coolify already has with the name (409).
+func (r *tagResource) importHint(ctx context.Context, name string, err error) string {
+	if !client.IsConflict(err) {
+		return ""
+	}
+	tags, err := r.client.ListTags(ctx)
+	if err != nil {
+		return ""
+	}
+	for _, tag := range tags {
+		if tag.Name == name {
+			return common.AlreadyExists("The tag "+name, tag.UUID)
+		}
+	}
+	return ""
 }
 
 func tagToModel(t *client.Tag) tagResourceModel {

@@ -1,7 +1,9 @@
 package tag_test
 
 import (
+	"fmt"
 	"path"
+	"regexp"
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
@@ -9,6 +11,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/emulator"
 	tfacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // Race tests (acctest.RaceCase): a second side renames or deletes the tag at an exact point of an
@@ -67,4 +70,49 @@ func tagRace(t *testing.T) acctest.RaceTarget {
 		CheckAPI:     func(string) tfresource.TestCheckFunc { return testCheckTagMatchesAPI(t) },
 		CheckDestroy: testCheckTagDestroyed(t),
 	}
+}
+
+// testTagRaceDuplicateName: a tag with the name exists in Coolify (made in the UI) when Terraform
+// creates it: Coolify answers 409 and the error names the import ID; after the import the
+// configuration manages it.
+func testTagRaceDuplicateName(t *testing.T) tfresource.TestCase {
+	name := tfacctest.RandomWithPrefix("tfacc-race")
+	uuid := func() (string, error) {
+		tags, err := acctest.Outside(t).ListTags(t.Context())
+		if err != nil {
+			return "", err
+		}
+		for _, tag := range tags {
+			if tag.Name == name {
+				return tag.UUID, nil
+			}
+		}
+		return "", fmt.Errorf("no tag %s", name)
+	}
+	return tfresource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		CheckDestroy:             testCheckTagDestroyed(t),
+		Steps: []tfresource.TestStep{
+			{
+				PreConfig: func() {
+					_, err := acctest.Outside(t).CreateTag(t.Context(), client.TagRequest{Name: name})
+					acctest.Must(t, "create", err)
+				},
+				Config:      testTagConfig(name),
+				ExpectError: regexp.MustCompile(`already\s+exists\s+in\s+Coolify[\s\S]*import\s+it[\s\S]*id\s+=\s+"[a-z0-9]+"`),
+			},
+			{
+				Config: testTagConfig(name), ResourceName: tagAddr, ImportState: true, ImportStatePersist: true,
+				ImportStateIdFunc: func(*terraform.State) (string, error) { return uuid() },
+			},
+			{Config: testTagConfig(name), Check: testCheckTagMatchesAPI(t)},
+		},
+	}
+}
+
+func TestAccTag_raceDuplicateName(t *testing.T) { tfresource.Test(t, testTagRaceDuplicateName(t)) }
+func TestTag_raceDuplicateName(t *testing.T) {
+	emulator.New(t).ExpectRejections = true // the 409 of the create
+	tfresource.UnitTest(t, testTagRaceDuplicateName(t))
 }
