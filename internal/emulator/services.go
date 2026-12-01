@@ -19,6 +19,7 @@ type emulatedService struct {
 	ConnectToDockerNetwork  bool
 	Applications            map[string]*string // name: fqdn
 	Databases               []string
+	Images                  map[string]string // name: image of the Compose file
 }
 
 var (
@@ -51,6 +52,7 @@ func parseCompose(compose string) (apps, dbs []string) {
 // keep their URLs, new ones that ask for a domain (SERVICE_FQDN_*) get a generated one.
 func (s *emulatedService) applyCompose(compose string) {
 	apps, dbs := parseCompose(compose)
+	s.Images = composeImages(compose)
 	old := s.Applications
 	s.Applications, s.Databases = map[string]*string{}, dbs
 	for _, name := range apps {
