@@ -23,8 +23,9 @@ import (
 // TestServerRegistry_<case> against the Coolify emulator. Coolify runs docker login on the
 // localhost server, so the real runs need a registry with a test account (COOLIFY_TEST_REGISTRY,
 // COOLIFY_TEST_REGISTRY_USERNAME, COOLIFY_TEST_REGISTRY_PASSWORD) and a token with deploy and
-// read:sensitive (COOLIFY_TEST_DEPLOY=1, e.g. a root token). CI has neither and runs only
-// _validation.
+// read:sensitive (COOLIFY_TEST_DEPLOY=1, e.g. a root token). In CI the group "full" has both: a
+// registry at localhost:5000 on the runner (.github/scripts/ci-services.sh); the other groups run
+// only _validation.
 
 const (
 	serverRegistryAddr = "coolify_server_registry.test"

@@ -28,8 +28,8 @@ import (
 // The secret manager tests run the same cases for each parent kind: TestAcc<Kind>SecretManager_<case>
 // against a real Coolify, Test<Kind>SecretManager_<case> against the Coolify emulator. Coolify checks
 // every integration token with its secret manager, so the real runs need a Doppler, Infisical or
-// Vault token in the variables below; CI has none and runs only _validation and the data source's
-// _notFound. Setting a source does not contact the secret manager; only the keys data source does,
+// Vault token in the variables below; CI sets them for the group "apps" with OpenBao (the Vault API)
+// on the runner (.github/scripts/ci-services.sh). Setting a source does not contact the secret manager; only the keys data source does,
 // so it also needs the place of real secrets and one of their keys. The emulator runs every case
 // with a Vault token and the other types in _providers.
 const (
@@ -38,7 +38,8 @@ const (
 	// envToken is the secret: a Doppler service (dp.st.) or service account (dp.sa.) token, the client
 	// secret of an Infisical machine identity, or a Vault token.
 	envToken = "COOLIFY_TEST_SECRET_MANAGER_TOKEN"
-	// envBaseURL is the public URL of an Infisical or Vault server (Coolify refuses private addresses).
+	// envBaseURL is the URL of an Infisical or Vault server. Coolify refuses a private address unless
+	// its host or address is in the instance's allowed internal targets (webhook_allowed_internal_hosts).
 	envBaseURL = "COOLIFY_TEST_SECRET_MANAGER_BASE_URL"
 	// envClientID is the client ID of the Infisical machine identity.
 	envClientID = "COOLIFY_TEST_SECRET_MANAGER_CLIENT_ID"

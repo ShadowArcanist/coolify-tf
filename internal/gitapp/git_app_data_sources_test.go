@@ -23,7 +23,8 @@ import (
 //   - _notFound: an unknown name or id, a name of two apps, and a wrong set of lookup attributes.
 
 // EnvTestGiteaApp names a Gitea app of the Coolify under test. The API cannot create Gitea apps,
-// so TestAccGiteaAppDataSource_basic runs only when it is set.
+// so TestAccGiteaAppDataSource_basic runs only when it is set (CI sets it for the group "apps":
+// .github/scripts/ci-services.sh).
 const EnvTestGiteaApp = "COOLIFY_TEST_GITEA_APP"
 
 func TestAccGithubAppDataSource_basic(t *testing.T) {
