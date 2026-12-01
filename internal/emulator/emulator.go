@@ -58,6 +58,7 @@ type Emulator struct {
 	envs         map[string][]*emulatedEnv // by list (e.g. applications/<uuid>, /team)
 	tags         map[string]*emulatedTag   // by uuid
 	taggings     map[string][]string       // tag uuids by application, database or service uuid
+	s3Storages   map[string]*emulatedS3Storage
 	// deployAbility gives the token the deploy permission. Off, like the CI token.
 	deployAbility bool
 	requests      []emulatedRequest
@@ -147,7 +148,8 @@ func New(t *testing.T) *Emulator {
 	f := &Emulator{t: t, token: "emulator-token", projects: map[string]*emulatedProject{},
 		environments: map[string]*emulatedEnvironment{}, privateKeys: map[string]*emulatedPrivateKey{},
 		servers: map[string]*emulatedServer{}, destinations: map[string]*emulatedDestination{},
-		applications: map[string]*emulatedApplication{}, databases: map[string]*emulatedDatabase{}}
+		applications: map[string]*emulatedApplication{}, databases: map[string]*emulatedDatabase{},
+		s3Storages: map[string]*emulatedS3Storage{}}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Setenv("COOLIFY_ENDPOINT", srv.URL+"/api/v1") // provider.EnvEndpoint (no import: the provider's tests use this package)
 	t.Setenv("COOLIFY_TOKEN", f.token)
@@ -169,7 +171,7 @@ func (f *Emulator) FailNextReadBack() {
 }
 
 // Count returns how many objects of a kind the emulator holds: projects, environments,
-// private keys, servers, applications, databases or services.
+// private keys, servers, applications, databases, services or s3 storages.
 func (f *Emulator) Count(kind string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -188,6 +190,8 @@ func (f *Emulator) Count(kind string) int {
 		return len(f.databases)
 	case "services":
 		return len(f.services)
+	case "s3 storages":
+		return len(f.s3Storages)
 	}
 	f.t.Fatalf("emulator.Count: unknown kind %q", kind)
 	return 0
@@ -306,6 +310,9 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 		return
 	}
 	if f.routeTags(w, r, path, body) {
+		return
+	}
+	if f.routeS3Storages(w, r, path, body) {
 		return
 	}
 	switch {
