@@ -7,13 +7,17 @@
 # The same steps as Coolify's scripts/install.sh, but every file comes from the release's
 # commit on GitHub (install.sh downloads the compose files from a CDN that always serves the
 # newest release). Then it turns the API on and creates a token with the abilities the
-# provider documents (read, write, delete), so the tests prove that they are enough.
+# provider documents (read, write, delete), so the tests prove that they are enough. Coolify
+# v4.5 has no delete ability: its DELETE routes need write, and deleting an application, database
+# or service needs deploy, so for v4.5 the token has read, write and deploy (and the output sets
+# COOLIFY_TEST_DEPLOY=1).
 #
 # Coolify reaches its own host over SSH (the "localhost" server). As install.sh does, the script
 # lets the key in /data/coolify/ssh/keys log in as root on this runner. It also makes a second
 # key that the server tests use to add this runner as another server.
 #
-# Output (key=value lines, for $GITHUB_ENV): COOLIFY_ENDPOINT, COOLIFY_TOKEN, and for the server
+# Output (key=value lines, for $GITHUB_ENV): COOLIFY_ENDPOINT, COOLIFY_TOKEN, COOLIFY_TEST_DEPLOY
+# (only for v4.5), and for the server
 # tests COOLIFY_TEST_SSH_HOST (this runner as the Coolify container reaches it, other than
 # host.docker.internal) and COOLIFY_TEST_SSH_KEY (that key, base64 on one line).
 set -euo pipefail
@@ -82,7 +86,8 @@ set_env AUTOUPDATE false
 # The acceptance tests send more than the default 200 requests per minute (config/api.php).
 set_env API_RATE_LIMIT 2000
 # The tests that prove a refusal (no deploy ability) get many 403s on purpose; 30 failed requests
-# a minute (the default) would block the token for 1 to 15 minutes (ThrottleFailedApiRequests).
+# a minute (the default) would block the token for 1 to 15 minutes (ThrottleFailedApiRequests,
+# since v4.7; older versions ignore the setting).
 set_env API_FAILED_REQUEST_RATE_LIMIT 1000
 # The root user (RootUserSeeder): the password needs upper and lower case, a digit and a
 # symbol, and must not be in a known breach list, so it is random.
@@ -102,19 +107,38 @@ sudo LATEST_IMAGE="${version#v}" docker compose --env-file "$env_file" \
 	-f "$source_dir/docker-compose.yml" -f "$source_dir/docker-compose.prod.yml" \
 	up -d --wait --wait-timeout 600 >&2
 
-# Turn the API on (off by default in production) and create the token. The root user is
-# seeded while Coolify starts, so try for a while.
+case "$version" in
+v4.5.*) abilities='["read", "write", "deploy"]' ;;
+*) abilities='["read", "write", "delete"]' ;;
+esac
+
+# Turn the API on (off by default in production) and create the token. The root team and user
+# are seeded while Coolify starts, so try for a while. Before v4.7 the seeder checks the email's
+# mail DNS records (RootUserSeeder: email:rfc,dns) and example.com has none, so it skips the
+# root user: then create it here, as the seeder would.
 php='
+$team = App\Models\Team::findOrFail(0);
+$user = App\Models\User::find(0);
+if (! $user) {
+    $user = (new App\Models\User)->forceFill(["id" => 0, "name" => "acceptance-tests", "email" => "acceptance@example.com",
+        "password" => Illuminate\Support\Facades\Hash::make(Illuminate\Support\Str::random(40))]);
+    $user->save();
+}
+if (! $user->teams()->where("team_id", 0)->exists()) {
+    $user->teams()->attach($team, ["role" => "owner"]);
+}
 App\Models\InstanceSettings::findOrFail(0)->update(["is_api_enabled" => true]);
-echo App\Models\User::findOrFail(0)->createToken("acceptance-tests", ["read", "write", "delete"], null, 0)->plainTextToken, PHP_EOL;
+echo $user->createToken("acceptance-tests", '"$abilities"', null, 0)->plainTextToken, PHP_EOL;
 '
 token=""
+tinker_output=""
 for _ in $(seq 1 60); do
-	token="$(sudo docker exec coolify php artisan tinker --execute "$php" 2>/dev/null | grep -E '^[0-9]+\|' | tail -n1 || true)"
+	tinker_output="$(sudo docker exec coolify php artisan tinker --execute "$php" 2>&1 || true)"
+	token="$(grep -E '^[0-9]+\|' <<<"$tinker_output" | tail -n1 || true)"
 	[ -n "$token" ] && break
 	sleep 5
 done
-[ -n "$token" ] || { echo "Could not create an API token" >&2; exit 1; }
+[ -n "$token" ] || { printf 'Could not create an API token. Last tinker output:\n%s\n' "$tinker_output" >&2; exit 1; }
 
 endpoint="http://localhost:8000/api/v1"
 curl -fsS --retry 10 --retry-all-errors --retry-delay 3 -H "Authorization: Bearer $token" "$endpoint/version" >&2
@@ -146,5 +170,6 @@ echo "Coolify's container reaches this runner over SSH at $test_host" >&2
 
 echo "COOLIFY_ENDPOINT=$endpoint"
 echo "COOLIFY_TOKEN=$token"
+case "$version" in v4.5.*) echo "COOLIFY_TEST_DEPLOY=1" ;; esac
 echo "COOLIFY_TEST_SSH_HOST=$test_host"
 echo "COOLIFY_TEST_SSH_KEY=$(base64 -w0 "$test_key_dir/id")"
