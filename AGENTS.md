@@ -989,7 +989,11 @@ the emulator tests on Terraform 1.14 to 1.17 and OpenTofu 1.13, and the acceptan
 Coolify that the job starts on its own runner (`.github/scripts/coolify-up.sh`: files from the
 release's commit, a token with `read`, `write` and `delete`; on v4.5 `read`, `write`, `deploy`
 and `COOLIFY_TEST_DEPLOY=1`), once for each supported Coolify minor version (the matrix in
-`test.yaml`: the newest patch and its full commit). The `migration` job runs the end-to-end
+`test.yaml`: the newest patch and its full commit) and each group of packages
+(`.github/scripts/acceptance-packages.sh`; a new package goes into the group `rest` by itself).
+The group `full` runs the packages whose tests need more permissions with a token that has all
+of them (`COOLIFY_TEST_DEPLOY`, `_READ_SENSITIVE`, `_WRITE_SENSITIVE` set): a test step that
+proves a refusal without `deploy` takes `SkipFunc: acctest.WithDeploy`. The `migration` job runs the end-to-end
 migration test in a job of its own (it runs a third-party provider). No test job uses a secret,
 so pull requests from forks get the same checks. A new Coolify version: new `api/openapi.json`
 and table, and a new line in the matrix.

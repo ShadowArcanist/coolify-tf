@@ -174,11 +174,16 @@ jobs:
       - name: Run the tests
         run: go test -v -cover -timeout=10m ./...
 
-  # One job per supported Coolify minor version: the newest patch, at its full commit (the tags
-  # of Coolify releases are not signed). client.MinimumVersion is the oldest supported version and
-  # api/README.md the newest (the migration job uses it).
+  # The acceptance tests, for every supported Coolify minor version (the newest patch, at its full
+  # commit: the tags of Coolify releases are not signed) and in groups of packages
+  # (.github/scripts/acceptance-packages.sh). Each job has its own throwaway Coolify, so the groups
+  # run at the same time and one failure does not hide the others. The groups run with the token
+  # the provider documents (read, write, delete); the "full" group runs the packages with tests
+  # that need more (deploy, read:sensitive, write:sensitive) with a token that has every
+  # permission, so deploys, starts and stops really run. client.MinimumVersion is the oldest
+  # supported version and api/README.md the newest (the migration job uses it).
   acceptance:
-    name: Acceptance tests (Coolify ${{ matrix.coolify.version }})
+    name: Acceptance tests (${{ matrix.group }}, Coolify ${{ matrix.coolify.version }})
     needs: unit
     permissions:
       contents: read
@@ -187,6 +192,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        group: [databases, apps, env, services, rest, full]
         coolify:
           - { version: v4.5.3, commit: 70c1bcb1381de7d42fd290e6cd50bf9a5bcf714d }
           - { version: v4.6.0, commit: 0becfba9113063336b09860579627fd218cb3fc4 }
@@ -213,19 +219,24 @@ jobs:
         env:
           VERSION: ${{ matrix.coolify.version }}
           COMMIT: ${{ matrix.coolify.commit }}
+          GROUP: ${{ matrix.group }}
         run: |
-          output="$(.github/scripts/coolify-up.sh "$VERSION" "$COMMIT")"
+          mode=""
+          if [ "$GROUP" = full ]; then mode=full; fi
+          output="$(.github/scripts/coolify-up.sh "$VERSION" "$COMMIT" $mode)"
           for secret in COOLIFY_TOKEN COOLIFY_TEST_SSH_KEY; do
             echo "::add-mask::$(sed -n "s/^$secret=//p" <<< "$output")"
           done
           echo "$output" >> "$GITHUB_ENV"
 
-      # -p 1: one package at a time, like before the split into packages per domain; the tests
-      # of several packages at once would share the one Coolify.
+      # -p 1: one package at a time; the tests of the group share its Coolify.
       - name: Run the acceptance tests
         env:
           TF_ACC: "1"
-        run: go test -v -cover -timeout=30m -p 1 -run '^TestAcc' ./internal/...
+          GROUP: ${{ matrix.group }}
+        run: |
+          mapfile -t packages < <(.github/scripts/acceptance-packages.sh "$GROUP")
+          go test -v -cover -timeout=40m -p 1 -run '^TestAcc' "${packages[@]}"
 
       - name: Show the Coolify logs
         if: ${{ failure() }}

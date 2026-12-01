@@ -2,7 +2,7 @@
 # Starts a throwaway Coolify on this machine for the acceptance tests, and prints the API
 # endpoint and a token. For CI runners only: it writes /data/coolify and uses sudo.
 #
-#   .github/scripts/coolify-up.sh <version> <commit>
+#   .github/scripts/coolify-up.sh <version> <commit> [full]
 #
 # The same steps as Coolify's scripts/install.sh, but every file comes from the release's
 # commit on GitHub (install.sh downloads the compose files from a CDN that always serves the
@@ -10,7 +10,8 @@
 # provider documents (read, write, delete), so the tests prove that they are enough. Coolify
 # v4.5 has no delete ability: its DELETE routes need write, and deleting an application, database
 # or service needs deploy, so for v4.5 the token has read, write and deploy (and the output sets
-# COOLIFY_TEST_DEPLOY=1).
+# COOLIFY_TEST_DEPLOY=1). With "full" the token has every permission (also deploy,
+# read:sensitive and write:sensitive) and the output turns on the tests that need them.
 #
 # Coolify reaches its own host over SSH (the "localhost" server). As install.sh does, the script
 # lets the key in /data/coolify/ssh/keys log in as root on this runner. It also makes a second
@@ -24,6 +25,8 @@ set -euo pipefail
 
 version="${1:?version, e.g. v4.7.10}"
 commit="${2:?the full commit of the version}"
+mode="${3:-}"
+[[ -z "$mode" || "$mode" == full ]] || { echo "unknown mode: $mode" >&2; exit 1; }
 [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "not a full commit: $commit" >&2; exit 1; }
 
 base=/data/coolify
@@ -107,8 +110,9 @@ sudo LATEST_IMAGE="${version#v}" docker compose --env-file "$env_file" \
 	-f "$source_dir/docker-compose.yml" -f "$source_dir/docker-compose.prod.yml" \
 	up -d --wait --wait-timeout 600 >&2
 
-case "$version" in
-v4.5.*) abilities='["read", "write", "deploy"]' ;;
+case "$mode:$version" in
+full:*) abilities='["read", "write", "delete", "deploy", "read:sensitive", "write:sensitive"]' ;;
+*:v4.5.*) abilities='["read", "write", "deploy"]' ;;
 *) abilities='["read", "write", "delete"]' ;;
 esac
 
@@ -170,6 +174,9 @@ echo "Coolify's container reaches this runner over SSH at $test_host" >&2
 
 echo "COOLIFY_ENDPOINT=$endpoint"
 echo "COOLIFY_TOKEN=$token"
-case "$version" in v4.5.*) echo "COOLIFY_TEST_DEPLOY=1" ;; esac
+case "$mode:$version" in
+full:*) printf 'COOLIFY_TEST_DEPLOY=1\nCOOLIFY_TEST_READ_SENSITIVE=1\nCOOLIFY_TEST_WRITE_SENSITIVE=1\n' ;;
+*:v4.5.*) echo "COOLIFY_TEST_DEPLOY=1" ;;
+esac
 echo "COOLIFY_TEST_SSH_HOST=$test_host"
 echo "COOLIFY_TEST_SSH_KEY=$(base64 -w0 "$test_key_dir/id")"
