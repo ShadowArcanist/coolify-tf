@@ -32,8 +32,6 @@ const (
 	EnvTestRegistry         = "COOLIFY_TEST_REGISTRY" // host of the registry, e.g. ghcr.io
 	EnvTestRegistryUsername = "COOLIFY_TEST_REGISTRY_USERNAME"
 	EnvTestRegistryPassword = "COOLIFY_TEST_REGISTRY_PASSWORD"
-	// EnvTestDeploy says that the token has the deploy permission and read:sensitive (or root).
-	EnvTestDeploy = "COOLIFY_TEST_DEPLOY"
 )
 
 func TestAccServerRegistry_basic(t *testing.T)  { tfresource.Test(t, testServerRegistryBasic(t)) }
@@ -118,14 +116,14 @@ func TestServerRegistry_schema(t *testing.T) {
 func registryTarget(t *testing.T) (registry, username, password string) {
 	t.Helper()
 	registry, username, password = os.Getenv(EnvTestRegistry), os.Getenv(EnvTestRegistryUsername), os.Getenv(EnvTestRegistryPassword)
-	if os.Getenv(provider.EnvDevkitRun) == emulator.DevkitRun || (registry != "" && username != "" && password != "" && os.Getenv(EnvTestDeploy) != "") {
+	if os.Getenv(provider.EnvDevkitRun) == emulator.DevkitRun || (registry != "" && username != "" && password != "" && os.Getenv(acctest.EnvTestDeploy) != "") {
 		return registry, username, password
 	}
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("Acceptance tests skipped unless env 'TF_ACC' set") // the TestAcc* functions build their config first
 	}
 	t.Skipf("Coolify runs docker login on the server: set %s, %s, %s for a registry account and %s=1 for a token with deploy and read:sensitive",
-		EnvTestRegistry, EnvTestRegistryUsername, EnvTestRegistryPassword, EnvTestDeploy)
+		EnvTestRegistry, EnvTestRegistryUsername, EnvTestRegistryPassword, acctest.EnvTestDeploy)
 	return "", "", ""
 }
 
@@ -260,7 +258,7 @@ func testServerRegistryValidation(t *testing.T) tfresource.TestCase {
 		step("ghcr.io", "tfacc", pw+"\n  password_wo = \"secret\"\n  password_wo_version = 1", `Invalid Attribute Combination`),
 		step("ghcr.io", "tfacc", `password_wo = "secret"`, `Attribute "password_wo_version" must be specified`),
 	}
-	if os.Getenv(EnvTestDeploy) == "" {
+	if os.Getenv(acctest.EnvTestDeploy) == "" {
 		steps = append(steps, tfresource.TestStep{
 			Config:      testServerRegistryConfig(serverUUID, "ghcr.io", "tfacc", pw),
 			ExpectError: acctest.ErrorText("HTTP 403: Missing required permissions: deploy"),

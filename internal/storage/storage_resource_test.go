@@ -26,10 +26,6 @@ import (
 // parent (an application, a database or a service, never deployed) and the storages. Paths stay
 // in the resource directory: the CI token has no deploy permission.
 
-// EnvTestDeploy says that the token of the acceptance tests has the deploy permission (or root),
-// so the tests that write file content run. The CI token does not have it.
-const EnvTestDeploy = "COOLIFY_TEST_DEPLOY"
-
 // storageType describes one storage resource for the shared cases.
 type storageType struct {
 	name        string // "application_storage"
@@ -114,8 +110,8 @@ func deployTest(t *testing.T, s storageType, testCase func(*testing.T, storageTy
 		tfresource.UnitTest(t, testCase(t, s))
 		return
 	}
-	if os.Getenv("TF_ACC") != "" && os.Getenv(EnvTestDeploy) == "" {
-		t.Skipf("Coolify writes file content at once, which needs a token with the deploy permission: set %s=1 for such a token", EnvTestDeploy)
+	if os.Getenv("TF_ACC") != "" && os.Getenv(acctest.EnvTestDeploy) == "" {
+		t.Skipf("Coolify writes file content at once, which needs a token with the deploy permission: set %s=1 for such a token", acctest.EnvTestDeploy)
 	}
 	tfresource.Test(t, testCase(t, s))
 }
@@ -553,7 +549,7 @@ func testStorageValidation(t *testing.T, s storageType) tfresource.TestCase {
 	} else {
 		steps = append(steps, fail("  type       = \"persistent\"\n  name       = \"data\"\n  mount_path = \"/data\"", `value must be one of`))
 	}
-	if os.Getenv(EnvTestDeploy) == "" {
+	if os.Getenv(acctest.EnvTestDeploy) == "" {
 		steps = append(steps, tfresource.TestStep{
 			Config: s.config(prefix, s.storage("test", "  type       = \"file\"\n  mount_path = \"/tfacc.conf\"\n  content    = \"listen 80;\"")),
 			ExpectError: acctest.ErrorText("HTTP 403: Missing required permissions: deploy. Coolify writes the file content on the server " +
