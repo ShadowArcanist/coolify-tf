@@ -94,6 +94,13 @@ type Emulator struct {
 	secretManagerKeys  map[string][]string                   // remote keys by token secret
 	cloudServers       map[string]*emulatedCloudServer       // by server uuid; the server is in servers too
 	cloudMachines      map[string][]any                      // ids of the machines at each cloud
+
+	deployments     map[string]*emulatedDeployment // by deployment uuid
+	deploymentOrder []string                       // deployment uuids, oldest first
+	deploymentEnd   string                         // final status of deployments ("" is finished)
+	running         map[string]bool                // services and databases that run, by uuid
+	acceptedS3Keys  []string                       // S3 storages with these keys validate
+	operations      []string                       // what the actions did, see Operations
 }
 
 type emulatedProject struct {
@@ -301,6 +308,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 	// own line.
 	for _, route := range []func(http.ResponseWriter, *http.Request, string, []byte) bool{
 		f.routeEnv,
+		f.routeActions,
 		f.routeScheduledTask,
 		f.routeDatabaseBackup,
 		f.routeStorage,
