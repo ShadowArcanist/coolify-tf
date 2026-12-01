@@ -20,6 +20,9 @@ type APIError struct {
 	Errors map[string][]string
 	// Body is the raw answer, used when it is not the usual JSON shape.
 	Body string
+	// Raw is the whole answer, for callers that need more than the message and the field errors
+	// (e.g. the conflict of a DNS record).
+	Raw []byte
 }
 
 func (e *APIError) Error() string {
@@ -53,7 +56,7 @@ func IsNotFound(err error) bool {
 }
 
 func newAPIError(method, path string, status int, body []byte) *APIError {
-	e := &APIError{Method: method, Path: path, StatusCode: status}
+	e := &APIError{Method: method, Path: path, StatusCode: status, Raw: body}
 	var payload struct {
 		Message string `json:"message"`
 		// Field errors are a list of strings ({"name": ["..."]}) from the Laravel
