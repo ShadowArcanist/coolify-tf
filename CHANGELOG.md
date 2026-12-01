@@ -44,6 +44,7 @@ FEATURES:
 * **New Resource:** `coolify_service_storage_backup`
 * **New Resource:** `coolify_cloud_token`
 * **New Resource:** `coolify_cloud_init_script`
+* **New Resource:** `coolify_database_backup`
 * **Tags:** a `tags` set on `coolify_application`, the database resources and `coolify_service`
 * **New Data Source:** `coolify_project`
 * **New Data Source:** `coolify_project_environment`

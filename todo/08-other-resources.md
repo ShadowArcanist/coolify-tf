@@ -16,7 +16,7 @@ spec (v4.7.10) and need **(verify)** against the controller.
 | 6 | `coolify_application_storage`, `coolify_database_storage`, `coolify_service_storage` **(done 2026-12-01)** | `GET/POST/PATCH /<kind>/{uuid}/storages`, `DELETE .../storages/{storage_uuid}` | Volumes and file mounts. Create needs `type, mount_path`; `content` for files. PATCH has no id in the path: check how the controller finds the storage. |
 | 7 | Storage backup schedules **(done 2026-12-01)** | `PUT/DELETE /<kind>/{uuid}/storages/{storage_uuid}/backups` | `PUT` = create or replace (idempotent): Create and Update both PUT. Required `frequency`. `run` is an action. |
 | 8 | `coolify_application_scheduled_task`, `coolify_service_scheduled_task` **(done 2026-12-01)** | `GET/POST /<kind>/{uuid}/scheduled-tasks`, `PATCH/DELETE .../{task_uuid}` | Required `name, command, frequency`. `execute` and `executions` are actions/logs. |
-| 9 | `coolify_database_backup` | see [05](05-databases.md) | |
+| 9 | `coolify_database_backup` **(done 2026-12-01; open: `delete_s3` on destroy, data source)** | see [05](05-databases.md) | |
 | 10 | `coolify_cloud_token` **(done 2026-12-01)** | `GET/POST /cloud-tokens`, `GET/PATCH/DELETE /cloud-tokens/{uuid}`, `validate` | Required `provider, token, name`; `token` is a secret. Needed for cloud servers. |
 | 11 | `coolify_cloud_init_script` **(done 2026-12-01)** | `GET/POST /cloud-init-scripts`, `GET/PATCH/DELETE .../{uuid}` | Required `name, script`. |
 | 12 | Cloud servers | `POST /servers/{hetzner,digitalocean,vultr,hostinger}` | Create variants of `coolify_server` that also buy a machine (costs money). Delete with `delete_from_provider` needs the `deploy` ability. Emulator tests only; never in CI against real clouds. |
