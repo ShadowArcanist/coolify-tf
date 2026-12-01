@@ -39,3 +39,10 @@ run now).
   every scope is fine, and a name that the named scope lacks stays literal (no fallback to another
   scope; [EnvironmentVariable.php#L845-L890](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/EnvironmentVariable.php#L845)).
   `TestAccProof_sharedVariables` (port 18481) deploys this.
+
+## Server validation and SSH connection sharing
+
+Coolify keeps its SSH connection to a server open for a while and reuses it. So a validation right
+after a key rotation to a key that the server does not know still works; the new key is used when
+that connection closes. `TestAccValidateServer_wait` proves the wrong-key failure only on the
+emulator; the unreachable port fails on a real Coolify too.

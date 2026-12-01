@@ -2,6 +2,7 @@ package actions_test
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -135,7 +136,10 @@ resource "terraform_data" "validate" {
 			Check:  tfresource.ComposeTestCheckFunc(usable, checkOperations(emu, op("validate servers/%s", "coolify_server.test.uuid"))),
 		},
 		tfresource.TestStep{
-			// Key rotation to a key that the host does not know: Coolify cannot log in.
+			// Key rotation to a key that the host does not know: Coolify cannot log in. Only on the
+			// emulator: a real Coolify keeps its SSH connection to the server open for a while
+			// (connection sharing), so a validation right after the rotation still works.
+			SkipFunc:    func() (bool, error) { return os.Getenv("TF_ACC") != "", nil },
 			Config:      config("unknown", 22),
 			ExpectError: regexp.MustCompile(`Server validation failed[\s\S]*Server\s+is\s+not\s+reachable[\s\S]*Permission\s+denied`),
 		},
