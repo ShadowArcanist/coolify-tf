@@ -28,7 +28,7 @@ failures=""
 for pkg in "${packages[@]}"; do
 	name="${pkg#./internal/}"
 	name="${name%/}"
-	log="$log_dir/$name.log"
+	log="$log_dir/${name//\//_}.log" # fakeapis/cmd/fakeapis: no directories
 	echo "::group::$name"
 	status=0
 	go test -v -cover -run '^TestAcc' "$@" "$pkg" 2>&1 | tee "$log" || status=$?
