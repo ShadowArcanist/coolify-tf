@@ -5,15 +5,11 @@ blocks (Terraform >= 1.8 moves between resource types of different providers whe
 resource implements `resource.ResourceWithMoveState`). Our names stay Coolify-native. Plus a
 migration guide in `docs/guides/` (tfplugindocs renders `templates/guides/*.md.tmpl`).
 
-**Started (2026-12-01):** `common.MoveFrom` (identity copy, `When` for one source type that maps
-to several of ours, `Optional`) and `acctest.CheckMoveState`. `MoveState` is in: project,
-environment, private key, tag, S3 storage, cloud token, cloud-init script, integration token, the
-9 database types (and SierraJC's PostgreSQL/MySQL), service, application/database/service
-variables, scheduled tasks, storages, database backups, secret manager sources. Open: application
-(sources by variant), server, destination, GitHub/GitLab apps (integer ids), cloud servers,
-server registry, application destination, service containers, the settings resources, shared
-variables (their scope is not clear in the source state), the end-to-end tests with
-`ExternalProviders` and the guide.
+**Done (2026-12-01):** `MoveState` on every resource with a community counterpart, the guide
+(`docs/guides/migrate-from-community-providers.md`) and the end-to-end test
+`TestAccProject_migration` (skips unless `COOLIFY_TEST_MIGRATION=1`). Facts in AGENTS.md
+"Migration from the community providers". Open: run the end-to-end test in CI (decide with the
+user: it downloads a third-party provider).
 
 ## The community providers (checked 2026-12-01)
 

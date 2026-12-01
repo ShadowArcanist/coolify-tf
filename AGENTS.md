@@ -904,6 +904,26 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
   **every read** (500 on failure); only apps of the token's team; branches are GitHub's first page
   (30). Tests skip without `COOLIFY_TEST_GITHUB_APP` (the app name) and `COOLIFY_TEST_GITHUB_REPOSITORY`.
 
+### Migration from the community providers
+
+- `common.MoveFrom` (`internal/common/move.go`): each mover copies only the identity of a
+  coolify-terraform (`registry.terraform.io/coolify-terraform/coolify`) or SierraJC
+  (`registry.terraform.io/sierrajc/coolify`) resource (strings or JSON numbers into String or
+  Int64 attributes, `Fixed` values, `When`/`WhenValue` to pick one of our types); the refresh after
+  the move reads the rest. Unit tests use `acctest.CheckMoveState`. Guide:
+  `templates/guides/migrate-from-community-providers.md.tmpl` (rendered to `docs/guides/`).
+- Terraform refuses a `moved` block whose `from` and `to` are the same address ("Redundant move
+  statement"): both providers use the `coolify_` prefix, so the resource name must change.
+  Terraform calls `MoveResourceState` for the same type of another provider (it takes the source
+  provider from the state). The framework does not configure the resource before `MoveState`: no
+  API client there.
+- coolify-terraform's `endpoint` has no `/api/v1` (ours and SierraJC's have it).
+- Does not move: shared variables with scope `environment` (their value is a name or a uuid),
+  storage backup schedules (Coolify cannot read them), `resource_tag` (use `tags`), SierraJC's
+  `application_envs`/`service_envs`, and the action-like resources: `removed {}` and import.
+  The end-to-end test `TestAccProject_migration` (coolify-terraform 0.1.37 from the Registry)
+  runs only with `COOLIFY_TEST_MIGRATION=1`.
+
 ### Scheduled tasks
 
 - `internal/scheduledtask`: one implementation for `coolify_application_scheduled_task` and
