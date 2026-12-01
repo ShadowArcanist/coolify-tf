@@ -55,9 +55,13 @@ func PreCheck(t *testing.T) {
 }
 
 // SkipBelow skips the test when the Coolify under test runs a version older than minimum, the first
-// version that has what the test needs. The emulator answers client.TestedVersion.
+// version that has what the test needs. Without TF_ACC it does nothing. The emulator answers
+// client.TestedVersion.
 func SkipBelow(t *testing.T, minimum string) {
 	t.Helper()
+	if os.Getenv("TF_ACC") == "" {
+		return // no Coolify: tfresource.Test skips the test
+	}
 	v, err := Client(t).Version(t.Context())
 	if err != nil {
 		t.Fatalf("reading the Coolify version: %v", err)
