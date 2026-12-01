@@ -137,6 +137,29 @@ func TestClient_answerTooLarge(t *testing.T) {
 	}
 }
 
+func TestClient_version(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/version" {
+			t.Errorf("path = %s", r.URL.Path)
+		}
+		_, _ = w.Write([]byte("4.7.10\n"))
+	}, "")
+	if v, err := c.Version(t.Context()); err != nil || v != "4.7.10" {
+		t.Errorf("Version() = %q, %v, want 4.7.10", v, err)
+	}
+}
+
+// TestTestedVersionMatchesSpec: TestedVersion is the tag of the spec copy in api/README.md.
+func TestTestedVersionMatchesSpec(t *testing.T) {
+	readme, err := os.ReadFile("../../api/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "| Tag | `v" + TestedVersion + "` |"; !strings.Contains(string(readme), want) {
+		t.Errorf("api/README.md has no line %q: update TestedVersion when the spec moves", want)
+	}
+}
+
 func TestClient_validationErrorKeepsMessages(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnprocessableEntity)

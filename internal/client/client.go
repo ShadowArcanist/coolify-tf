@@ -47,6 +47,10 @@ type Client struct {
 	httpClient *http.Client
 }
 
+// TestedVersion is the Coolify version that the client and the provider are written and tested
+// for: the tag in api/README.md (TestTestedVersionMatchesSpec keeps them equal).
+const TestedVersion = "4.7.10"
+
 // Coolify answers 429 when a token sends more requests than API_RATE_LIMIT (200 per minute by
 // default). The throttle runs before the controller, so every method can be sent again.
 const (
@@ -105,11 +109,31 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 			return fmt.Errorf("encoding request body: %w", err)
 		}
 	}
+	respBody, err := c.roundTrip(ctx, method, path, payload)
+	if err != nil {
+		return err
+	}
+	if out == nil || len(respBody) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(respBody, out); err != nil {
+		return fmt.Errorf("%s %s: decoding response: %w", method, path, err)
+	}
+	return nil
+}
 
+// Version returns the version of the Coolify instance (GET /version answers it as plain text).
+func (c *Client) Version(ctx context.Context) (string, error) {
+	body, err := c.roundTrip(ctx, http.MethodGet, "/version", nil)
+	return strings.TrimSpace(string(body)), err
+}
+
+// roundTrip sends the request, sends it again after a 429, and returns the body of a 2xx answer.
+func (c *Client) roundTrip(ctx context.Context, method, path string, payload []byte) ([]byte, error) {
 	for attempt := 1; ; attempt++ {
 		resp, respBody, err := c.send(ctx, method, path, payload)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		if resp.StatusCode == http.StatusTooManyRequests && attempt < maxAttempts {
@@ -118,7 +142,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 				select {
 				case <-ctx.Done():
 					timer.Stop()
-					return fmt.Errorf("%s %s: %w", method, path, ctx.Err())
+					return nil, fmt.Errorf("%s %s: %w", method, path, ctx.Err())
 				case <-timer.C:
 				}
 				continue
@@ -126,20 +150,13 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		}
 
 		if resp.StatusCode >= 300 && resp.StatusCode <= 399 {
-			return fmt.Errorf("%s %s: HTTP %d redirect to %q: set the endpoint to the API URL itself (https, ending with /api/v1)",
+			return nil, fmt.Errorf("%s %s: HTTP %d redirect to %q: set the endpoint to the API URL itself (https, ending with /api/v1)",
 				method, path, resp.StatusCode, resp.Header.Get("Location"))
 		}
 		if resp.StatusCode < 200 || resp.StatusCode > 299 {
-			return newAPIError(method, path, resp.StatusCode, respBody)
+			return nil, newAPIError(method, path, resp.StatusCode, respBody)
 		}
-
-		if out == nil || len(respBody) == 0 {
-			return nil
-		}
-		if err := json.Unmarshal(respBody, out); err != nil {
-			return fmt.Errorf("%s %s: decoding response: %w", method, path, err)
-		}
-		return nil
+		return respBody, nil
 	}
 }
 
