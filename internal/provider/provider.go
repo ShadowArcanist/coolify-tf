@@ -25,6 +25,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/s3storage"
 	"github.com/coollabsio/coolify-terraform/internal/scheduledtask"
 	"github.com/coollabsio/coolify-terraform/internal/server"
+	"github.com/coollabsio/coolify-terraform/internal/serversetting"
 	"github.com/coollabsio/coolify-terraform/internal/service"
 	"github.com/coollabsio/coolify-terraform/internal/setting"
 	"github.com/coollabsio/coolify-terraform/internal/storage"
@@ -251,6 +252,12 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		notification.NewWebhookResource,
 		team.NewTeamResource,
 		setting.NewEmailResource,
+		serversetting.NewDockerCleanupResource,
+		serversetting.NewLogDrainResource,
+		serversetting.NewSentinelResource,
+		serversetting.NewImageScanningResource,
+		serversetting.NewCloudflareTunnelResource,
+		serversetting.NewProxyResource,
 	}
 }
 
