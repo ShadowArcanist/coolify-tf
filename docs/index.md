@@ -3,12 +3,15 @@
 page_title: "coolify Provider"
 description: |-
   Manage Coolify https://coolify.io resources through the Coolify API.
+  The provider is written and tested for Coolify v4.7.10 and warns when the instance runs an older version.
   Coolify allows 200 API requests per minute per token by default. When Coolify answers 429, the provider waits and tries again (up to 5 times), so a large configuration gets slower instead of failing. To raise the limit, set API_RATE_LIMIT in Coolify's .env (/data/coolify/source/.env) and restart Coolify.
 ---
 
 # coolify Provider
 
 Manage [Coolify](https://coolify.io) resources through the Coolify API.
+
+The provider is written and tested for Coolify v4.7.10 and warns when the instance runs an older version.
 
 Coolify allows 200 API requests per minute per token by default. When Coolify answers 429, the provider waits and tries again (up to 5 times), so a large configuration gets slower instead of failing. To raise the limit, set `API_RATE_LIMIT` in Coolify's `.env` (`/data/coolify/source/.env`) and restart Coolify.
 

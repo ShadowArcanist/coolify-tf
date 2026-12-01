@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/coollabsio/coolify-terraform/internal/client"
 )
 
 // coolifyEmulator is the Coolify emulator: an in-memory Coolify API for the emulator tests
@@ -265,6 +267,10 @@ func (f *coolifyEmulator) route(w http.ResponseWriter, r *http.Request, body []b
 		return
 	}
 	switch {
+	case path == "/version" && r.Method == http.MethodGet:
+		// OtherController::version() answers the version as plain text.
+		w.Header().Set("Content-Type", "text/html; charset=UTF-8")
+		_, _ = w.Write([]byte(client.TestedVersion))
 	case path == "/projects" && r.Method == http.MethodPost:
 		f.createProject(w, r, body)
 	case path == "/projects" && r.Method == http.MethodGet:

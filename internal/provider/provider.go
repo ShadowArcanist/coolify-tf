@@ -3,10 +3,12 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -55,6 +57,7 @@ func (p *CoolifyProvider) Metadata(ctx context.Context, req provider.MetadataReq
 func (p *CoolifyProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manage [Coolify](https://coolify.io) resources through the Coolify API.\n\n" +
+			"The provider is written and tested for Coolify v" + client.TestedVersion + " and warns when the instance runs an older version.\n\n" +
 			"Coolify allows 200 API requests per minute per token by default. When Coolify answers 429, the provider waits and tries again " +
 			"(up to 5 times), so a large configuration gets slower instead of failing. To raise the limit, set `API_RATE_LIMIT` in Coolify's `.env` " +
 			"(`/data/coolify/source/.env`) and restart Coolify.",
@@ -156,6 +159,15 @@ func (p *CoolifyProvider) Configure(ctx context.Context, req provider.ConfigureR
 		return
 	}
 
+	// Coolify versions before the tested one lack routes and fields that the provider uses. A
+	// failed request is not an error here: the resources report it with more context.
+	if v, err := c.Version(ctx); err == nil && versionOlder(v, client.TestedVersion) {
+		resp.Diagnostics.AddWarning("Coolify version older than supported",
+			fmt.Sprintf("Coolify at %s runs v%s; this provider is written and tested for v%s. "+
+				"Some resources can fail, e.g. with HTTP 404 \"The route ... could not be found.\". Update Coolify to v%s or newer.",
+				endpoint, v, client.TestedVersion, client.TestedVersion))
+	}
+
 	resp.DataSourceData = c
 	resp.ResourceData = c
 }
@@ -206,4 +218,36 @@ func (p *CoolifyProvider) DataSources(ctx context.Context) []func() datasource.D
 		NewServerDataSource,
 		NewServerDestinationDataSource,
 	}
+}
+
+// versionOlder reports whether Coolify version v (e.g. "4.7.10" or "4.0.0-beta.420") is older
+// than version than. A version it cannot read is not older.
+func versionOlder(v, than string) bool {
+	a, aPre, ok := splitVersion(v)
+	b, bPre, ok2 := splitVersion(than)
+	if !ok || !ok2 {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return a[i] < b[i]
+		}
+	}
+	return aPre && !bPre // a pre-release comes before its release
+}
+
+func splitVersion(v string) (nums [3]int, pre, ok bool) {
+	core, _, pre := strings.Cut(strings.TrimPrefix(strings.TrimSpace(v), "v"), "-")
+	parts := strings.Split(core, ".")
+	if len(parts) != 3 {
+		return nums, false, false
+	}
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 {
+			return nums, false, false
+		}
+		nums[i] = n
+	}
+	return nums, pre, true
 }

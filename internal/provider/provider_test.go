@@ -174,3 +174,18 @@ func dataSourceSchema(t *testing.T, d datasource.DataSource) dsschema.Schema {
 	}
 	return resp.Schema
 }
+
+func TestProvider_versionOlder(t *testing.T) {
+	for _, c := range []struct {
+		v     string
+		older bool
+	}{
+		{"4.7.9", true}, {"4.6.12", true}, {"3.12.36", true}, {"4.0.0-beta.420", true}, {"4.7.10-beta.1", true},
+		{"4.7.10", false}, {"v4.7.10", false}, {"4.7.11", false}, {"4.8.0-beta.1", false}, {"5.0.0", false},
+		{"", false}, {"unknown", false}, {"4.7", false},
+	} {
+		if got := versionOlder(c.v, "4.7.10"); got != c.older {
+			t.Errorf("versionOlder(%q, 4.7.10) = %v, want %v", c.v, got, c.older)
+		}
+	}
+}
