@@ -67,6 +67,9 @@ type Emulator struct {
 	requests      []emulatedRequest
 
 	scheduledTasks map[string][]*emulatedScheduledTask // by parent (e.g. applications/<uuid>)
+
+	cloudTokens      map[string]*emulatedCloudToken // by uuid
+	cloudInitScripts map[string]*emulatedCloudInitScript
 }
 
 type emulatedProject struct {
@@ -173,9 +176,8 @@ func (f *Emulator) FailNextReadBack() {
 	f.justCreated = ""
 }
 
-// Count returns how many objects of a kind the emulator holds: projects, environments,
-// private keys, servers, applications, databases, services, s3 storages, or GitHub or GitLab apps
-// (without the public ones).
+// Count returns how many objects of a kind the emulator holds; the kinds are the cases below
+// (GitHub and GitLab apps without the public ones).
 func (f *Emulator) Count(kind string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -200,6 +202,10 @@ func (f *Emulator) Count(kind string) int {
 		return f.countGitApps("github")
 	case "gitlab apps":
 		return f.countGitApps("gitlab")
+	case "cloud tokens":
+		return len(f.cloudTokens)
+	case "cloud-init scripts":
+		return len(f.cloudInitScripts)
 	}
 	f.t.Fatalf("emulator.Count: unknown kind %q", kind)
 	return 0
@@ -320,7 +326,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 		f.routeItem(w, r, uuid, body, f.getPrivateKey, f.updatePrivateKey, f.deletePrivateKey)
 		return
 	}
-	if f.routeTags(w, r, path, body) {
+	if f.routeTags(w, r, path, body) || f.routeCloud(w, r, path, body) {
 		return
 	}
 	if f.routeS3Storages(w, r, path, body) {
