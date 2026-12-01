@@ -57,10 +57,10 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
   schema of the last good build: on 2026-11-30 it still listed `coolify_private_key` as
   missing. Run `aube run devkit build` first, or make `missing` rebuild (or warn) when the
   provider repo has commits newer than the build.
-- The devkit's contract checks know the test case names `basic, update, replace, import,
-  disappears, schema`. New names (`validation`, `readBackFails`, `changedOutside`,
-  `writeOnly`) are not shown, and neither are the data source tests
-  (`Test(Acc)<Name>DataSource_<case>`); add them if the UI should show them.
+- The devkit maps `writeOnly`, `changedOutside` and `readBackFails` to contract checks
+  (2026-12-01); `validation`, `noDeploy` and other cases prove none. Its cleanup also finds
+  `tfacc-` tags, S3 storages, cloud tokens, cloud-init scripts and integration tokens (not yet:
+  GitHub/GitLab apps with integer ids, `TFACC_` team variables).
 
 ## Moving to a new Coolify version
 
