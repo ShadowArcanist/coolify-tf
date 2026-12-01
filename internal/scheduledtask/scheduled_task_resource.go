@@ -100,8 +100,9 @@ func (r *scheduledTaskResource) schema() schema.Schema {
 			"command": schema.StringAttribute{
 				MarkdownDescription: "Command to run in the container. Coolify returns it only to tokens with `read:sensitive`, " +
 					"so a change made outside Terraform shows in the plan only with such a token.",
-				Required:   true,
-				Validators: []validator.String{stringvalidator.LengthAtLeast(1), common.Trimmed()},
+				Required: true,
+				// varchar(255) column: Coolify checks only "string" and answers 500 to a longer one.
+				Validators: []validator.String{common.Characters(1, 255), common.Trimmed()},
 			},
 			"frequency": schema.StringAttribute{
 				MarkdownDescription: "When the task runs: a cron expression with 5 fields (e.g. `0 3 * * *`) or one of `every_minute`, " +
@@ -112,7 +113,7 @@ func (r *scheduledTaskResource) schema() schema.Schema {
 			"container": schema.StringAttribute{
 				MarkdownDescription: k.container,
 				Optional:            true,
-				Validators:          []validator.String{stringvalidator.LengthAtLeast(1), common.Trimmed()},
+				Validators:          []validator.String{common.Characters(1, 255), common.Trimmed()},
 			},
 			"timeout": schema.Int64Attribute{
 				MarkdownDescription: "Seconds after which Coolify stops the command, 1 to 36000. Default: `300`.",

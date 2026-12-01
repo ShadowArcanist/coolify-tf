@@ -349,7 +349,7 @@ func testScheduledTaskValidation(t *testing.T, k taskType) tfresource.TestCase {
 		invalid(body("Backup", "echo hello", "0 0 31 2 *", ""), regexp.MustCompile(`Invalid frequency`)),
 		invalid(body("Backup", "echo hello", "daily", "  timeout   = 36001\n"), acctest.ErrorText("value must be between 1 and 36000")),
 		invalid(body("<b>Backup</b>", "echo hello", "daily", ""), acctest.ErrorText("must not contain <")),
-		invalid(body("Backup", "", "daily", ""), acctest.ErrorText("string length must be at least 1")),
+		invalid(body("Backup", "", "daily", ""), acctest.ErrorText("must be 1 to 255 characters")),
 		invalid(body("Backup", "echo hello\n", "daily", ""), acctest.ErrorText("must not start or end with whitespace")),
 		tfresource.TestStep{
 			// Without enabled = false the task is enabled: the CI token has no deploy permission.
