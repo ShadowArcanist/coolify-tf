@@ -35,8 +35,6 @@ type Config struct {
 	UserAgent string
 	// DevkitRun, when not empty, is sent as the X-Devkit-Run header.
 	DevkitRun string
-	// HTTPClient is optional; a client with a 60 second timeout is used when nil.
-	HTTPClient *http.Client
 }
 
 // Client talks to the Coolify API.
@@ -91,15 +89,12 @@ func New(cfg Config) (*Client, error) {
 		return nil, errors.New("token has characters that a Coolify API token can't have (a line break, a control character " +
 			"or a non-ASCII character): copy it again from Coolify, and use trimspace() when you read it with file()")
 	}
-	httpClient := cfg.HTTPClient
-	if httpClient == nil {
-		httpClient = &http.Client{
-			// No Timeout here: send gives every request a deadline (requestTimeout, or a longer one
-			// for the few slow calls).
-			// The API does not redirect. A redirect means a wrong endpoint (e.g. http to https),
-			// and following it turns a POST, PATCH or DELETE into a GET that "succeeds".
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		}
+	// No Timeout here: send gives every request a deadline (requestTimeout, or a longer one for
+	// the few slow calls). The API does not redirect. A redirect means a wrong endpoint (e.g. http
+	// to https), and following it turns a POST, PATCH or DELETE into a GET that "succeeds", or
+	// takes the token to another host. The default transport verifies TLS certificates.
+	httpClient := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return &Client{
 		endpoint:   strings.TrimRight(cfg.Endpoint, "/"),
