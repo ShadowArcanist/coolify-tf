@@ -4,7 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"math/rand/v2"
-	"net/url"
+	"net"
 	"regexp"
 	"slices"
 	"strconv"
@@ -171,6 +171,11 @@ func applicationFieldErrors(input map[string]any, buildPack string, current map[
 			if decoded, err := base64.StdEncoding.DecodeString(stringOrEmpty(v)); err != nil || !utf8.Valid(decoded) {
 				errs[field] = []string{"The " + field + " should be base64 encoded."}
 			}
+		}
+	}
+	if v, ok := input["domains"].(string); ok {
+		for _, message := range emulatorDomainErrors(v) {
+			errs.add("domains", message)
 		}
 	}
 	if raw, _ := input["is_raw_compose_deployment_enabled"].(bool); raw && buildPack != "dockercompose" {
@@ -349,14 +354,14 @@ func applicationDomains(domains any, existing map[string]any) (any, any) {
 	var entries []entry
 	index := map[string]int{}
 	for _, d := range strings.Split(stringOrEmpty(domains), ",") {
-		u, err := url.Parse(strings.TrimSpace(d))
-		if err != nil || u.Host == "" {
+		scheme, host, urlPort, rest, ok := emulatorDomainParts(strings.TrimSpace(d))
+		if !ok {
 			continue
 		}
-		portless := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Hostname()) + u.EscapedPath()
+		portless := scheme + "://" + host + rest
 		var port any
-		if u.Port() != "" {
-			n, _ := strconv.Atoi(u.Port())
+		if urlPort != "" {
+			n, _ := strconv.Atoi(urlPort)
 			port = n
 		} else if p, ok := existing[portless]; ok {
 			port = p
@@ -383,13 +388,12 @@ func applicationDomains(domains any, existing map[string]any) (any, any) {
 		out = append(out, e.domain)
 		port := e.port
 		if port == nil {
-			u, _ := url.Parse(e.domain)
-			counterpart := "www." + u.Host
-			if host, ok := strings.CutPrefix(u.Host, "www."); ok {
-				counterpart = host
+			scheme, host, _, rest, _ := emulatorDomainParts(e.domain)
+			counterpart := "www." + host
+			if bare, ok := strings.CutPrefix(host, "www."); ok {
+				counterpart = bare
 			}
-			u.Host = counterpart
-			port = explicit[u.String()]
+			port = explicit[scheme+"://"+counterpart+rest]
 		}
 		if port != nil {
 			overrides[e.domain] = port
@@ -420,4 +424,46 @@ func syncNoindexDomains(app map[string]any, noindex any) {
 		}
 	}
 	app["noindex_domains"] = out
+}
+
+// emulatorDomainParts copies DomainUrlParts::split for the URLs that validateApplicationDomains
+// lets through: the scheme and the host in lower case (normalizeApplicationDomainUrl), the port,
+// and the rest (path, query and fragment) as sent.
+func emulatorDomainParts(domain string) (scheme, host, port, rest string, ok bool) {
+	scheme, after, found := strings.Cut(domain, "://")
+	if !found {
+		return "", "", "", "", false
+	}
+	end := strings.IndexAny(after, "/?#")
+	if end < 0 {
+		end = len(after)
+	}
+	host, port, _ = strings.Cut(after[:end], ":")
+	return strings.ToLower(scheme), strings.ToLower(host), port, after[end:], host != ""
+}
+
+// emulatorDomainErrors copies validateApplicationDomains: APPLICATION_DOMAIN_FORBIDDEN_PATTERN,
+// isValidDomainUrl (FILTER_VALIDATE_URL drops spaces, controls and non-ASCII characters; parse_url
+// fails for a port over 65535), the scheme, the port and a host name with a dot (or an IP address).
+// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Support/ValidationPatterns.php#L646-L696
+func emulatorDomainErrors(domains string) []string {
+	var errs []string
+	for _, d := range strings.Split(domains, ",") {
+		if d = strings.TrimSpace(d); d == "" {
+			continue
+		}
+		scheme, host, port, _, ok := emulatorDomainParts(d)
+		n, err := strconv.Atoi(port)
+		switch {
+		case strings.ContainsAny(d, "`$;&|<>()\\\r\n"),
+			!ok || (scheme != "http" && scheme != "https") || (port != "" && (err != nil || n > 65535)),
+			strings.ContainsFunc(d, func(r rune) bool { return r <= ' ' || r >= 0x7f }):
+			errs = append(errs, "Invalid URL: "+d)
+		case port != "" && n < 1:
+			errs = append(errs, "Invalid port for URL: "+d+". The port must be between 1 and 65535.")
+		case !strings.Contains(host, ".") && net.ParseIP(strings.Trim(host, "[]")) == nil:
+			errs = append(errs, "Invalid URL: "+d+". The hostname must be a fully qualified domain name.")
+		}
+	}
+	return errs
 }

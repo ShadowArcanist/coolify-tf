@@ -33,11 +33,11 @@ func normalizeApplicationDomains(domains string) any {
 	var out []string
 	seen := map[string]bool{}
 	for _, d := range strings.Split(domains, ",") {
-		u, err := url.Parse(strings.TrimSpace(d))
-		if err != nil || u.Host == "" {
+		scheme, host, _, rest, ok := emulatorDomainParts(strings.TrimSpace(d))
+		if !ok {
 			continue
 		}
-		normalized := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Hostname()) + u.EscapedPath()
+		normalized := scheme + "://" + host + rest
 		if !seen[normalized] {
 			seen[normalized] = true
 			out = append(out, normalized)
