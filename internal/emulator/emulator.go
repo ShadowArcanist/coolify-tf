@@ -81,6 +81,8 @@ type Emulator struct {
 	settingsData map[string]map[string]any    // the stored rows, by path
 	// writeSensitiveAbility gives the token the write:sensitive permission. Off, like the CI token.
 	writeSensitiveAbility bool
+
+	serverSettingValues map[string]map[string]any // the settings of each server, by server uuid
 }
 
 type emulatedProject struct {
@@ -298,6 +300,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 		f.routeIntegrationTokens,
 		f.routeGitApps,
 		f.routeSettings,
+		f.routeServerSetting,
 	} {
 		if route(w, r, path, body) {
 			return
