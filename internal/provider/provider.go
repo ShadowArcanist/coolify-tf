@@ -14,6 +14,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/database"
 	"github.com/coollabsio/coolify-terraform/internal/env"
+	"github.com/coollabsio/coolify-terraform/internal/gitapp"
 	"github.com/coollabsio/coolify-terraform/internal/privatekey"
 	"github.com/coollabsio/coolify-terraform/internal/project"
 	"github.com/coollabsio/coolify-terraform/internal/s3storage"
@@ -220,6 +221,7 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		scheduledtask.NewApplicationScheduledTaskResource,
 		scheduledtask.NewServiceScheduledTaskResource,
 		s3storage.NewS3StorageResource,
+		gitapp.NewGithubAppResource,
 	}
 }
 
