@@ -1,6 +1,7 @@
 package storage_test
 
 import (
+	"fmt"
 	"path"
 	"regexp"
 	"strings"
@@ -162,4 +163,65 @@ func TestAccApplicationStorage_raceDuplicateName(t *testing.T) {
 func TestApplicationStorage_raceDuplicateName(t *testing.T) {
 	acctest.NewDestinationTestEmulator(t).ExpectRejections = true // the 500 of the create
 	tfresource.UnitTest(t, testStorageRaceDuplicateName(t))
+}
+
+// Ten volumes on one application in one apply, with Terraform's default parallelism (10): at the
+// end state, API and configuration must agree.
+
+func TestAccApplicationStorage_raceMany(t *testing.T) { tfresource.Test(t, testStorageRaceMany(t)) }
+func TestApplicationStorage_raceMany(t *testing.T) {
+	acctest.NewDestinationTestEmulator(t)
+	tfresource.UnitTest(t, testStorageRaceMany(t))
+}
+
+const manyStorages = 10
+
+func testStorageRaceMany(t *testing.T) tfresource.TestCase {
+	prefix := tfacctest.RandomWithPrefix("tfacc-race")
+	s := applicationStorage
+	config := func(mount string) string {
+		return s.config(prefix) + fmt.Sprintf(`
+resource "coolify_application_storage" "many" {
+  count            = %d
+  application_uuid = coolify_application.test.uuid
+  type             = "persistent"
+  name             = "tfacc-many-${count.index}"
+  mount_path       = "/%s-${count.index}"
+}
+`, manyStorages, mount)
+	}
+	check := func(n int, mount string) tfresource.TestCheckFunc {
+		return func(st *terraform.State) error {
+			app := st.RootModule().Resources["coolify_application.test"].Primary.Attributes["uuid"]
+			list, err := acctest.Client(t).ListStorages(t.Context(), "/applications/"+app+"/storages")
+			if err != nil {
+				return err
+			}
+			inState := map[string]string{} // uuid: mount path
+			for addr, rs := range st.RootModule().Resources {
+				if strings.HasPrefix(addr, s.addr("many")) {
+					inState[rs.Primary.Attributes["uuid"]] = rs.Primary.Attributes["mount_path"]
+				}
+			}
+			found := 0
+			for _, v := range list.Persistent {
+				if v.Name == nil || !strings.HasPrefix(*v.Name, app+"-tfacc-many-") {
+					continue
+				}
+				found++
+				if inState[v.UUID] != v.MountPath || !strings.HasPrefix(v.MountPath, "/"+mount+"-") {
+					return fmt.Errorf("Coolify has %s at %s, the state %q", *v.Name, v.MountPath, inState[v.UUID])
+				}
+			}
+			if found != n || len(inState) != n {
+				return fmt.Errorf("Coolify has %d volumes, the state %d, want %d", found, len(inState), n)
+			}
+			return nil
+		}
+	}
+	return s.testCase(t,
+		tfresource.TestStep{Config: config("first"), Check: check(manyStorages, "first")},
+		tfresource.TestStep{Config: config("second"), Check: check(manyStorages, "second")},
+		tfresource.TestStep{Config: s.config(prefix), Check: check(0, "")},
+	)
 }
