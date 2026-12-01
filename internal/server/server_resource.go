@@ -2,8 +2,11 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
+	"strings"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/common"
@@ -125,7 +128,7 @@ func (r *serverResource) Schema(ctx context.Context, req resource.SchemaRequest,
 			},
 			"server_role": schema.StringAttribute{
 				MarkdownDescription: "What the server is for: `both` (Coolify's default: build and run), `build` (builds only; a server with resources cannot become one) " +
-					"or `deployment` (runs only; needs a build server in the team).",
+					"or `deployment` (runs only; needs a build server in the team that Coolify has validated: reachable and usable).",
 				Optional: true,
 				Computed: true,
 				Validators: []validator.String{
@@ -275,8 +278,19 @@ func (r *serverResource) Delete(ctx context.Context, req resource.DeleteRequest,
 
 	err := r.client.DeleteServer(ctx, state.UUID.ValueString())
 	if err != nil && !client.IsNotFound(err) {
-		resp.Diagnostics.AddError("Error deleting server", err.Error())
+		resp.Diagnostics.AddError("Error deleting server", err.Error()+deleteHint(err))
 	}
+}
+
+// deleteHint explains Coolify's refusal to delete a server with resources: its message names the
+// API's force option, which the provider never uses (ServersController.php#L1086-L1089).
+func deleteHint(err error) string {
+	var apiErr *client.APIError
+	if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusBadRequest && strings.HasPrefix(apiErr.Message, "Server has resources.") {
+		return "\n\nThe provider never deletes the applications, databases and services of a server together with it. Delete them " +
+			"first (in Terraform or in Coolify); the coolify_server_resources data source lists them."
+	}
+	return ""
 }
 
 func (r *serverResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

@@ -53,7 +53,7 @@ resource "coolify_server" "web" {
 - `instant_validate` (Boolean) Validate the server after create, and after every update while it is `true`: Coolify connects over SSH and checks Docker. The validation runs in the background; `is_reachable` and `is_usable` show the result on a later refresh.
 - `port` (Number) SSH port. Default: `22`.
 - `proxy_type` (String) Proxy that Coolify runs on the server: `TRAEFIK` (Coolify's default), `CADDY`, `NGINX` or `NONE`. Changing it later starts the new proxy, so the API token then needs the `deploy` permission.
-- `server_role` (String) What the server is for: `both` (Coolify's default: build and run), `build` (builds only; a server with resources cannot become one) or `deployment` (runs only; needs a build server in the team).
+- `server_role` (String) What the server is for: `both` (Coolify's default: build and run), `build` (builds only; a server with resources cannot become one) or `deployment` (runs only; needs a build server in the team that Coolify has validated: reachable and usable).
 - `user` (String) SSH user: letters, numbers and `. _ -`. Default: `root`. Another user needs passwordless sudo on the server.
 
 ### Read-Only
