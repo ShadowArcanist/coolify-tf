@@ -179,7 +179,7 @@ func (f *Emulator) createStorage(w http.ResponseWriter, r *http.Request, kind, p
 	}
 	mountPath := stringOrEmpty(input["mount_path"])
 	if input["type"] == "persistent" {
-		if input["name"] == nil {
+		if phpEmpty(input["name"]) { // `if (! $request->name)`: also "" and "0"
 			rejectField(w, "name", "The name field is required for persistent storages.")
 			return
 		}

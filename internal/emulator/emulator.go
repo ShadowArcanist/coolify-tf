@@ -631,6 +631,23 @@ func stringOrNil(v any) *string {
 	return nil
 }
 
+// phpEmpty reports whether PHP's `! $value` is true for a value of a JSON request: missing, null,
+// false, 0, "" and also the string "0". Controllers that write `if (! $request->name)` replace
+// "0" like an empty value.
+func phpEmpty(v any) bool {
+	switch v := v.(type) {
+	case nil:
+		return true
+	case string:
+		return v == "" || v == "0"
+	case bool:
+		return !v
+	case float64:
+		return v == 0
+	}
+	return false
+}
+
 // emulatorUUID returns a random lowercase id like the uuids Coolify returns.
 func emulatorUUID() string {
 	const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"

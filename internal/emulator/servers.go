@@ -104,12 +104,14 @@ func (f *Emulator) createServer(w http.ResponseWriter, r *http.Request, body []b
 	if !ok || !validateServer(w, input, true) {
 		return
 	}
+	// ServersController::create_server: `if (! $request->name)` and `if (! $request->user)` also
+	// replace "0".
 	name := stringOrEmpty(input["name"])
-	if name == "" {
+	if phpEmpty(input["name"]) {
 		name = "emulated-" + emulatorUUID()[:8] // generate_random_name()
 	}
 	user := stringOrEmpty(input["user"])
-	if user == "" {
+	if phpEmpty(input["user"]) {
 		user = "root"
 	}
 	port := int64(22)

@@ -73,12 +73,14 @@ func (f *Emulator) createPrivateKey(w http.ResponseWriter, r *http.Request, body
 		return
 	}
 
+	// SecurityController::create_key: `if (! $request->name)` and `if (! $request->description)`
+	// also replace "0".
 	name := stringOrEmpty(input["name"])
-	if name == "" {
+	if phpEmpty(input["name"]) {
 		name = "emulated-" + emulatorUUID()[:8] // generate_random_name()
 	}
 	description := stringOrNil(input["description"])
-	if description == nil {
+	if phpEmpty(input["description"]) {
 		d := "Created by Coolify via API"
 		description = &d
 	}
