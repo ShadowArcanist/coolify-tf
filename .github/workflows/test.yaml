@@ -210,10 +210,12 @@ jobs:
           done
           echo "$output" >> "$GITHUB_ENV"
 
+      # -p 1: one package at a time, like before the split into packages per domain; the tests
+      # of several packages at once would share the one Coolify.
       - name: Run the acceptance tests
         env:
           TF_ACC: "1"
-        run: go test -v -cover -timeout=20m -run '^TestAcc' ./internal/provider/
+        run: go test -v -cover -timeout=20m -p 1 -run '^TestAcc' ./internal/...
 
       - name: Show the Coolify logs
         if: ${{ failure() }}
