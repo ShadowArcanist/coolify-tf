@@ -238,6 +238,8 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		cloud.NewCloudInitScriptResource,
 		databasebackup.NewDatabaseBackupResource,
 		integration.NewIntegrationTokenResource,
+		dns.NewApplicationDNSResource,
+		dns.NewServiceDNSResource,
 	}
 }
 
