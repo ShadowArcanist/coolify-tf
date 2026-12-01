@@ -6,6 +6,7 @@ import (
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 )
 
 // FindByName returns the one item called name, or a message for the user when there is none or
@@ -42,4 +43,22 @@ func ConfigureDataSource(req datasource.ConfigureRequest, resp *datasource.Confi
 		resp.Diagnostics.AddError("Unexpected provider data", fmt.Sprintf("Expected *client.Client, got %T. Please report this issue.", req.ProviderData))
 	}
 	return c
+}
+
+// LimitsDataSourceAttribute is the limits object of a data source: the same values as
+// LimitsAttribute of the resources, read only. LimitsState fills it.
+func LimitsDataSourceAttribute() schema.SingleNestedAttribute {
+	return schema.SingleNestedAttribute{
+		MarkdownDescription: "Resource limits of the container, as Docker takes them. `0` means no limit.",
+		Computed:            true,
+		Attributes: map[string]schema.Attribute{
+			"memory":             schema.StringAttribute{MarkdownDescription: "Memory limit, e.g. `512m`.", Computed: true},
+			"memory_swap":        schema.StringAttribute{MarkdownDescription: "Memory plus swap limit.", Computed: true},
+			"memory_swappiness":  schema.Int64Attribute{MarkdownDescription: "Swappiness, 0 to 100.", Computed: true},
+			"memory_reservation": schema.StringAttribute{MarkdownDescription: "Soft memory limit.", Computed: true},
+			"cpus":               schema.StringAttribute{MarkdownDescription: "Number of CPUs, e.g. `1.5`.", Computed: true},
+			"cpuset":             schema.StringAttribute{MarkdownDescription: "CPUs that the container may use, e.g. `0-1`.", Computed: true},
+			"cpu_shares":         schema.Int64Attribute{MarkdownDescription: "Relative CPU weight, e.g. `1024`.", Computed: true},
+		},
+	}
 }
