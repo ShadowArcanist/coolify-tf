@@ -29,14 +29,14 @@ func TestDeploy_failed(t *testing.T) {
 	emu := acctest.NewDestinationTestEmulator(t)
 	emu.AllowDeploy()
 	emu.FailDeployments()
-	testDeployEnds(t, `wait = true`, "deployment .* ended with status failed")
+	testDeployEnds(t, `wait = true`, `(?s)deployment .*ended\s+with\s+status\s+failed`)
 }
 
 func TestDeploy_timeout(t *testing.T) {
 	emu := acctest.NewDestinationTestEmulator(t)
 	emu.AllowDeploy()
 	emu.StallDeployments()
-	testDeployEnds(t, "wait    = true\n    timeout = 1", `deployment .* did not finish within 1s \(last status\s+"in_progress"\)`)
+	testDeployEnds(t, "wait    = true\n    timeout = 1", `(?s)deployment .*did\s+not\s+finish\s+within\s+1s\s+\(last\s+status\s+"in_progress"\)`)
 }
 
 // testDeployEnds deploys an application and expects the error.

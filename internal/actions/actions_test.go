@@ -11,6 +11,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/emulator"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfversion"
 )
 
 // The action tests follow the resource tests: TestAcc<Action>_<case> runs against a real Coolify,
@@ -65,7 +66,9 @@ func actionTestCase(t *testing.T, steps ...tfresource.TestStep) tfresource.TestC
 	return tfresource.TestCase{
 		PreCheck:                 func() { acctest.PreCheck(t) },
 		ProtoV6ProviderFactories: acctest.ProviderFactories,
-		Steps:                    steps,
+		// Actions came with Terraform 1.14; OpenTofu (1.13 in CI) has none.
+		TerraformVersionChecks: []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_14_0)},
+		Steps:                  steps,
 	}
 }
 
