@@ -44,7 +44,10 @@ The API has 35 objects that can be resources, 16 settings and 52 read-only looku
 5. **Environment variables**: needed to run real apps; depend on 4.
 6. **Other resources**: in order of user value: tags, S3 storages (database backups need
    them), GitHub/GitLab apps, storages, scheduled tasks, backups, notifications.
-7. **Release** once 1-5 work ([11](11-release.md)).
+7. **Release** only when the provider covers the whole API (decided 2026-12-01: it is the
+   official provider, and a release takes the team a few days, so it ships complete;
+   [11](11-release.md)). Resource names stay Coolify-native (`coolify_postgresql`,
+   `coolify_project_environment`, ...), not the names of community providers.
 
 Do not change this order without asking the user.
 
@@ -80,3 +83,6 @@ These come from bugs that were found and fixed; do not repeat them.
 - **Replace check.** Add `Test<Name>_replace` with `checkRequiresReplace(t, schema, <fields>)`.
   Fields that the update endpoint does not accept need `RequiresReplace`.
 - **404 means gone** in Read (remove from state) and in Delete (success). Nothing else does.
+  Use `client.IsNotFound`: it is true only for Coolify's own "... not found." answer.
+- **Plan-time validation.** Copy the controller's rules: `coolifyName()`, `coolifyDescription()`,
+  `characters(min, max)` (validators.go), patterns from `ValidationPatterns`.

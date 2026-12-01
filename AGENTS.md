@@ -179,6 +179,10 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
    `""` in config (`stringvalidator.LengthAtLeast(1)`), otherwise plans never settle. Add
    `trimmed()` (validators.go) to every string that Coolify returns: a value with whitespace
    around it comes back trimmed and the apply fails with "Provider produced inconsistent result".
+   Copy Coolify's rules into plan-time validators, so users see the error before any request:
+   `coolifyName()` for fields with `ValidationPatterns::nameRules()`, `coolifyDescription()` for
+   `descriptionRules()`, `characters(min, max)` for Laravel's `min`/`max` (it counts characters;
+   `stringvalidator.LengthBetween` counts bytes).
 5. **Some fields are base64 in the request.** The API rejects plain text with
    422 `"The <field> should be base64 encoded."`:
    `dockerfile` ([ApplicationsController.php#L2538-L2555](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L2538-L2555)),
@@ -241,7 +245,13 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
     seconds: at the end of a window Coolify sends `Retry-After: 0` and an at-once retry gets 429
     again. A `Retry-After` over 60 seconds is returned as an error. The acceptance suite passes
     200 requests per minute, so CI depends on this. A 404 of the web routes is JSON too, so the client refuses an endpoint
-    without `/api/v1` and never follows redirects.
+    without `/api/v1` and never follows redirects. `client.IsNotFound` (404 = deleted) is true
+    only for Coolify's own answer, a JSON `message` such as "Project not found.": not for a
+    proxy's HTML page or Laravel's "The route ... could not be found." (a Coolify without the
+    route). The client reads at most 32 MiB of an answer.
+13. **Versions.** `client.TestedVersion` is the tag of `api/README.md` (a test keeps them equal).
+    Configure reads `GET /version` (plain text, `read` ability) and warns when Coolify is older;
+    a newer Coolify gets no warning.
 12. **The spec is not exact.** It references `#/components/responses/403` without defining
     it, most fields are optional and untyped beyond `string`, and response schemas list
     fewer fields than the API returns. Trust the controller.

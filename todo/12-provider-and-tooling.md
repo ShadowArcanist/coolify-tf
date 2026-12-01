@@ -3,6 +3,23 @@
 Smaller items that are not one resource. Fix them when they get in the way, or together
 with a related resource.
 
+## Agreed with the user (2026-12-01)
+
+Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
+(`client.TestedVersion`), plan-time name and description validators. Open, in this order:
+
+1. **OpenTofu in the emulator matrix.** Needs the `opentofu/setup-opentofu` action (new
+   dependency: the user approves the name and version first). Run the tests with
+   `TF_ACC_TERRAFORM_PATH` set to `tofu` and `TF_ACC_PROVIDER_HOST=registry.opentofu.org`.
+2. **Split `internal/provider` into packages per domain** (projects, servers, applications,
+   databases, services, envs, tags, ...) before the remaining resources: full coverage brings
+   many more files. Shared helpers and the emulator need a package that every domain imports.
+3. **Data sources** for applications, databases and services.
+4. **`moved {}` support** (`ResourceWithMoveState`) from the community providers' types, with
+   a migration guide. Our names stay Coolify-native.
+5. **Terraform actions** for deploy, restart and the like ([09](09-actions-and-out-of-scope.md)),
+   not resources.
+
 ## Provider
 
 - **Sweepers.** Acceptance tests against a long-lived instance (devkit, local) can leave
