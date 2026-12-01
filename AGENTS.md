@@ -164,6 +164,42 @@ Every resource must pass these checks. The devkit shows them per resource.
   TF_ACC=1 go test ./internal/... -run TestAccProject -count=1 -v      # real Coolify
   ```
 
+### Proof tests
+
+- They check that a result works on the server, not only that the API took it:
+  `TestAccProof_application` (actions: a deployed Dockerfile app serves its `GREETING` at host
+  port 18480, an env change shows only after the next deploy, a scheduled task writes a file
+  that nginx serves, `coolify_stop` closes the port) and `TestAcc<Postgresql|Redis>_login`
+  (database: a public database started with `coolify_start` takes the login on port 54329 /
+  56379 with a client of the same image, `docker run --rm --network host`, refuses a wrong
+  password, and closes the port with `is_public = false`).
+- They run only with `COOLIFY_TEST_PROOFS=1` (`acctest.RequireProofs`): every permission,
+  Coolify's localhost server is the test machine (ports at the endpoint's host,
+  `acctest.ServerHost`) and `docker` works for the test user. CI sets it in the group `full`.
+  On the emulator the steps run and the proof checks do nothing.
+- Wait with `acctest.WaitFor` (bounded, 3 s interval), never with a sleep without a limit;
+  `acctest.UsableLocalhost` validates a new instance's localhost server before a deploy.
+- An `action_trigger` in a resource whose action refers to that same resource fails when the
+  resource changes in a later step ("action reference cycle"): trigger it from a
+  `terraform_data` whose `input` is the uuid.
+
+### Fault and TLS tests
+
+- `internal/client/faults_test.go` runs the client against raw TCP servers on loopback: broken
+  connections, short or endless bodies, a server that never answers or drips, proxy pages,
+  invalid or empty JSON, a 429 storm, redirects. Every request must end in time with an error
+  that starts with `METHOD /path:` and never shows the token.
+- Rules the client keeps: redirects are never followed (a 3xx is an error that names the
+  Location); the token goes out only in `Authorization: Bearer …`, and `client.New` refuses one
+  that no header can carry (`client.ErrInvalidToken`, reported on `token`); a 2xx answer must
+  be JSON (`checkJSON`; `/version` is plain text); a timeout says "no answer in <timeout>" and,
+  for a change, that Coolify may still do it; an answer over 32 MiB is an error with its status.
+- Tests that set `requestTimeout`, `maxResponseSize` or `retryBackoff` put them back in
+  `t.Cleanup` and must not use `t.Parallel`.
+- `internal/client/tls_test.go` makes a private CA with Go's crypto: a server with its
+  certificate is refused; on Linux a copy of the test binary trusts it through `SSL_CERT_FILE`.
+  The provider never skips TLS verification: `allow_insecure` only allows `http`.
+
 ### Random and fuzz tests
 
 - `Test<Name>_random` / `TestAcc<Name>_random` (`random_test.go` in project, tag, privatekey,
