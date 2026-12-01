@@ -17,10 +17,15 @@
 # lets the key in /data/coolify/ssh/keys log in as root on this runner. It also makes a second
 # key that the server tests use to add this runner as another server.
 #
+# Coolify calls the fake cloud and Cloudflare APIs of fake-apis.sh at the real host names (started
+# before Coolify: the compose override must exist at the first start). In "full" mode the fakes also
+# get a pool of real servers for the machines that the cloud server tests buy.
+#
 # Output (key=value lines, for $GITHUB_ENV): COOLIFY_ENDPOINT, COOLIFY_TOKEN, COOLIFY_TEST_DEPLOY
 # (only for v4.5), and for the server
 # tests COOLIFY_TEST_SSH_HOST (this runner as the Coolify container reaches it, other than
-# host.docker.internal) and COOLIFY_TEST_SSH_KEY (that key, base64 on one line).
+# host.docker.internal) and COOLIFY_TEST_SSH_KEY (that key, base64 on one line), and the variables
+# of the fake APIs (fake-apis.sh configure).
 set -euo pipefail
 
 version="${1:?version, e.g. v4.7.10}"
@@ -105,9 +110,16 @@ sudo chown -R 9999:root "$base"/{source,ssh,images}
 sudo chmod -R 700 "$base"/{source,ssh,images}
 
 sudo docker network inspect coolify >/dev/null 2>&1 || sudo docker network create --attachable coolify >/dev/null
+
+# The fake APIs, and in "full" mode the pool servers for the cloud server tests: 10 cover the
+# machines that are alive at once plus the Hostinger machines, which Coolify never deletes.
+pool_size=0
+if [ "$mode" = full ]; then pool_size=10; fi
+"$(dirname "$0")/fake-apis.sh" start "$commit" "$pool_size" /data/coolify-ci/fakeapis/compose.yml >&2
+
 echo "Starting Coolify ${version}" >&2
 sudo LATEST_IMAGE="${version#v}" docker compose --env-file "$env_file" \
-	-f "$source_dir/docker-compose.yml" -f "$source_dir/docker-compose.prod.yml" \
+	-f "$source_dir/docker-compose.yml" -f "$source_dir/docker-compose.prod.yml" -f /data/coolify-ci/fakeapis/compose.yml \
 	up -d --wait --wait-timeout 600 >&2
 
 case "$mode:$version" in
@@ -181,3 +193,4 @@ full:*) printf 'COOLIFY_TEST_DEPLOY=1\nCOOLIFY_TEST_READ_SENSITIVE=1\nCOOLIFY_TE
 esac
 echo "COOLIFY_TEST_SSH_HOST=$test_host"
 echo "COOLIFY_TEST_SSH_KEY=$(base64 -w0 "$test_key_dir/id")"
+"$(dirname "$0")/fake-apis.sh" configure "$version" "$mode"
