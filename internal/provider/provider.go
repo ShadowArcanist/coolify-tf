@@ -222,6 +222,7 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		scheduledtask.NewServiceScheduledTaskResource,
 		s3storage.NewS3StorageResource,
 		gitapp.NewGithubAppResource,
+		gitapp.NewGitlabAppResource,
 	}
 }
 
