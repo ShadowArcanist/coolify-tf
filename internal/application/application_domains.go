@@ -24,8 +24,14 @@ import (
 // non-www. counterpart of a domain the same port: to remove a port, the provider first clears the
 // domains.
 
-// applicationDomainPattern is a domain in the form Coolify stores it, with an optional port.
-var applicationDomainPattern = regexp.MustCompile(`^https?://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?(/[^\s,]*)?$`)
+// applicationDomainPattern is a domain in the form Coolify stores it, with an optional port:
+// validateApplicationDomains wants a fully qualified host name (with a dot), FILTER_VALIDATE_URL
+// takes only some ASCII characters (labels of up to 63, a host of up to 253), and
+// APPLICATION_DOMAIN_FORBIDDEN_PATTERN refuses ` $ ; & | < > ( ) \ in the path.
+// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Support/ValidationPatterns.php#L124 and #L646-L696
+var applicationDomainPattern = regexp.MustCompile(`^(https?://)(` + domainLabel + `(?:\.` + domainLabel + `)+)(:[0-9]{1,5})?(/[A-Za-z0-9\-_.+!*'{}^~\[\]#%"/?:@=]*)?$`)
+
+const domainLabel = `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`
 
 // splitPort returns the domain without its port, and the port ("" without one).
 func splitPort(domain string) (string, string) {
@@ -56,9 +62,11 @@ func (domainsValidator) ValidateList(ctx context.Context, req validator.ListRequ
 		}
 		domain := s.ValueString()
 		portless, port := splitPort(domain)
-		if n, err := strconv.Atoi(port); !applicationDomainPattern.MatchString(domain) || (port != "" && (err != nil || n < 1 || n > 65535)) {
+		n, err := strconv.Atoi(port)
+		if m := applicationDomainPattern.FindStringSubmatch(domain); m == nil || len(m[2]) > 253 || (port != "" && (err != nil || n < 1 || n > 65535)) {
 			resp.Diagnostics.AddAttributeError(req.Path.AtListIndex(i), "Invalid domain",
-				fmt.Sprintf("%q must be a lower-case http or https URL with an optional port (1 to 65535), because Coolify stores it in that form.", domain))
+				fmt.Sprintf("%q must be a lower-case http or https URL with an optional port (1 to 65535), a host name with a dot, and a path "+
+					"without spaces, non-ASCII characters or ` $ ; & | < > ( ) \\, because Coolify stores it in that form or refuses it.", domain))
 			continue
 		}
 		if seen[portless] {

@@ -438,6 +438,10 @@ func testApplicationValidation(t *testing.T) tfresource.TestCase {
 	return applicationCase(t,
 		tfresource.TestStep{Config: acctest.ApplicationConfig(project, `  domains = ["https://App.example.com"]`+"\n"+image), ExpectError: notAsStored},
 		tfresource.TestStep{Config: acctest.ApplicationConfig(project, `  domains = ["https://app.example.com:70000"]`+"\n"+image), ExpectError: notAsStored},
+		// Coolify refuses a host name without a dot, ` $ ; & | < > ( ) \ and what FILTER_VALIDATE_URL refuses.
+		tfresource.TestStep{Config: acctest.ApplicationConfig(project, `  domains = ["https://localhost"]`+"\n"+image), ExpectError: notAsStored},
+		tfresource.TestStep{Config: acctest.ApplicationConfig(project, `  domains = ["https://app.example.com/$${x}"]`+"\n"+image), ExpectError: notAsStored},
+		tfresource.TestStep{Config: acctest.ApplicationConfig(project, `  domains = ["https://app.example.com/caf\u00e9"]`+"\n"+image), ExpectError: notAsStored},
 		tfresource.TestStep{
 			Config:      acctest.ApplicationConfig(project, `  domains = ["https://a.example.com", "https://a.example.com:3000"]`+"\n"+image),
 			ExpectError: regexp.MustCompile(`Duplicate domain`),
