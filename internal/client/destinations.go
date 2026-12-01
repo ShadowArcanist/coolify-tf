@@ -72,3 +72,13 @@ func (c *Client) UpdateDestination(ctx context.Context, uuid string, req UpdateD
 func (c *Client) DeleteDestination(ctx context.Context, uuid string) error {
 	return c.do(ctx, http.MethodDelete, "/destinations/"+url.PathEscape(uuid), nil, nil)
 }
+
+// ListDestinations returns every destination of the token's team, on all servers (GET
+// /destinations, Coolify does not page the list).
+func (c *Client) ListDestinations(ctx context.Context) ([]Destination, error) {
+	var out []Destination
+	if err := c.do(ctx, http.MethodGet, "/destinations", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}

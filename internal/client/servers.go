@@ -102,3 +102,33 @@ func (c *Client) UpdateServer(ctx context.Context, uuid string, req UpdateServer
 func (c *Client) DeleteServer(ctx context.Context, uuid string) error {
 	return c.do(ctx, http.MethodDelete, "/servers/"+url.PathEscape(uuid), nil, nil)
 }
+
+// ServerDomains are the domains of the applications and service containers on a server that
+// point to one IP address, in the answer of GET /servers/{uuid}/domains. Coolify gives only the
+// host of each URL (no scheme, port or path). For the server that Coolify runs on, the IP is the
+// instance's public IPv4 and IPv6 address (one entry each), or host.docker.internal when neither
+// is set.
+type ServerDomains struct {
+	IP      string   `json:"ip"`
+	Domains []string `json:"domains"`
+}
+
+// ListServerDomains returns the domains on the server, by IP address. A missing server is an
+// *APIError with status 404 ("Server not found.").
+func (c *Client) ListServerDomains(ctx context.Context, uuid string) ([]ServerDomains, error) {
+	var out []ServerDomains
+	if err := c.do(ctx, http.MethodGet, "/servers/"+url.PathEscape(uuid)+"/domains", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ListServerResources returns the applications, databases and services on the server. A missing
+// server is an *APIError with status 404 ("Server not found.").
+func (c *Client) ListServerResources(ctx context.Context, uuid string) ([]Resource, error) {
+	var out []Resource
+	if err := c.do(ctx, http.MethodGet, "/servers/"+url.PathEscape(uuid)+"/resources", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}

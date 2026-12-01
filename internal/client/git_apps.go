@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strconv"
 )
 
@@ -200,4 +201,56 @@ func (c *Client) ListGiteaApps(ctx context.Context) ([]GiteaApp, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// GithubRepository is a repository that the installation of a GitHub app can access, in the
+// answer of GET /github-apps/{id}/repositories. Coolify passes GitHub's repository objects on;
+// the provider reads only these fields.
+type GithubRepository struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	FullName string `json:"full_name"`
+	Owner    struct {
+		Login string `json:"login"`
+	} `json:"owner"`
+	Private       bool   `json:"private"`
+	Archived      bool   `json:"archived"`
+	DefaultBranch string `json:"default_branch"`
+	HTMLURL       string `json:"html_url"`
+}
+
+// GithubBranch is a branch in the answer of GET /github-apps/{id}/repositories/{owner}/{repo}/branches
+// (GitHub's branch objects).
+type GithubBranch struct {
+	Name   string `json:"name"`
+	Commit struct {
+		SHA string `json:"sha"`
+	} `json:"commit"`
+	Protected bool `json:"protected"`
+}
+
+// ListGithubAppRepositories asks GitHub, with the installation of the team's GitHub app, for every
+// repository the installation can access (Coolify reads all pages and sorts them by name). An app
+// that is not in the token's team is an *APIError with status 404 ("GitHub app not found").
+func (c *Client) ListGithubAppRepositories(ctx context.Context, id int64) ([]GithubRepository, error) {
+	var out struct {
+		Repositories []GithubRepository `json:"repositories"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/github-apps/"+strconv.FormatInt(id, 10)+"/repositories", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Repositories, nil
+}
+
+// ListGithubAppBranches asks GitHub, with the installation of the team's GitHub app, for the
+// branches of the repository owner/repo. Coolify reads only GitHub's first page (30 branches).
+func (c *Client) ListGithubAppBranches(ctx context.Context, id int64, owner, repo string) ([]GithubBranch, error) {
+	var out struct {
+		Branches []GithubBranch `json:"branches"`
+	}
+	path := "/github-apps/" + strconv.FormatInt(id, 10) + "/repositories/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/branches"
+	if err := c.do(ctx, http.MethodGet, path, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Branches, nil
 }

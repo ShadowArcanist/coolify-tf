@@ -54,3 +54,23 @@ func (o DeleteOptions) query() string {
 		"delete_backups":            {strconv.FormatBool(o.DeleteBackups)},
 	}.Encode()
 }
+
+// Resource is an application, database or service in the answers of GET /resources and GET
+// /servers/{uuid}/resources. Type is "application", "service" or "standalone-<engine>" for a
+// database (e.g. "standalone-postgresql"); status is e.g. "running:healthy" or "exited".
+type Resource struct {
+	UUID   string `json:"uuid"`
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+	Status string `json:"status"`
+}
+
+// ListResources returns every application, service and database in the projects of the token's
+// team (Coolify does not page the list).
+func (c *Client) ListResources(ctx context.Context) ([]Resource, error) {
+	var out []Resource
+	if err := c.do(ctx, http.MethodGet, "/resources", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
