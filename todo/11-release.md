@@ -27,7 +27,7 @@ State on 2026-11-30: no environments, no rulesets.
    required reviewers.
 2. **GPG key**: RSA or DSA as the Registry requires **(verify the current rule)**; upload the
    public key to the Registry namespace.
-3. **Ruleset for `main`**: block force pushes and deletion; require the `Test` workflow's
+3. **Ruleset for `main`**: block force pushes and deletion; require the `CI` workflow's
    jobs to pass before a push is accepted only if that does not block direct pushes (the user
    pushes to `main` without pull requests: ask).
 4. **Ruleset for tags `v*`**: only admins create them; no update or delete.

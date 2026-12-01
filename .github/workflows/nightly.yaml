@@ -1,0 +1,186 @@
+name: Nightly
+
+# Every night, and by hand: the acceptance tests against the newest Coolify release (the CI
+# workflow uses fixed ones) with many random inputs, a long fuzz round, and the check for known
+# vulnerabilities. A failure here shows early that a new Coolify release changed something that
+# the provider needs, that the random or fuzz tests found a new case, or that a new advisory
+# affects a dependency. It does not block a push or a release. No job uses a secret.
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+cache-mode: none
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  newest:
+    name: Newest Coolify release
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      commit: ${{ steps.release.outputs.commit }}
+    steps:
+      # The newest release that is not a pre-release, and the commit of its tag.
+      - name: Find the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh api repos/coollabsio/coolify/releases/latest --jq .tag_name)"
+          commit="$(gh api "repos/coollabsio/coolify/commits/$tag" --jq .sha)"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$commit" =~ ^[0-9a-f]{40}$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "Coolify $tag ($commit)" >> "$GITHUB_STEP_SUMMARY"
+
+  acceptance:
+    name: Acceptance tests (${{ matrix.group }}, newest Coolify)
+    needs: newest
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [databases, apps, env, services, rest, full]
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Start Coolify
+        env:
+          VERSION: ${{ needs.newest.outputs.tag }}
+          COMMIT: ${{ needs.newest.outputs.commit }}
+          GROUP: ${{ matrix.group }}
+        run: |
+          mode=""
+          if [ "$GROUP" = full ]; then mode=full; fi
+          output="$(.github/scripts/coolify-up.sh "$VERSION" "$COMMIT" $mode)"
+          for secret in COOLIFY_TOKEN COOLIFY_TEST_SSH_KEY; do
+            echo "::add-mask::$(sed -n "s/^$secret=//p" <<< "$output")"
+          done
+          echo "$output" >> "$GITHUB_ENV"
+
+      # Many random inputs (COOLIFY_TEST_RANDOM, also all strange texts). A failed run prints
+      # COOLIFY_TEST_SEED to repeat it.
+      - name: Run the acceptance tests
+        env:
+          TF_ACC: "1"
+          GROUP: ${{ matrix.group }}
+          COOLIFY_TEST_RANDOM: "15"
+        run: |
+          mapfile -t packages < <(.github/scripts/acceptance-packages.sh "$GROUP")
+          go test -v -cover -timeout=55m -p 1 -run '^TestAcc' "${packages[@]}"
+
+      - name: Show the Coolify logs
+        if: ${{ failure() }}
+        run: sudo docker logs --tail 300 coolify
+
+  # Many random inputs on the emulator: every Test*_random with a new seed.
+  random:
+    name: Random inputs (emulator)
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Run the random tests
+        env:
+          COOLIFY_TEST_RANDOM: "100"
+        run: go test -v -timeout=25m -run '^Test[A-Za-z]+_random$' ./internal/...
+
+  fuzz:
+    name: Fuzz tests (long)
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
+    timeout-minutes: 60
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Run the fuzz tests
+        run: make fuzz FUZZTIME=4m
+
+      - name: Show the failing inputs
+        if: ${{ failure() }}
+        run: |
+          git status --porcelain --untracked-files=all -- 'internal/*/testdata/fuzz' | while read -r _ file; do
+            echo "== $file"; cat "$file"
+          done
+
+  # A new advisory for a dependency in go.sum shows here on the next night, also when nobody
+  # pushes.
+  vulnerabilities:
+    name: Known vulnerabilities
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Run govulncheck
+        run: go tool -modfile=tools/govulncheck/go.mod govulncheck ./...

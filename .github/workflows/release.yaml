@@ -25,10 +25,10 @@ defaults:
 
 jobs:
   test:
-    name: Test
+    name: CI
     permissions:
       contents: read
-    uses: $/.github/workflows/test.yaml
+    uses: $/.github/workflows/ci.yaml
 
   release:
     name: Publish release
