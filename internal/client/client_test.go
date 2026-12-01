@@ -329,6 +329,8 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"create-public-application", CreatePublicApplicationRequest{}},
 		{"update-application-by-uuid", UpdateApplicationRequest{}},
 		{"update-database-by-uuid", UpdateDatabaseRequest{}},
+		{"move-database-by-uuid", MoveRequest{}},
+		{"move-service-by-uuid", MoveRequest{}},
 		{"create-service", CreateServiceRequest{}},
 		{"create-env-by-application-uuid", ApplicationEnvRequest{}},
 		{"update-env-by-application-uuid", ApplicationEnvRequest{}},
@@ -612,7 +614,7 @@ func TestDatabaseTypeFieldsMatchSpec(t *testing.T) {
 		create := specRequestFields(t, "create-database-"+dbType)
 		shared := jsonFields(reflect.TypeOf(CreateDatabaseRequest{}))
 		if dbType == "sqlite" {
-			shared = slices.DeleteFunc(shared, func(f string) bool { return f == "is_public" || f == "public_port" })
+			shared = slices.DeleteFunc(shared, func(f string) bool { return f == "is_public" || f == "public_port" || f == "public_port_timeout" })
 		}
 		for _, field := range append(shared, fields...) {
 			if !create[field] {
@@ -669,5 +671,22 @@ func TestDatabaseRequestJSON(t *testing.T) {
 	}
 	if want := `{"environment_uuid":"e","name":"db","postgres_user":"app","project_uuid":"p","server_uuid":"s"}`; string(b) != want {
 		t.Errorf("body = %s, want %s", b, want)
+	}
+}
+
+// TestDeleteOptionsQuery: every delete option is sent, also the false ones, so Coolify's defaults
+// (which delete the volumes) never apply.
+func TestDeleteOptionsQuery(t *testing.T) {
+	var got string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		got = r.Method + " " + r.URL.Path + "?" + r.URL.RawQuery
+		_, _ = w.Write([]byte(`{"message":"Database deletion request queued."}`))
+	}, "")
+	if err := c.DeleteDatabase(t.Context(), "db", DeleteOptions{DeleteConfigurations: true, DockerCleanup: true}); err != nil {
+		t.Fatal(err)
+	}
+	want := "DELETE /api/v1/databases/db?delete_backups=false&delete_configurations=true&delete_connected_networks=false&delete_volumes=false&docker_cleanup=true"
+	if got != want {
+		t.Errorf("request = %s, want %s", got, want)
 	}
 }

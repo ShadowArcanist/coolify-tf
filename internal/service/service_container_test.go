@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
+	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/service"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-testing/compare"
@@ -343,7 +344,7 @@ func testContainerDisappears(t *testing.T, k containerType) tfresource.TestCase 
 	return serviceCase(t, tfresource.TestStep{
 		Config: k.config(tfacctest.RandomWithPrefix("tfacc"), k.first, ""),
 		Check: func(s *terraform.State) error {
-			return acctest.Client(t).DeleteService(t.Context(), s.RootModule().Resources[k.addr()].Primary.Attributes["service_uuid"])
+			return acctest.Client(t).DeleteService(t.Context(), s.RootModule().Resources[k.addr()].Primary.Attributes["service_uuid"], client.DeleteOptions{})
 		},
 		ConfigPlanChecks: tfresource.ConfigPlanChecks{
 			PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectResourceAction(k.addr(), plancheck.ResourceActionCreate)},

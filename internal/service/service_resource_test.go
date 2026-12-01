@@ -231,7 +231,7 @@ func testServiceDisappears(t *testing.T) tfresource.TestCase {
 	return serviceCase(t, tfresource.TestStep{
 		Config: acctest.ServiceConfig(tfacctest.RandomWithPrefix("tfacc"), `  type = "it-tools"`),
 		Check: func(s *terraform.State) error {
-			return acctest.Client(t).DeleteService(t.Context(), s.RootModule().Resources[serviceAddr].Primary.Attributes["uuid"])
+			return acctest.Client(t).DeleteService(t.Context(), s.RootModule().Resources[serviceAddr].Primary.Attributes["uuid"], client.DeleteOptions{})
 		},
 		ConfigPlanChecks: tfresource.ConfigPlanChecks{
 			PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectResourceAction(serviceAddr, plancheck.ResourceActionCreate)},

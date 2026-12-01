@@ -543,7 +543,7 @@ func testDatabaseDisappears(t *testing.T, d databaseType) tfresource.TestCase {
 	return d.testCase(t, tfresource.TestStep{
 		Config: d.config(tfacctest.RandomWithPrefix("tfacc"), ""),
 		Check: func(s *terraform.State) error {
-			return acctest.Client(t).DeleteDatabase(t.Context(), s.RootModule().Resources[d.addr()].Primary.Attributes["uuid"])
+			return acctest.Client(t).DeleteDatabase(t.Context(), s.RootModule().Resources[d.addr()].Primary.Attributes["uuid"], client.DeleteOptions{})
 		},
 		ConfigPlanChecks: tfresource.ConfigPlanChecks{
 			PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectResourceAction(d.addr(), plancheck.ResourceActionCreate)},

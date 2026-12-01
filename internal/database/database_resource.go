@@ -387,7 +387,9 @@ func (r *databaseResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.DeleteDatabase(ctx, uuid.ValueString()); err != nil && !client.IsNotFound(err) {
+	if err := r.client.DeleteDatabase(ctx, uuid.ValueString(), client.DeleteOptions{
+		DeleteConfigurations: true, DeleteVolumes: true, DockerCleanup: true, // Coolify's defaults
+	}); err != nil && !client.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting "+r.kind.title+" database", err.Error())
 	}
 }

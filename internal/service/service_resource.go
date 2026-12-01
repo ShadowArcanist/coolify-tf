@@ -316,7 +316,9 @@ func (r *serviceResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.DeleteService(ctx, state.UUID.ValueString()); err != nil && !client.IsNotFound(err) {
+	if err := r.client.DeleteService(ctx, state.UUID.ValueString(), client.DeleteOptions{
+		DeleteConfigurations: true, DeleteVolumes: true, DockerCleanup: true, DeleteConnectedNetworks: true, // Coolify's defaults
+	}); err != nil && !client.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting service", err.Error())
 	}
 }

@@ -21,6 +21,12 @@ type Database struct {
 	PublicPort   *int64  `json:"public_port"`
 	Status       string  `json:"status"` // "<state>:<health>", e.g. "exited:unhealthy"
 	Limits
+	PublicPortTimeout *int64 `json:"public_port_timeout"` // not for SQLite
+	DatabaseSettings
+	// The connection URLs contain the password: only tokens with read:sensitive get them. SQLite
+	// has none; ExternalDBURL is null while the database is not public.
+	InternalDBURL *string `json:"internal_db_url"`
+	ExternalDBURL *string `json:"external_db_url"`
 
 	Extra map[string]any `json:"-"`
 }
@@ -49,7 +55,23 @@ type DatabaseFields struct {
 	// IsPublic needs the deploy permission on update when it changes (Coolify starts or stops a proxy).
 	IsPublic   *bool  `json:"is_public,omitempty"`
 	PublicPort *int64 `json:"public_port,omitempty"`
+	// PublicPortTimeout is the proxy timeout of the public port in seconds (not for SQLite).
+	PublicPortTimeout *int64 `json:"public_port_timeout,omitempty"`
 	LimitsFields
+}
+
+// DatabaseSettings are fields that only the update accepts (every type), and GET returns. Nil
+// pointers are not sent. RedactAllEnvValuesInLogs and IncludeCoolifyDefaultVariables need a team
+// admin; IsLogDrainEnabled = true answers 422 while the server has no log drain.
+type DatabaseSettings struct {
+	HealthCheckEnabled             *bool  `json:"health_check_enabled,omitempty"`
+	HealthCheckInterval            *int64 `json:"health_check_interval,omitempty"`
+	HealthCheckTimeout             *int64 `json:"health_check_timeout,omitempty"`
+	HealthCheckRetries             *int64 `json:"health_check_retries,omitempty"`
+	HealthCheckStartPeriod         *int64 `json:"health_check_start_period,omitempty"`
+	RedactAllEnvValuesInLogs       *bool  `json:"redact_all_env_values_in_logs,omitempty"`
+	IncludeCoolifyDefaultVariables *bool  `json:"include_coolify_default_variables,omitempty"`
+	IsLogDrainEnabled              *bool  `json:"is_log_drain_enabled,omitempty"`
 }
 
 // CreateDatabaseRequest is the body of POST /databases/{type} (operationId create-database-{type}).
@@ -63,6 +85,7 @@ type CreateDatabaseRequest struct {
 // UpdateDatabaseRequest is the body of PATCH /databases/{uuid} (operationId update-database-by-uuid).
 type UpdateDatabaseRequest struct {
 	DatabaseFields
+	DatabaseSettings
 	TypeFields map[string]any `json:"-"`
 }
 
@@ -136,8 +159,13 @@ func (c *Client) UpdateDatabase(ctx context.Context, uuid string, req UpdateData
 	return c.do(ctx, http.MethodPatch, "/databases/"+url.PathEscape(uuid), req, nil)
 }
 
-// DeleteDatabase deletes the database. Coolify answers at once and removes the container, volumes
-// and configuration in the background (its defaults for the delete options).
-func (c *Client) DeleteDatabase(ctx context.Context, uuid string) error {
-	return c.do(ctx, http.MethodDelete, "/databases/"+url.PathEscape(uuid), nil, nil)
+// DeleteDatabase deletes the database. Coolify answers at once and removes the container and,
+// as the options say, the volumes, configuration and backups in the background.
+func (c *Client) DeleteDatabase(ctx context.Context, uuid string, options DeleteOptions) error {
+	return c.do(ctx, http.MethodDelete, "/databases/"+url.PathEscape(uuid)+"?"+options.query(), nil, nil)
+}
+
+// MoveDatabase moves the database to another environment (also of another project); the uuid stays.
+func (c *Client) MoveDatabase(ctx context.Context, uuid, environmentUUID string) (*Moved, error) {
+	return c.move(ctx, "/databases/"+url.PathEscape(uuid), environmentUUID)
 }
