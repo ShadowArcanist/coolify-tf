@@ -37,6 +37,9 @@ type settingType struct {
 	path        string // "docker-cleanup": key of client.ServerSettingFields
 	newResource func() resource.Resource
 	deploy      bool // every change needs the deploy permission
+	// minimum is the first Coolify version that has everything the acceptance tests use ("" for
+	// client.MinimumVersion).
+	minimum string
 
 	// first is the body of the create, second of the update; base is what stays when the optional
 	// attributes leave the config (the required ones). imported is the body of the import case
@@ -127,7 +130,7 @@ var (
 		noDeploy: "  traffic_topn = 37\n",
 	}
 	imageScanningType = settingType{
-		name: "image_scanning", path: "image-scanning", newResource: serversetting.NewImageScanningResource,
+		name: "image_scanning", path: "image-scanning", newResource: serversetting.NewImageScanningResource, minimum: "4.7.3",
 		// is_image_scan_enabled stays false: turning it on pulls the scanner on the test host.
 		first: "  image_scan_syft_timeout = 1200\n  image_scan_cpus         = 0.5\n",
 		firstChecks: map[string]knownvalue.Check{
@@ -220,6 +223,9 @@ func accTest(t *testing.T, s settingType, testCase func(*testing.T, settingType)
 	t.Helper()
 	if s.deploy && os.Getenv("TF_ACC") != "" && os.Getenv(acctest.EnvTestDeploy) == "" {
 		t.Skipf("every change of %s needs a token with the deploy permission: set %s=1 for such a token", s.path, acctest.EnvTestDeploy)
+	}
+	if s.minimum != "" && os.Getenv("TF_ACC") != "" {
+		acctest.SkipBelow(t, s.minimum)
 	}
 	tfresource.Test(t, testCase(t, s))
 }

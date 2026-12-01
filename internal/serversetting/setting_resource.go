@@ -37,6 +37,9 @@ type settingKind struct {
 	fields      []settingField
 	// validate checks the configuration beyond the attributes' own validators (may be nil).
 	validate func(ctx context.Context, config tfsdk.Config, diags *diag.Diagnostics)
+	// minimum is the first Coolify version with the route, when it is newer than
+	// client.MinimumVersion ("" for none).
+	minimum string
 }
 
 type fieldType int
@@ -64,6 +67,9 @@ type settingField struct {
 	nullAs []string
 	// cron: Coolify stores a named frequency (daily) as its cron expression (translate_cron_expression).
 	cron bool
+	// minimum is the first Coolify version with the field, when it is newer than the setting's
+	// ("" for none): a configured value fails at plan time on an older instance.
+	minimum string
 }
 
 var (
@@ -71,6 +77,7 @@ var (
 	_ resource.ResourceWithConfigure      = &settingResource{}
 	_ resource.ResourceWithImportState    = &settingResource{}
 	_ resource.ResourceWithValidateConfig = &settingResource{}
+	_ resource.ResourceWithModifyPlan     = &settingResource{}
 )
 
 type settingResource struct {
@@ -95,6 +102,9 @@ func (r *settingResource) schema() schema.Schema {
 		},
 	}
 	for _, f := range r.kind.fields {
+		if f.minimum != "" {
+			f.description += " Needs Coolify v" + f.minimum + " or newer."
+		}
 		switch {
 		case f.secret:
 			for name, a := range secretAttributes(f.name, f.description, f.strings) {
@@ -126,8 +136,12 @@ func (r *settingResource) schema() schema.Schema {
 			attrs[f.name] = common.ComputedString(f.description, f.strings...)
 		}
 	}
+	description := r.kind.description
+	if r.kind.minimum != "" {
+		description += " Needs Coolify v" + r.kind.minimum + " or newer."
+	}
 	return schema.Schema{
-		MarkdownDescription: "The " + r.kind.title + " of a server. " + r.kind.description + " Every server has these settings: creating the resource " +
+		MarkdownDescription: "The " + r.kind.title + " of a server. " + description + " Every server has these settings: creating the resource " +
 			"changes the configured attributes; the others are read, not managed. Destroying it only removes it from the Terraform state: " +
 			"Coolify keeps the settings. Import it with the server uuid.",
 		Attributes: attrs,
@@ -188,6 +202,22 @@ func (r *settingResource) Configure(ctx context.Context, req resource.ConfigureR
 		return
 	}
 	r.client = c
+	if r.kind.minimum != "" {
+		common.RequireVersion(ctx, c, "coolify_server_"+r.kind.name, r.kind.minimum, &resp.Diagnostics)
+	}
+}
+
+// ModifyPlan refuses configured fields that need a newer Coolify than the instance runs.
+func (r *settingResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	var attrs []common.VersionedAttribute
+	for _, f := range r.kind.fields {
+		if f.minimum != "" {
+			attrs = append(attrs, common.VersionedAttribute{Name: f.name, Minimum: f.minimum})
+		}
+	}
+	if len(attrs) > 0 {
+		common.RequireAttributeVersions(ctx, r.client, "coolify_server_"+r.kind.name, req.Config, attrs, &resp.Diagnostics)
+	}
 }
 
 // cronStrings is VALID_CRON_STRINGS of Coolify (bootstrap/helpers/constants.php#L49-L61).

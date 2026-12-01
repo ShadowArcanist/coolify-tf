@@ -31,6 +31,12 @@ func text(name, description string, validators ...validator.String) settingField
 	return settingField{name: name, description: description, typ: stringField, strings: append([]validator.String{common.Trimmed()}, validators...)}
 }
 
+// withMinimum sets the first Coolify version that has the field.
+func withMinimum(minimum string, f settingField) settingField {
+	f.minimum = minimum
+	return f
+}
+
 func pattern(re, message string) validator.String {
 	return stringvalidator.RegexMatches(regexp.MustCompile(re), message)
 }
@@ -133,15 +139,18 @@ var imageScanning = settingKind{
 	name: "image_scanning", path: "image-scanning", title: "image scanning settings",
 	description: "Coolify scans the images of the server's resources for vulnerabilities with Syft and Grype. Turning scanning on makes Coolify " +
 		"pull the scanner on the server in the background. Needs a team admin or owner.",
+	// The route came in v4.7.0 (with is_image_scan_enabled only), the memory limit in v4.7.2 and the
+	// other limits in v4.7.3 (ServerImageScanningController ALLOWED_FIELDS at each tag).
+	minimum: "4.7.0",
 	fields: []settingField{
 		boolean("is_image_scan_enabled", "Scan the images of the server's resources."),
-		integer("image_scan_memory_mb", "Memory limit of each scanner step in MB: 1024, 2048, 4096 or 8192. Coolify refuses more than the server has.",
-			int64validator.OneOf(1024, 2048, 4096, 8192)),
-		integer("image_scan_syft_timeout", "Time limit of one Syft run (package list of an image) in seconds: 300, 600, 1200, 1800 or 3600.",
-			int64validator.OneOf(300, 600, 1200, 1800, 3600)),
-		integer("image_scan_grype_timeout", "Time limit of one Grype run (vulnerability match) in seconds: 300, 600, 1200, 1800 or 3600.",
-			int64validator.OneOf(300, 600, 1200, 1800, 3600)),
-		{name: "image_scan_cpus", typ: floatField, floats: []validator.Float64{float64validator.OneOf(0.5, 1, 2, 4)},
+		withMinimum("4.7.2", integer("image_scan_memory_mb", "Memory limit of each scanner step in MB: 1024, 2048, 4096 or 8192. Coolify refuses more than the server has.",
+			int64validator.OneOf(1024, 2048, 4096, 8192))),
+		withMinimum("4.7.3", integer("image_scan_syft_timeout", "Time limit of one Syft run (package list of an image) in seconds: 300, 600, 1200, 1800 or 3600.",
+			int64validator.OneOf(300, 600, 1200, 1800, 3600))),
+		withMinimum("4.7.3", integer("image_scan_grype_timeout", "Time limit of one Grype run (vulnerability match) in seconds: 300, 600, 1200, 1800 or 3600.",
+			int64validator.OneOf(300, 600, 1200, 1800, 3600))),
+		{name: "image_scan_cpus", typ: floatField, floats: []validator.Float64{float64validator.OneOf(0.5, 1, 2, 4)}, minimum: "4.7.3",
 			description: "CPU limit of each scanner step: 0.5, 1, 2 or 4. Coolify refuses more than the server has."},
 	},
 }
