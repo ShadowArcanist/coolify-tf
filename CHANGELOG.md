@@ -33,9 +33,14 @@ FEATURES:
 * **New Resource:** `coolify_tag`
 * **New Resource:** `coolify_application_scheduled_task`
 * **New Resource:** `coolify_service_scheduled_task`
+* **New Resource:** `coolify_s3_storage`
 * **Tags:** a `tags` set on `coolify_application`, the database resources and `coolify_service`
 * **New Data Source:** `coolify_project`
 * **New Data Source:** `coolify_project_environment`
 * **New Data Source:** `coolify_private_key`
 * **New Data Source:** `coolify_server`
 * **New Data Source:** `coolify_server_destination`
+* **New Data Source:** `coolify_application`
+* **New Data Source:** `coolify_database`
+* **New Data Source:** `coolify_service`
+* **New Data Source:** `coolify_s3_storage`

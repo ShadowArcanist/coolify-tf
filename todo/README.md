@@ -18,7 +18,7 @@ it. The spec is not exact (AGENTS.md, quirk 12): the controller is the truth.
 | `coolify_project_environment` | done (facts in AGENTS.md "Project environments") | - |
 | `coolify_server` | done (facts in AGENTS.md "Servers") | - |
 | `coolify_server_destination` | done (facts in AGENTS.md "Destinations"; open server points in [02](02-servers-and-destinations.md)) | - |
-| Data sources: project, environment, private key, server, destination | done; GitHub/Gitea apps open | [03-data-sources.md](03-data-sources.md) |
+| Data sources: project, environment, private key, server, destination, application, database, service, S3 storage | done; GitHub/Gitea apps open | [03-data-sources.md](03-data-sources.md) |
 | `coolify_application` | Docker image, public git, Dockerfile, deploy key done; GitHub/Gitea apps and more fields open | [04-applications.md](04-applications.md) |
 | Databases (9 types) | done; backups, health checks, URLs open | [05-databases.md](05-databases.md) |
 | `coolify_service` | done (templates, Compose files, URLs) | [06-services.md](06-services.md) |
