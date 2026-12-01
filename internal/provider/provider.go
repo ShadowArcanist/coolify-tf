@@ -227,6 +227,9 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		storage.NewApplicationStorageResource,
 		storage.NewDatabaseStorageResource,
 		storage.NewServiceStorageResource,
+		storage.NewApplicationStorageBackupResource,
+		storage.NewDatabaseStorageBackupResource,
+		storage.NewServiceStorageBackupResource,
 	}
 }
 
