@@ -3,18 +3,18 @@
 page_title: "coolify_validate_server Action - coolify"
 subcategory: ""
 description: |-
-  Starts the validation of a server, like Validate Server in Coolify (POST /servers/{uuid}/validate): Coolify connects over SSH and checks the operating system, the prerequisites and Docker. The validation runs in the background, so the action ends when it has started; the result shows in is_reachable and is_usable of coolify_server and the coolify_server data source after the next refresh. coolify_server can also validate on create with instant_validate.
+  Starts the validation of a server, like Validate Server in Coolify (POST /servers/{uuid}/validate): Coolify connects over SSH and checks the operating system, the prerequisites and Docker. The validation runs in the background, so the action ends when it has started; the result shows in is_reachable and is_usable of coolify_server and the coolify_server data source after the next refresh. coolify_server can also validate on create with instant_validate. With wait = true the action waits for the result and fails with Coolify's reason when the validation fails (for example a wrong key, a closed port or no Docker).
   Run it with terraform apply -invoke=action.coolify_validate_server.<name> or an action_trigger in the lifecycle block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no action blocks yet.
-  Needs an API token with the write permission; with install = true also deploy.
+  Needs an API token with the write permission; with install = true also deploy; with wait also read.
 ---
 
 # coolify_validate_server (Action)
 
-Starts the validation of a server, like **Validate Server** in Coolify (`POST /servers/{uuid}/validate`): Coolify connects over SSH and checks the operating system, the prerequisites and Docker. The validation runs in the background, so the action ends when it has started; the result shows in `is_reachable` and `is_usable` of `coolify_server` and the `coolify_server` data source after the next refresh. `coolify_server` can also validate on create with `instant_validate`.
+Starts the validation of a server, like **Validate Server** in Coolify (`POST /servers/{uuid}/validate`): Coolify connects over SSH and checks the operating system, the prerequisites and Docker. The validation runs in the background, so the action ends when it has started; the result shows in `is_reachable` and `is_usable` of `coolify_server` and the `coolify_server` data source after the next refresh. `coolify_server` can also validate on create with `instant_validate`. With `wait = true` the action waits for the result and fails with Coolify's reason when the validation fails (for example a wrong key, a closed port or no Docker).
 
 Run it with `terraform apply -invoke=action.coolify_validate_server.<name>` or an `action_trigger` in the `lifecycle` block of a resource. Actions need Terraform 1.14 or newer: OpenTofu has no `action` blocks yet.
 
-Needs an API token with the **write** permission; with `install = true` also **deploy**.
+Needs an API token with the **write** permission; with `install = true` also **deploy**; with `wait` also **read**.
 
 ## Example Usage
 
@@ -50,3 +50,5 @@ action "coolify_validate_server" "worker" {
 ### Optional
 
 - `install` (Boolean) Also install what is missing (Docker) and start the proxy. Default `false`. This runs commands on the server, so it needs the **deploy** permission.
+- `timeout` (Number) How long `wait` waits, in seconds. Default `300` (5 minutes; an installation can take longer).
+- `wait` (Boolean) Wait until Coolify has validated the server: the action ends when the server is reachable over SSH and usable (Docker works), and fails with Coolify's validation logs when the validation fails. Default `false`: the action ends when the validation has started. A server that was reachable and usable before shows no change when the new validation works: for it the action waits up to a minute for a failure and then ends.

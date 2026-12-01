@@ -17,6 +17,10 @@ type Server struct {
 	User        string         `json:"user"`
 	Proxy       ServerProxy    `json:"proxy"`
 	Settings    ServerSettings `json:"settings"`
+	// ValidationLogs is why the last validation failed (HTML), null when it worked or never ran.
+	ValidationLogs *string `json:"validation_logs"`
+	// UpdatedAt changes with every save of the server (also of its validation logs).
+	UpdatedAt string `json:"updated_at"`
 }
 
 // ServerProxy is the "proxy" object of a server.
