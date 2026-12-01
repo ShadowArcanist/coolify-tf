@@ -404,3 +404,12 @@ func (r *settingResource) Delete(ctx context.Context, req resource.DeleteRequest
 func (r *settingResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("server_uuid"), req, resp)
 }
+
+var _ resource.ResourceWithMoveState = &settingResource{}
+
+// MoveState takes the setting from coolify-terraform's resource of the same name (`moved {}` blocks,
+// todo/13-migration.md): the server uuid is the identity.
+func (r *settingResource) MoveState(ctx context.Context) []resource.StateMover {
+	return common.MoveFrom(common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_server_" + r.kind.name,
+		Copy: map[string]string{"server_uuid": "server_uuid"}})
+}
