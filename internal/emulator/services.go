@@ -182,6 +182,21 @@ func (f *Emulator) getService(w http.ResponseWriter, uuid string) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Service not found."})
 		return
 	}
+	writeJSON(w, http.StatusOK, s.answer())
+}
+
+// listServices copies services(): every service of the team. The emulator answers each as GET
+// does; the provider reads only uuid and name of the list.
+func (f *Emulator) listServices(w http.ResponseWriter) {
+	out := []map[string]any{}
+	for _, uuid := range sortedKeys(f.services) {
+		out = append(out, f.services[uuid].answer())
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// answer is the service as GET answers it to a token without read:sensitive.
+func (s *emulatedService) answer() map[string]any {
 	names := make([]string, 0, len(s.Applications))
 	for name := range s.Applications {
 		names = append(names, name)
@@ -199,11 +214,12 @@ func (f *Emulator) getService(w http.ResponseWriter, uuid string) {
 	if s.ServiceType != "" {
 		serviceType = s.ServiceType
 	}
-	// docker_compose_raw is hidden: the emulator token has no read:sensitive ability.
-	writeJSON(w, http.StatusOK, map[string]any{
+	// docker_compose_raw is hidden: the emulator token has no read:sensitive ability. The status of
+	// containers that never ran is "exited" (Service::getStatusAttribute, ContainerStatusAggregator).
+	return map[string]any{
 		"uuid": s.UUID, "name": s.Name, "description": s.Description, "service_type": serviceType,
-		"connect_to_docker_network": s.ConnectToDockerNetwork, "applications": apps, "databases": dbs,
-	})
+		"connect_to_docker_network": s.ConnectToDockerNetwork, "applications": apps, "databases": dbs, "status": "exited",
+	}
 }
 
 func (f *Emulator) updateService(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {

@@ -14,6 +14,7 @@ type Service struct {
 	Description            *string              `json:"description"`
 	ServiceType            *string              `json:"service_type"`
 	ConnectToDockerNetwork bool                 `json:"connect_to_docker_network"`
+	Status                 string               `json:"status"` // of all containers, e.g. "exited" or "running:healthy"
 	Applications           []ServiceApplication `json:"applications"`
 	Databases              []ServiceDatabase    `json:"databases"`
 }
@@ -68,6 +69,15 @@ func (c *Client) CreateService(ctx context.Context, req CreateServiceRequest) (s
 		return "", err
 	}
 	return out.UUID, nil
+}
+
+// ListServices returns the services of the team. Use GetService for the containers of one.
+func (c *Client) ListServices(ctx context.Context) ([]Service, error) {
+	var out []Service
+	if err := c.do(ctx, http.MethodGet, "/services", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // GetService returns the service. A missing service is an *APIError with status 404.

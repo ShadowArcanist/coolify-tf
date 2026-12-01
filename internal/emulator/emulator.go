@@ -321,6 +321,8 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 		f.listApplications(w)
 	case path == "/databases" && r.Method == http.MethodGet:
 		f.listDatabases(w)
+	case path == "/services" && r.Method == http.MethodGet:
+		f.listServices(w)
 	case path == "/servers" && r.Method == http.MethodPost:
 		f.createServer(w, r, body)
 	case path == "/servers" && r.Method == http.MethodGet:

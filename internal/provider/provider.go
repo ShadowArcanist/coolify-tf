@@ -230,6 +230,7 @@ func (p *CoolifyProvider) DataSources(ctx context.Context) []func() datasource.D
 		server.NewServerDestinationDataSource,
 		application.NewApplicationDataSource,
 		database.NewDatabaseDataSource,
+		service.NewServiceDataSource,
 	}
 }
 
