@@ -165,6 +165,8 @@ echo "dns-addresses=", $s->public_ipv4, ",", $s->public_ipv6, PHP_EOL;
 	esac
 
 	echo "COOLIFY_TEST_FAKE_CLOUDS=1"
+	# The admin endpoint of the fake (GET /state), for the tests that check what Coolify sent.
+	echo "COOLIFY_TEST_FAKE_APIS_URL=http://$(fake_ip coolify-ci-fakeapis):8080"
 	echo "COOLIFY_TEST_CLOUD_PROVIDER=hetzner"
 	echo "COOLIFY_TEST_CLOUD_TOKEN=$cloud_token"
 	if [ "$mode" = full ]; then echo "COOLIFY_TEST_CLOUD_SERVERS=1"; fi

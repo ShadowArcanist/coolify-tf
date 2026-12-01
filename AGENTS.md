@@ -475,7 +475,9 @@ only by the throwaway Coolify (the runner's bundle plus that CA, mounted read-on
 (Coolify's `docker/testing-host` image at the release commit: sshd and the Docker CLI on the
 runner's Docker): a machine that a test buys becomes a free pool server with the SSH keys that
 Coolify sent, so Coolify validates it over SSH. The step "Check the fake clouds" fails when a
-Hetzner, DigitalOcean or Vultr machine is left after the tests. The `migration` job runs the end-to-end
+Hetzner, DigitalOcean or Vultr machine is left after the tests. Tests that check what Coolify
+sent to a cloud read the fake's `GET /state` at `COOLIFY_TEST_FAKE_APIS_URL`; tests that write to
+OpenBao themselves use `COOLIFY_TEST_SECRET_MANAGER_API_URL` (the runner's published port). The `migration` job runs the end-to-end
 migration test in a job of its own (it runs a third-party provider). No test job uses a secret,
 so pull requests from forks get the same checks. A new Coolify version: new `api/openapi.json`
 and table, and a new line in the matrix.
