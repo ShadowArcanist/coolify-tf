@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -24,7 +23,8 @@ import (
 //     is a branch of it.
 //   - _notFound: an app that is not in the team, and refused lookup attributes.
 
-// EnvTestGithubApp is the numeric id of an installed GitHub app of the token's team, and
+// EnvTestGithubApp is the name of an installed GitHub app of the token's team (the application
+// source tests use the same variable), and
 // EnvTestGithubRepository a repository (owner/name) that its installation can access. The API
 // cannot install a GitHub app, so the acceptance _basic tests run only when both are set.
 const (
@@ -33,8 +33,8 @@ const (
 )
 
 func TestAccGithubAppRepositoriesDataSource_basic(t *testing.T) {
-	id, repository := githubTestTarget(t)
-	tfresource.Test(t, testGithubAppLookupsBasic(t, id, repository))
+	app, repository := githubTestTarget(t)
+	tfresource.Test(t, testGithubAppLookupsBasic(t, app, repository))
 }
 
 func TestAccGithubAppRepositoriesDataSource_notFound(t *testing.T) {
@@ -47,12 +47,12 @@ func TestAccGithubAppBranchesDataSource_notFound(t *testing.T) {
 
 // TestGithubAppRepositoriesDataSource_basic also covers coolify_github_app_branches (_basic).
 func TestGithubAppRepositoriesDataSource_basic(t *testing.T) {
-	id := emulator.New(t).AddGithubApp("tfacc-installed", map[string][]string{
+	emulator.New(t).AddGithubApp("tfacc-installed", map[string][]string{
 		"tfacc-org/web":   {"trunk", "feature"},
 		"tfacc-org/api":   {"main"},
 		"tfacc-other/web": {"main"},
 	})
-	tfresource.UnitTest(t, testGithubAppLookupsBasic(t, id, "tfacc-org/web"))
+	tfresource.UnitTest(t, testGithubAppLookupsBasic(t, "tfacc-installed", "tfacc-org/web"))
 }
 
 func TestGithubAppRepositoriesDataSource_notFound(t *testing.T) {
@@ -66,28 +66,31 @@ func TestGithubAppBranchesDataSource_notFound(t *testing.T) {
 }
 
 // githubTestTarget returns the GitHub app and repository of the acceptance tests, or skips.
-func githubTestTarget(t *testing.T) (int64, string) {
-	id, err := strconv.ParseInt(os.Getenv(EnvTestGithubApp), 10, 64)
-	repository := os.Getenv(EnvTestGithubRepository)
-	if (err != nil || repository == "") && os.Getenv("TF_ACC") != "" {
-		t.Skipf("The Coolify API cannot install a GitHub app; set %s (its numeric id) and %s (owner/name of a repository it can access) to run this test.",
+func githubTestTarget(t *testing.T) (string, string) {
+	app, repository := os.Getenv(EnvTestGithubApp), os.Getenv(EnvTestGithubRepository)
+	if (app == "" || repository == "") && os.Getenv("TF_ACC") != "" {
+		t.Skipf("The Coolify API cannot install a GitHub app; set %s (its name) and %s (owner/name of a repository it can access) to run this test.",
 			EnvTestGithubApp, EnvTestGithubRepository)
 	}
-	return id, repository
+	return app, repository
 }
 
 // testGithubAppLookupsBasic: the repository is in the list of the app's installation, and its
 // default branch is in the list of its branches (the first 30 that GitHub gives).
-func testGithubAppLookupsBasic(t *testing.T, id int64, repository string) tfresource.TestCase {
+func testGithubAppLookupsBasic(t *testing.T, app, repository string) tfresource.TestCase {
 	owner, name, _ := strings.Cut(repository, "/")
 	return acctest.DataSourceCase(t, tfresource.TestStep{
 		Config: fmt.Sprintf(`
+data "coolify_github_app" "test" {
+  name = %[1]q
+}
+
 data "coolify_github_app_repositories" "test" {
-  github_app_id = %[1]d
+  github_app_id = data.coolify_github_app.test.id
 }
 
 data "coolify_github_app_branches" "test" {
-  github_app_id = %[1]d
+  github_app_id = data.coolify_github_app.test.id
   repository    = %[2]q
 }
 
@@ -106,7 +109,7 @@ output "default_branch_listed" {
 output "branches_have_commits" {
   value = alltrue([for b in data.coolify_github_app_branches.test.branches : length(b.commit_sha) == 40])
 }
-`, id, repository),
+`, app, repository),
 		ConfigStateChecks: []statecheck.StateCheck{
 			statecheck.ExpectKnownOutputValue("repository", knownvalue.ObjectExact(map[string]knownvalue.Check{
 				"name":     knownvalue.StringExact(name),

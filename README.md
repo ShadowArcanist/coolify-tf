@@ -69,7 +69,7 @@ skip unless these optional variables are set (CI sets only the SSH pair):
 | `COOLIFY_TEST_REGISTRY`, `COOLIFY_TEST_REGISTRY_USERNAME`, `COOLIFY_TEST_REGISTRY_PASSWORD` | server registry logins (also needs `COOLIFY_TEST_DEPLOY=1`) |
 | `COOLIFY_TEST_SECRET_MANAGER_TYPE`, `_TOKEN`, `_BASE_URL`, `_CLIENT_ID`, `_SETTINGS`, `_KEY` | secret manager sources (Doppler, Infisical, Vault) |
 | `COOLIFY_TEST_GITEA_APP`, `COOLIFY_TEST_GITEA_REPOSITORY` | the Gitea app data source and the `gitea_app` application source |
-| `COOLIFY_TEST_GITHUB_APP`, `COOLIFY_TEST_GITHUB_REPOSITORY` | the `github_app` application source and the GitHub repository/branch data sources |
+| `COOLIFY_TEST_GITHUB_APP` (name), `COOLIFY_TEST_GITHUB_REPOSITORY` (owner/name) | the `github_app` application source and the GitHub repository/branch data sources |
 | `COOLIFY_TEST_READ_SENSITIVE=1` | reading generated database passwords and connection URLs (`read:sensitive`) |
 
 Rules for contributors (and AI agents) are in [AGENTS.md](AGENTS.md).

@@ -891,7 +891,7 @@ Links point to the Coolify source at the tag. Check them again when the tag chan
   `standalone-<engine>`).
 - GitHub repositories and branches: Coolify makes an installation token and asks GitHub on
   **every read** (500 on failure); only apps of the token's team; branches are GitHub's first page
-  (30). Tests skip without `COOLIFY_TEST_GITHUB_APP` (numeric id) and `COOLIFY_TEST_GITHUB_REPOSITORY`.
+  (30). Tests skip without `COOLIFY_TEST_GITHUB_APP` (the app name) and `COOLIFY_TEST_GITHUB_REPOSITORY`.
 
 ### Scheduled tasks
 
