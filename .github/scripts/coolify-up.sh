@@ -120,6 +120,7 @@ esac
 # are seeded while Coolify starts, so try for a while. Before v4.7 the seeder checks the email's
 # mail DNS records (RootUserSeeder: email:rfc,dns) and example.com has none, so it skips the
 # root user: then create it here, as the seeder would.
+# shellcheck disable=SC2016 # PHP code: each $ is PHP's, not the shell's
 php='
 $team = App\Models\Team::findOrFail(0);
 $user = App\Models\User::find(0);
