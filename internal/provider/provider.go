@@ -26,6 +26,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/scheduledtask"
 	"github.com/coollabsio/coolify-terraform/internal/server"
 	"github.com/coollabsio/coolify-terraform/internal/service"
+	"github.com/coollabsio/coolify-terraform/internal/setting"
 	"github.com/coollabsio/coolify-terraform/internal/storage"
 	"github.com/coollabsio/coolify-terraform/internal/tag"
 	"github.com/coollabsio/coolify-terraform/internal/team"
@@ -249,6 +250,7 @@ func (p *CoolifyProvider) Resources(ctx context.Context) []func() resource.Resou
 		notification.NewPushoverResource,
 		notification.NewWebhookResource,
 		team.NewTeamResource,
+		setting.NewEmailResource,
 	}
 }
 
