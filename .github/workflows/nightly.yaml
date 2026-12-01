@@ -125,9 +125,7 @@ jobs:
           TF_ACC: "1"
           GROUP: ${{ matrix.group }}
           COOLIFY_TEST_RANDOM: "15"
-        run: |
-          mapfile -t packages < <(.github/scripts/acceptance-packages.sh "$GROUP")
-          go test -v -cover -timeout=55m -p 1 -run '^TestAcc' "${packages[@]}"
+        run: .github/scripts/run-acceptance.sh "$GROUP" -timeout=45m
 
       - name: Show the Coolify logs
         if: ${{ failure() }}

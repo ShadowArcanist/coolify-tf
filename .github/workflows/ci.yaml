@@ -126,7 +126,7 @@ jobs:
         run: >-
           docker run --rm --volume "$PWD:/mnt:ro"
           koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d
-          --severity=style .github/scripts/coolify-up.sh .github/scripts/acceptance-packages.sh
+          --severity=style .github/scripts/coolify-up.sh .github/scripts/acceptance-packages.sh .github/scripts/run-acceptance.sh
           .github/scripts/ci-services.sh
 
   unit:
@@ -309,14 +309,13 @@ jobs:
           done
           echo "$output" >> "$GITHUB_ENV"
 
-      # -p 1: one package at a time; the tests of the group share its Coolify.
+      # One package at a time (the tests of the group share its Coolify), each in a log group, with
+      # a summary of the results and failures on the run page.
       - name: Run the acceptance tests
         env:
           TF_ACC: "1"
           GROUP: ${{ matrix.group }}
-        run: |
-          mapfile -t packages < <(.github/scripts/acceptance-packages.sh "$GROUP")
-          go test -v -cover -timeout=40m -p 1 -run '^TestAcc' "${packages[@]}"
+        run: .github/scripts/run-acceptance.sh "$GROUP" -timeout=30m
 
       - name: Show the Coolify logs
         if: ${{ failure() }}
