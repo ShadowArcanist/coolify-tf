@@ -47,6 +47,8 @@ type Client struct {
 
 	versionMu sync.Mutex
 	version   string // the instance version, see Version
+
+	cloudDeletes cloudDeletes // see CloudDeleteWait
 }
 
 // TestedVersion is the Coolify version that the client and the provider are written and tested

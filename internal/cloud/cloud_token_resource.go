@@ -251,6 +251,12 @@ func (r *cloudTokenResource) Delete(ctx context.Context, req resource.DeleteRequ
 		return
 	}
 
+	// Coolify deletes the machines of servers that this run deleted in a background job that
+	// needs this token (client.CloudDeleteWait): wait for it, or the machines stay at the cloud.
+	if err := r.client.WaitForCloudServerDeletes(ctx, state.UUID.ValueString()); err != nil {
+		resp.Diagnostics.AddError("Error deleting cloud token", "Waiting for Coolify to delete the machines of the deleted servers: "+err.Error())
+		return
+	}
 	err := r.client.DeleteCloudToken(ctx, state.UUID.ValueString())
 	if err != nil && !client.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting cloud token", err.Error())

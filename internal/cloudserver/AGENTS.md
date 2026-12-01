@@ -33,3 +33,11 @@ as data sources.
   pool server and `_basic` waits until Coolify validated it (`is_reachable` and `is_usable`). Pool
   servers use the runner's Docker: their validation sees the localhost server's `coolify-proxy`
   (it starts one only when none runs) and may restart `coolify-sentinel`.
+
+## Machine delete and the cloud token
+
+Coolify deletes the machine in a background job (`DeleteServer`) that looks up the cloud token
+only when it runs; without the token it gives up silently and the machine stays at the cloud. A
+cloud server delete with `delete_from_provider` calls `client.NoteCloudServerDelete`, and the
+`coolify_cloud_token` delete waits `client.CloudDeleteWait` (30 s) after it. Reported as a Coolify
+bug in `todo/12-provider-and-tooling.md`.

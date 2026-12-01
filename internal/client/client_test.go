@@ -659,3 +659,23 @@ func TestNeedsVersion(t *testing.T) {
 		t.Errorf("GET /version sent %d times, want 1", requests)
 	}
 }
+
+// TestWaitForCloudServerDeletes: a cloud token delete waits after a cloud server delete of the
+// same token in this run, and not for another token.
+func TestWaitForCloudServerDeletes(t *testing.T) {
+	wait := CloudDeleteWait
+	CloudDeleteWait = 200 * time.Millisecond
+	t.Cleanup(func() { CloudDeleteWait = wait })
+	c := &Client{}
+	start := time.Now()
+	if err := c.WaitForCloudServerDeletes(t.Context(), "token"); err != nil || time.Since(start) > 50*time.Millisecond {
+		t.Fatalf("no delete: waited %v, err %v", time.Since(start), err)
+	}
+	c.NoteCloudServerDelete("token")
+	if err := c.WaitForCloudServerDeletes(t.Context(), "other"); err != nil || time.Since(start) > 50*time.Millisecond {
+		t.Fatalf("another token: waited %v, err %v", time.Since(start), err)
+	}
+	if err := c.WaitForCloudServerDeletes(t.Context(), "token"); err != nil || time.Since(start) < 190*time.Millisecond {
+		t.Fatalf("same token: waited %v, err %v", time.Since(start), err)
+	}
+}

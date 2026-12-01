@@ -19,6 +19,18 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
 5. **Terraform actions** for deploy, restart and the like ([09](09-actions-and-out-of-scope.md)),
    not resources.
 
+## Coolify bugs to report to the Coolify team
+
+- **A cloud server delete can leave the machine at the cloud** (found by the CI with fake clouds,
+  2026-12-01). The API deletes the server row at once and queues `DeleteServer`, which looks up the
+  cloud token only when it runs; when the token is gone by then (Terraform destroys it right
+  after the server), the job returns without an error and the machine stays, with its bill
+  (`app/Actions/Server/DeleteServer.php`, `deleteFromHetznerById` and the others, v4.5.3 to
+  v4.7.10). Without that token it also takes any other token of the team for that cloud. Fix in
+  Coolify: pass the token (or its value) to the job when it is queued, or refuse to delete a token
+  that a queued server delete needs. The provider works around it: a cloud token delete waits
+  `client.CloudDeleteWait` (30 s) after this run deleted a server of that token.
+
 ## Provider
 
 - **Request type checks with controller exceptions.** `TestRequestsMatchSpec` compares

@@ -204,7 +204,8 @@ func (r *cloudServerResource) schema() schema.Schema {
 		attrs["delete_from_provider"] = schema.BoolAttribute{
 			MarkdownDescription: "Delete the machine at " + k.title + " when Terraform destroys the server. Default: `true`. This needs the `deploy` " +
 				"permission of the API token (403 without it); `false` removes the server from Coolify only and keeps the machine (and its bill). " +
-				"Coolify deletes the machine in the background after it answers.",
+				"Coolify deletes the machine in the background after it answers, with the cloud token: when the same apply destroys " +
+				"the `coolify_cloud_token` too, Terraform waits 30 seconds before it deletes the token, so that Coolify still finds it.",
 			Optional: true,
 			Computed: true,
 			Default:  booldefault.StaticBool(true),
@@ -431,6 +432,9 @@ func (r *cloudServerResource) Delete(ctx context.Context, req resource.DeleteReq
 	if err != nil && !client.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting "+r.title(), err.Error())
 		return
+	}
+	if fromProvider && err == nil {
+		r.client.NoteCloudServerDelete(state.Str("cloud_token_uuid").ValueString())
 	}
 	if !r.kind.deleteFromProvider && err == nil {
 		resp.Diagnostics.AddWarning("The "+r.kind.machine+" still exists",

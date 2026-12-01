@@ -3,7 +3,9 @@ package acctest
 import (
 	"os"
 	"testing"
+	"time"
 
+	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/emulator"
 )
 
@@ -57,6 +59,10 @@ const EnvTestCloudServers = "COOLIFY_TEST_CLOUD_SERVERS"
 // cloud (hetzner, digitalocean, vultr or hostinger) that the emulator accepts.
 func NewCloudServerTestEmulator(t *testing.T, cloud string) *emulator.Emulator {
 	t.Helper()
+	// The emulator deletes machines at once: no need to wait before the token goes.
+	wait := client.CloudDeleteWait
+	client.CloudDeleteWait = 50 * time.Millisecond
+	t.Cleanup(func() { client.CloudDeleteWait = wait })
 	emu := emulator.New(t)
 	t.Setenv(EnvTestCloudProvider, cloud)
 	t.Setenv(EnvTestCloudToken, "emulator-cloud-token")
