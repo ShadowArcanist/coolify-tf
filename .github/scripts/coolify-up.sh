@@ -111,10 +111,10 @@ sudo chmod -R 700 "$base"/{source,ssh,images}
 
 sudo docker network inspect coolify >/dev/null 2>&1 || sudo docker network create --attachable coolify >/dev/null
 
-# The fake APIs, and in "full" mode the pool servers for the cloud server tests: 10 cover the
+# The fake APIs, and in "full" mode the pool servers for the cloud server tests: 14 cover the
 # machines that are alive at once plus the Hostinger machines, which Coolify never deletes.
 pool_size=0
-if [ "$mode" = full ]; then pool_size=10; fi
+if [ "$mode" = full ]; then pool_size=14; fi
 "$(dirname "$0")/fake-apis.sh" start "$commit" "$pool_size" /data/coolify-ci/fakeapis/compose.yml >&2
 
 echo "Starting Coolify ${version}" >&2
