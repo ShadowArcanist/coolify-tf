@@ -300,6 +300,8 @@ func (p *CoolifyProvider) DataSources(ctx context.Context) []func() datasource.D
 		gitapp.NewGithubAppDataSource,
 		gitapp.NewGitlabAppDataSource,
 		gitapp.NewGiteaAppDataSource,
+		gitapp.NewGithubAppRepositoriesDataSource,
+		gitapp.NewGithubAppBranchesDataSource,
 		cloud.NewCloudTokenDataSource,
 		cloud.NewCloudInitScriptDataSource,
 		dns.NewDNSZoneDataSource,
