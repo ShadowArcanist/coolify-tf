@@ -224,10 +224,8 @@ coolify_postgresql.delete_backups
 coolify_postgresql.delete_configurations
 coolify_postgresql.delete_volumes
 coolify_postgresql.docker_cleanup
-coolify_postgresql.postgres_db
 coolify_postgresql.postgres_host_auth_method
 coolify_postgresql.postgres_initdb_args
-coolify_postgresql.postgres_user
 coolify_redis.delete_backups
 coolify_redis.delete_configurations
 coolify_redis.delete_volumes
