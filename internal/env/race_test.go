@@ -8,6 +8,7 @@ import (
 
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
 	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/coollabsio/coolify-terraform/internal/emulator"
 	tfacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
@@ -85,6 +86,12 @@ func outsideEnv(t *testing.T, list, key string) *client.EnvVar {
 
 // applicationEnvRace: the configuration changes the comment; the second side sets is_literal.
 func applicationEnvRace(t *testing.T) acctest.RaceTarget {
+	target, _ := applicationEnvRaceKey(t)
+	return target
+}
+
+// applicationEnvRaceKey is applicationEnvRace and the key of its variable.
+func applicationEnvRaceKey(t *testing.T) (acctest.RaceTarget, string) {
 	prefix := tfacctest.RandomWithPrefix("tfacc-race")
 	key := envKey()
 	return acctest.RaceTarget{
@@ -112,7 +119,7 @@ func applicationEnvRace(t *testing.T) acctest.RaceTarget {
 			}
 		},
 		CheckAPI: func(string) tfresource.TestCheckFunc { return testCheckEnvMatchesAPI(t, applicationEnvType) },
-	}
+	}, key
 }
 
 // Two writers on one variable: a variable with the key made in the Coolify UI before Terraform
@@ -372,5 +379,47 @@ func checkManyEnvs(t *testing.T, keyPrefix string, n int, comment string) tfreso
 			return fmt.Errorf("Coolify has %d variables, the state %d, want %d", found, len(inState), n)
 		}
 		return nil
+	}
+}
+
+// A user keeps turning is_literal on and off in the Coolify UI while Terraform updates the variable
+// (acctest.ChangingUI, a few seconds). Who wins is open; the apply either succeeds with the
+// configuration or fails with the clear error, and the next apply sets the configuration.
+
+func TestAccApplicationEnv_raceChangingUI(t *testing.T) {
+	tfresource.Test(t, testEnvRaceChangingUI(t, acctest.RaceProxy(t)))
+}
+func TestApplicationEnv_raceChangingUI(t *testing.T) {
+	tfresource.UnitTest(t, testEnvRaceChangingUI(t, acctest.NewDestinationTestEmulator(t).Hooks()))
+}
+
+func testEnvRaceChangingUI(t *testing.T, hooks *emulator.Hooks) tfresource.TestCase {
+	target, key := applicationEnvRaceKey(t)
+	var running bool
+	return tfresource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProviderFactories,
+		ErrorCheck:               acctest.ChangingUIErrors(t, &running),
+		Steps: []tfresource.TestStep{
+			{Config: target.Config("first")},
+			{
+				PreConfig: func() {
+					running = true
+					// GET 1 of the list is the refresh of the plan, GET 2 the read-back of the update.
+					acctest.ChangingUI(t, hooks, target.Update, target.ReadBack, 2, func(t *testing.T, p string, i int) {
+						literal := i%2 == 0
+						acctest.Must(t, "is_literal", acctest.Outside(t).UpdateEnv(t.Context(), envListPath(p),
+							client.ApplicationEnvRequest{EnvRequest: client.EnvRequest{Key: &key, IsLiteral: &literal}}))
+					})
+				},
+				Config: target.Config("second"),
+				Check:  target.CheckAPI("second"),
+			},
+			{
+				PreConfig: func() { running = false },
+				Config:    target.Config("second"),
+				Check:     target.CheckAPI("second"),
+			},
+		},
 	}
 }
