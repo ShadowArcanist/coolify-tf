@@ -60,6 +60,9 @@ type SettingsField struct {
 	// minimum length of 1 (Coolify stores "" as null).
 	String []validator.String
 	Int64  []validator.Int64
+	// Minimum is the first Coolify version that has the field, when it is newer than
+	// client.MinimumVersion: a configured value fails at plan time on an older instance.
+	Minimum string
 }
 
 func (f SettingsField) apiName() string {
@@ -94,6 +97,7 @@ var (
 	_ resource.ResourceWithConfigure   = &settingsResource{}
 	_ resource.ResourceWithImportState = &settingsResource{}
 	_ resource.ResourceWithMoveState   = &settingsResource{}
+	_ resource.ResourceWithModifyPlan  = &settingsResource{}
 )
 
 type settingsResource struct {
@@ -121,6 +125,9 @@ func (r *settingsResource) schema() schema.Schema {
 		description := f.Description
 		if f.Hidden && f.Kind != SettingsSecret {
 			description += hiddenNote
+		}
+		if f.Minimum != "" {
+			description += " Needs Coolify v" + f.Minimum + " or newer."
 		}
 		// A new slice for each attribute: they append their own validators.
 		stringRules := func(extra ...validator.String) []validator.String {
@@ -190,6 +197,20 @@ func (r *settingsResource) Configure(ctx context.Context, req resource.Configure
 		return
 	}
 	r.client = c
+}
+
+// ModifyPlan refuses configured fields that need a newer Coolify than the instance runs
+// (SettingsField.Minimum). Some old versions ignore unknown fields without an error.
+func (r *settingsResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	var attrs []VersionedAttribute
+	for _, f := range r.spec.Fields {
+		if f.Minimum != "" {
+			attrs = append(attrs, VersionedAttribute{Name: f.Name, Minimum: f.Minimum})
+		}
+	}
+	if len(attrs) > 0 {
+		RequireAttributeVersions(ctx, r.client, "coolify_"+r.spec.TypeName, req.Config, attrs, &resp.Diagnostics)
+	}
 }
 
 // fieldsToSend returns the configured values (creating) or the changed ones (state is the prior
