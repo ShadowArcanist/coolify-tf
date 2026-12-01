@@ -41,9 +41,12 @@ func testTeamDataSourceBasic(t *testing.T) tfresource.TestCase {
 			if err != nil {
 				return err
 			}
-			description := ""
+			description, scanImages := "", "" // scan_images_on_new_servers is null before Coolify v4.7
 			if team.Description != nil {
 				description = *team.Description
+			}
+			if team.ScanImagesOnNewServers != nil {
+				scanImages = strconv.FormatBool(*team.ScanImagesOnNewServers)
 			}
 			return compareState(s, "data.coolify_team.test", map[string]string{
 				"id":                               strconv.FormatInt(team.ID, 10),
@@ -51,7 +54,7 @@ func testTeamDataSourceBasic(t *testing.T) tfresource.TestCase {
 				"description":                      description,
 				"personal_team":                    strconv.FormatBool(team.PersonalTeam),
 				"is_build_server_fallback_enabled": strconv.FormatBool(team.IsBuildServerFallbackEnabled),
-				"scan_images_on_new_servers":       strconv.FormatBool(team.ScanImagesOnNewServers),
+				"scan_images_on_new_servers":       scanImages,
 			})
 		},
 	})

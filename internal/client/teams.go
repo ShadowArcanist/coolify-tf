@@ -6,14 +6,15 @@ import (
 )
 
 // Team is the team of the API token in the answer of GET /team (operationId get-token-team).
-// The settings resource coolify_team reads the same answer as Settings.
+// The settings resource coolify_team reads the same answer as Settings. ScanImagesOnNewServers is
+// nil before Coolify v4.7 (no such column).
 type Team struct {
 	ID                           int64   `json:"id"`
 	Name                         string  `json:"name"`
 	Description                  *string `json:"description"`
 	PersonalTeam                 bool    `json:"personal_team"`
 	IsBuildServerFallbackEnabled bool    `json:"is_build_server_fallback_enabled"`
-	ScanImagesOnNewServers       bool    `json:"scan_images_on_new_servers"`
+	ScanImagesOnNewServers       *bool   `json:"scan_images_on_new_servers"`
 }
 
 // TeamMember is a user of the team in the answer of GET /team/members. Coolify hides the role
