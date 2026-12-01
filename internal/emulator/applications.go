@@ -78,7 +78,7 @@ func (f *Emulator) createApplication(w http.ResponseWriter, r *http.Request, var
 	if variant == "dockerimage" || variant == "dockerfile" {
 		buildPack = variant
 	}
-	if errs := applicationFieldErrors(input, buildPack, true, nil); errs.reject(w) {
+	if errs := applicationFieldErrors(input, buildPack, nil); errs.reject(w) {
 		return
 	}
 	tags, ok := createTags(w, input)
@@ -316,7 +316,7 @@ func (f *Emulator) updateApplication(w http.ResponseWriter, r *http.Request, uui
 	if v, sent := input["build_pack"]; sent {
 		buildPack = stringOrEmpty(v)
 	}
-	if errs := applicationFieldErrors(input, buildPack, false, a.Fields); errs.reject(w) {
+	if errs := applicationFieldErrors(input, buildPack, a.Fields); errs.reject(w) {
 		return
 	}
 	if enabled, _ := input["is_http_basic_auth_enabled"].(bool); enabled && (a.Fields["http_basic_auth_username"] == nil || a.Fields["http_basic_auth_password"] == nil) {

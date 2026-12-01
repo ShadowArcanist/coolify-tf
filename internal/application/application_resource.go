@@ -962,7 +962,11 @@ func derefString(p *string) string {
 var appAttrTypes = sync.OnceValue(func() map[string]attr.Type {
 	resp := &resource.SchemaResponse{}
 	(&applicationResource{}).Schema(context.Background(), resource.SchemaRequest{}, resp)
-	return resp.Schema.Type().(attr.TypeWithAttributeTypes).AttributeTypes()
+	t, ok := resp.Schema.Type().(attr.TypeWithAttributeTypes)
+	if !ok {
+		panic(fmt.Sprintf("the schema type %T has no attribute types", resp.Schema.Type()))
+	}
+	return t.AttributeTypes()
 })
 
 // typedAttrTypes are the attribute types of applicationResourceModel: the schema without the flat attributes.

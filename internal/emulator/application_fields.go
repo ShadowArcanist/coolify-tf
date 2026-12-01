@@ -119,7 +119,7 @@ var (
 
 // applicationFieldErrors copies the rules of sharedDataApplications() and the base64 checks for
 // the fields the provider sends; build pack is the build pack after the request.
-func applicationFieldErrors(input map[string]any, buildPack string, creating bool, current map[string]any) validationErrors {
+func applicationFieldErrors(input map[string]any, buildPack string, current map[string]any) validationErrors {
 	errs := validationErrors{}
 	oneOf := func(field string, values ...string) {
 		if v, ok := input[field]; ok && v != nil && !slices.Contains(values, stringOrEmpty(v)) {
@@ -188,7 +188,7 @@ func applicationFieldErrors(input map[string]any, buildPack string, creating boo
 // settings, as the controller does. On create the settings come after the columns (is_static sets
 // the port to 80 last); on update before them (a sent ports_exposes wins).
 func applyApplicationFields(app map[string]any, input map[string]any, creating bool) {
-	settings := app["settings"].(map[string]any)
+	settings, _ := app["settings"].(map[string]any)
 	applySettings := func() {
 		for field, column := range emulatorSettingFlags {
 			if v, ok := input[field]; ok && v != nil {
