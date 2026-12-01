@@ -166,7 +166,7 @@ func raceTestCase(t *testing.T, r RaceTarget, c RaceCase, hooks *emulator.Hooks)
 
 // ChangedInCoolify matches the error of a create or update whose read-back found another writer's
 // change (provider.appliedServer).
-var ChangedInCoolify = regexp.MustCompile(`changed\s+in\s+Coolify\s+during\s+the\s+apply`)
+var ChangedInCoolify = regexp.MustCompile(`Coolify\s+has\s+other\s+values\s+than\s+planned`)
 
 // gone matches the error of a read-back that does not find the object.
 var gone = regexp.MustCompile(`(?i)not\s+found|is\s+not\s+in\s+the\s+list`)

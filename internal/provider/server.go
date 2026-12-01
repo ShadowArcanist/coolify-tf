@@ -106,16 +106,18 @@ func hasError(diags []*tfprotov6.Diagnostic) bool {
 }
 
 func appliedDiagnostic(typeName, detail string, creating bool) *tfprotov6.Diagnostic {
-	text := "Someone else (the Coolify UI, the API or another Terraform run) changed this " + typeName +
-		" in Coolify while Terraform applied it:\n" + detail +
-		"\nThe state now holds what Coolify has. Run terraform apply again to set the configuration."
+	text := "After the apply, Coolify has other values than Terraform planned:\n" + detail +
+		"\nThe state now holds what Coolify has. Usually someone else (the Coolify UI, the API or another " +
+		"Terraform run) changed this " + typeName + " in Coolify during the apply: run terraform apply again " +
+		"to set the configuration. If nobody did, Coolify changed the value itself, and that is a bug in this " +
+		"provider: please report it with the values above."
 	if creating {
 		text += " Terraform marks the new object as tainted, so that apply replaces it; " +
 			"run terraform untaint on it to keep it and only update it."
 	}
 	return &tfprotov6.Diagnostic{
 		Severity: tfprotov6.DiagnosticSeverityError,
-		Summary:  typeName + " changed in Coolify during the apply",
+		Summary:  typeName + ": Coolify has other values than planned",
 		Detail:   text,
 	}
 }
