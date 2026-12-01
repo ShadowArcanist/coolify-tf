@@ -34,6 +34,9 @@ resource "coolify_application" "web" {
   limits = {
     memory = "256m"
   }
+
+  # Destroy also deletes the volumes (default: keep them, they hold the data).
+  delete_volumes = true
 }
 
 # A public git repository, built with Nixpacks and served as a static site behind a password.

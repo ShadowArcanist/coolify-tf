@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 )
 
 // Application is the answer of GET /applications/{uuid}. Coolify returns about 150 fields; only
@@ -337,6 +338,40 @@ func (c *Client) GetApplication(ctx context.Context, uuid string) (*Application,
 // UpdateApplication changes the application. It does not deploy the change.
 func (c *Client) UpdateApplication(ctx context.Context, uuid string, req UpdateApplicationRequest) error {
 	return c.do(ctx, http.MethodPatch, "/applications/"+url.PathEscape(uuid), req, nil)
+}
+
+// DeleteApplicationOptions are the query options of DELETE /applications/{uuid}: what the
+// background job removes from the server besides the application.
+type DeleteApplicationOptions struct {
+	DeleteConfigurations    bool
+	DeleteVolumes           bool
+	DockerCleanup           bool
+	DeleteConnectedNetworks bool
+	DeleteBackups           bool
+}
+
+// DeleteApplicationWithOptions deletes the application. Coolify answers at once and removes the
+// rest in the background, as opts say.
+func (c *Client) DeleteApplicationWithOptions(ctx context.Context, uuid string, opts DeleteApplicationOptions) error {
+	q := url.Values{}
+	q.Set("delete_configurations", strconv.FormatBool(opts.DeleteConfigurations))
+	q.Set("delete_volumes", strconv.FormatBool(opts.DeleteVolumes))
+	q.Set("docker_cleanup", strconv.FormatBool(opts.DockerCleanup))
+	q.Set("delete_connected_networks", strconv.FormatBool(opts.DeleteConnectedNetworks))
+	q.Set("delete_backups", strconv.FormatBool(opts.DeleteBackups))
+	return c.do(ctx, http.MethodDelete, "/applications/"+url.PathEscape(uuid)+"?"+q.Encode(), nil, nil)
+}
+
+// MoveApplicationRequest is the body of POST /applications/{uuid}/move (operationId
+// move-application-by-uuid).
+type MoveApplicationRequest struct {
+	EnvironmentUUID string `json:"environment_uuid"`
+}
+
+// MoveApplication moves the application to another environment of the team (also of another
+// project); the uuid stays.
+func (c *Client) MoveApplication(ctx context.Context, uuid string, req MoveApplicationRequest) error {
+	return c.do(ctx, http.MethodPost, "/applications/"+url.PathEscape(uuid)+"/move", req, nil)
 }
 
 // DeleteApplication deletes the application. Coolify answers at once and removes the containers,

@@ -408,13 +408,80 @@ func (f *Emulator) routeApplications(w http.ResponseWriter, r *http.Request, pat
 	if !ok {
 		return false
 	}
+	uuid, action, _ := strings.Cut(rest, "/")
 	switch {
 	case r.Method == http.MethodPost && (rest == "private-github-app" || rest == "private-gitea-app"):
 		f.createApplication(w, r, rest, body)
+	case r.Method == http.MethodPost && action == "move":
+		f.moveApplication(w, r, uuid, body)
+	case r.Method == http.MethodDelete && action == "" && r.URL.RawQuery != "":
+		if f.applicationDeletes == nil {
+			f.applicationDeletes = map[string]url.Values{}
+		}
+		if _, ok := f.applications[uuid]; ok {
+			f.applicationDeletes[uuid] = r.URL.Query()
+		}
+		f.deleteApplication(w, uuid)
 	default:
 		return false
 	}
 	return true
+}
+
+// moveApplication copies move_by_uuid and moveResourceToEnvironment (bootstrap/helpers/api.php):
+// any environment of the team; the uuid stays.
+func (f *Emulator) moveApplication(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+	input, ok := readInput(w, r, body)
+	if !ok {
+		return
+	}
+	a, ok := f.applications[uuid]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Application not found."})
+		return
+	}
+	errs := validationErrors{}
+	if stringOrEmpty(input["environment_uuid"]) == "" {
+		errs.add("environment_uuid", "The environment uuid field is required.")
+	}
+	if errs.reject(w) {
+		return
+	}
+	for field := range input {
+		if field != "environment_uuid" {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.", "errors": map[string]any{field: "This field is not allowed."}})
+			return
+		}
+	}
+	env, ok := f.environments[stringOrEmpty(input["environment_uuid"])]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Target environment not found or not owned by your team."})
+		return
+	}
+	if env.UUID == a.EnvironmentUUID {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Application is already in this environment."})
+		return
+	}
+	a.EnvironmentUUID = env.UUID
+	writeJSON(w, http.StatusOK, map[string]any{"message": "Application moved successfully.", "uuid": a.UUID,
+		"project_uuid": env.ProjectUUID, "environment_uuid": env.UUID})
+}
+
+// ApplicationEnvironment returns the environment uuid of the application.
+func (f *Emulator) ApplicationEnvironment(uuid string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if a, ok := f.applications[uuid]; ok {
+		return a.EnvironmentUUID
+	}
+	return ""
+}
+
+// ApplicationDeleteOptions returns the query options of the DELETE of the application.
+func (f *Emulator) ApplicationDeleteOptions(uuid string) url.Values {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.applicationDeletes[uuid]
 }
 
 func (f *Emulator) gitAppByUUID(kind, uuid string) *emulatedGitApp {

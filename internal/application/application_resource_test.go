@@ -65,7 +65,7 @@ func TestApplication_deployKey(t *testing.T) {
 
 func TestApplication_replace(t *testing.T) {
 	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, application.NewApplicationResource()),
-		"project_uuid", "environment_uuid", "server_uuid", "destination_uuid", "docker_image", "git_public", "dockerfile", "deploy_key",
+		"server_uuid", "destination_uuid", "docker_image", "git_public", "dockerfile", "deploy_key",
 		"github_app", "gitea_app")
 	acctest.NewDestinationTestEmulator(t)
 	tfresource.UnitTest(t, testApplicationReplace(t))

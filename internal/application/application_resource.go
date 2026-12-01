@@ -22,6 +22,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
@@ -70,6 +71,12 @@ type applicationResourceModel struct {
 	HealthCheck     types.Object `tfsdk:"health_check"`
 	Limits          types.Object `tfsdk:"limits"`
 	Tags            types.Set    `tfsdk:"tags"`
+
+	DeleteConfigurations    types.Bool `tfsdk:"delete_configurations"`
+	DeleteVolumes           types.Bool `tfsdk:"delete_volumes"`
+	DockerCleanup           types.Bool `tfsdk:"docker_cleanup"`
+	DeleteConnectedNetworks types.Bool `tfsdk:"delete_connected_networks"`
+	DeleteBackups           types.Bool `tfsdk:"delete_backups"`
 }
 
 type dockerImageModel struct {
@@ -181,7 +188,8 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 			"a Dockerfile (`dockerfile`), a private git repository with a deploy key (`deploy_key`), or a repository of a GitHub app (`github_app`) or a Gitea app (`gitea_app`); " +
 			"changing to another source creates a new application. " +
 			"Creating or changing it does not deploy it: deploy in the Coolify UI or with the API. " +
-			"Deleting it removes its containers, volumes and configuration from the server in the background.",
+			"Deleting it removes its containers and configuration from the server in the background; the volumes only with `delete_volumes = true`. " +
+			"A new `environment_uuid` moves it in place.",
 		Attributes: map[string]schema.Attribute{
 			"uuid": schema.StringAttribute{
 				MarkdownDescription: "UUID of the application, set by Coolify.",
@@ -355,6 +363,19 @@ func (r *applicationResource) Schema(ctx context.Context, req resource.SchemaReq
 	for name, attribute := range common.PlacementAttributes("application") {
 		resp.Schema.Attributes[name] = attribute
 	}
+	// Coolify moves an application to another environment (of any project) and keeps its uuid.
+	resp.Schema.Attributes["project_uuid"] = schema.StringAttribute{
+		MarkdownDescription: "UUID of the project. Changing it (with an `environment_uuid` of that project) moves the application.", Required: true,
+	}
+	resp.Schema.Attributes["environment_uuid"] = schema.StringAttribute{
+		MarkdownDescription: "UUID of the environment in the project. Changing it moves the application there; it keeps its uuid.", Required: true,
+	}
+	for name, a := range deleteOptions {
+		resp.Schema.Attributes[name] = schema.BoolAttribute{
+			MarkdownDescription: a.description + fmt.Sprintf(" Only affects destroy (and replace); default `%t`.", a.value),
+			Optional:            true, Computed: true, Default: booldefault.StaticBool(a.value),
+		}
+	}
 }
 
 // gitAppAttribute is the github_app or the gitea_app block; uuidAttr names the app.
@@ -421,6 +442,36 @@ func (r *applicationResource) ConfigValidators(ctx context.Context) []resource.C
 }
 
 // ValidateConfig refuses combinations that Coolify refuses or silently changes.
+// deleteOptions are the query options of DELETE with the provider's defaults. Unlike Coolify, the
+// provider keeps the volumes by default: they hold the data of the application.
+var deleteOptions = map[string]struct {
+	value       bool
+	description string
+}{
+	"delete_configurations":     {true, "Whether destroy deletes the configuration files of the application on the server."},
+	"delete_volumes":            {false, "Whether destroy deletes the Docker volumes of the application, with their data."},
+	"docker_cleanup":            {true, "Whether destroy runs a Docker cleanup when the disk of the server is at its cleanup threshold."},
+	"delete_connected_networks": {true, "Whether destroy deletes the Docker networks of the application."},
+	"delete_backups":            {false, "Whether destroy deletes the volume backups of the application, on the server and on S3."},
+}
+
+// deleteOptionsState keeps the options of prior, with the defaults when prior has none (after an import).
+func deleteOptionsState(m *applicationResourceModel, prior applicationResourceModel) {
+	for name, v := range map[string]struct {
+		to   *types.Bool
+		from types.Bool
+	}{
+		"delete_configurations": {&m.DeleteConfigurations, prior.DeleteConfigurations}, "delete_volumes": {&m.DeleteVolumes, prior.DeleteVolumes},
+		"docker_cleanup": {&m.DockerCleanup, prior.DockerCleanup}, "delete_connected_networks": {&m.DeleteConnectedNetworks, prior.DeleteConnectedNetworks},
+		"delete_backups": {&m.DeleteBackups, prior.DeleteBackups},
+	} {
+		*v.to = v.from
+		if v.from.IsNull() || v.from.IsUnknown() {
+			*v.to = types.BoolValue(deleteOptions[name].value)
+		}
+	}
+}
+
 func (r *applicationResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	c := common.ValuesFrom(ctx, req.Config.Get, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
@@ -660,6 +711,22 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	uuid := state.UUID.ValueString()
+	if !plan.ProjectUUID.Equal(state.ProjectUUID) || !plan.EnvironmentUUID.Equal(state.EnvironmentUUID) {
+		// The move takes any environment of the team: check first that it is in the project.
+		if _, err := r.client.GetEnvironment(ctx, plan.ProjectUUID.ValueString(), plan.EnvironmentUUID.ValueString()); err != nil {
+			if client.IsNotFound(err) {
+				resp.Diagnostics.AddAttributeError(path.Root("environment_uuid"), "Environment not in the project",
+					fmt.Sprintf("Coolify has no environment %s in the project %s.", plan.EnvironmentUUID.ValueString(), plan.ProjectUUID.ValueString()))
+			} else {
+				resp.Diagnostics.AddError("Error reading the new environment", err.Error())
+			}
+			return
+		}
+		if err := r.client.MoveApplication(ctx, uuid, client.MoveApplicationRequest{EnvironmentUUID: plan.EnvironmentUUID.ValueString()}); err != nil {
+			resp.Diagnostics.AddError("Error moving application", err.Error())
+			return
+		}
+	}
 	if update.Domains != nil && portRemoved(ctx, plan.Domains, state.Domains, &resp.Diagnostics) {
 		// Coolify keeps the port of a domain that comes again without one: clear the domains first.
 		none := ""
@@ -691,7 +758,13 @@ func (r *applicationResource) Delete(ctx context.Context, req resource.DeleteReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	err := r.client.DeleteApplication(ctx, state.UUID.ValueString())
+	var opts applicationResourceModel
+	deleteOptionsState(&opts, state)
+	err := r.client.DeleteApplicationWithOptions(ctx, state.UUID.ValueString(), client.DeleteApplicationOptions{
+		DeleteConfigurations: opts.DeleteConfigurations.ValueBool(), DeleteVolumes: opts.DeleteVolumes.ValueBool(),
+		DockerCleanup: opts.DockerCleanup.ValueBool(), DeleteConnectedNetworks: opts.DeleteConnectedNetworks.ValueBool(),
+		DeleteBackups: opts.DeleteBackups.ValueBool(),
+	})
 	if err != nil && !client.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting application", err.Error())
 	}
@@ -825,6 +898,7 @@ func applicationToModel(ctx context.Context, a *client.Application, prior applic
 		m.Description = types.StringValue(*a.Description)
 	}
 
+	deleteOptionsState(&m, prior)
 	m.Domains = domainsState(ctx, a.FQDN, prior.Domains, diags)
 	m.NoindexDomains, m.Autogenerate = noindexState(ctx, a.Extra["noindex_domains"], diags), prior.Autogenerate
 	var d diag.Diagnostics

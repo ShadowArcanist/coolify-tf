@@ -3,12 +3,12 @@
 page_title: "coolify_application Resource - coolify"
 subcategory: ""
 description: |-
-  An application in Coolify. Set exactly one source: a Docker image (docker_image), a public git repository (git_public), a Dockerfile (dockerfile), a private git repository with a deploy key (deploy_key), or a repository of a GitHub app (github_app) or a Gitea app (gitea_app); changing to another source creates a new application. Creating or changing it does not deploy it: deploy in the Coolify UI or with the API. Deleting it removes its containers, volumes and configuration from the server in the background.
+  An application in Coolify. Set exactly one source: a Docker image (docker_image), a public git repository (git_public), a Dockerfile (dockerfile), a private git repository with a deploy key (deploy_key), or a repository of a GitHub app (github_app) or a Gitea app (gitea_app); changing to another source creates a new application. Creating or changing it does not deploy it: deploy in the Coolify UI or with the API. Deleting it removes its containers and configuration from the server in the background; the volumes only with delete_volumes = true. A new environment_uuid moves it in place.
 ---
 
 # coolify_application (Resource)
 
-An application in Coolify. Set exactly one source: a Docker image (`docker_image`), a public git repository (`git_public`), a Dockerfile (`dockerfile`), a private git repository with a deploy key (`deploy_key`), or a repository of a GitHub app (`github_app`) or a Gitea app (`gitea_app`); changing to another source creates a new application. Creating or changing it does not deploy it: deploy in the Coolify UI or with the API. Deleting it removes its containers, volumes and configuration from the server in the background.
+An application in Coolify. Set exactly one source: a Docker image (`docker_image`), a public git repository (`git_public`), a Dockerfile (`dockerfile`), a private git repository with a deploy key (`deploy_key`), or a repository of a GitHub app (`github_app`) or a Gitea app (`gitea_app`); changing to another source creates a new application. Creating or changing it does not deploy it: deploy in the Coolify UI or with the API. Deleting it removes its containers and configuration from the server in the background; the volumes only with `delete_volumes = true`. A new `environment_uuid` moves it in place.
 
 ## Example Usage
 
@@ -49,6 +49,9 @@ resource "coolify_application" "web" {
   limits = {
     memory = "256m"
   }
+
+  # Destroy also deletes the volumes (default: keep them, they hold the data).
+  delete_volumes = true
 }
 
 # A public git repository, built with Nixpacks and served as a static site behind a password.
@@ -147,8 +150,8 @@ resource "coolify_application" "shop" {
 
 ### Required
 
-- `environment_uuid` (String) UUID of the environment in the project. Changing it creates a new application.
-- `project_uuid` (String) UUID of the project. Changing it creates a new application.
+- `environment_uuid` (String) UUID of the environment in the project. Changing it moves the application there; it keeps its uuid.
+- `project_uuid` (String) UUID of the project. Changing it (with an `environment_uuid` of that project) moves the application.
 - `server_uuid` (String) UUID of the server that runs the application. Changing it creates a new application.
 
 ### Optional
@@ -165,10 +168,15 @@ resource "coolify_application" "shop" {
 - `custom_labels` (String) Container labels, one per line, instead of the ones Coolify generates. Needs `is_container_label_readonly_enabled = false`: otherwise Coolify writes its own labels. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
 - `custom_network_aliases` (List of String) Extra network aliases of the container in the Docker network.
 - `custom_nginx_configuration` (String) Nginx configuration of a static site, instead of Coolify's. Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
+- `delete_backups` (Boolean) Whether destroy deletes the volume backups of the application, on the server and on S3. Only affects destroy (and replace); default `false`.
+- `delete_configurations` (Boolean) Whether destroy deletes the configuration files of the application on the server. Only affects destroy (and replace); default `true`.
+- `delete_connected_networks` (Boolean) Whether destroy deletes the Docker networks of the application. Only affects destroy (and replace); default `true`.
+- `delete_volumes` (Boolean) Whether destroy deletes the Docker volumes of the application, with their data. Only affects destroy (and replace); default `false`.
 - `deploy_key` (Attributes) Build a private git repository that Coolify clones with a deploy key (a `coolify_private_key` whose public key the git host accepts). (see [below for nested schema](#nestedatt--deploy_key))
 - `description` (String) Description of the application, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' " + = * / @ &`. Omit it for no description (`""` is not allowed).
 - `destination_uuid` (String) UUID of the destination (Docker network) on the server. Needed when the server has more than one; Coolify ignores it when the server has only one. Changing it creates a new application. Coolify does not return it, so after an import the first apply only stores it.
 - `disable_build_cache` (Boolean) Build without the Docker build cache. Default: Coolify's.
+- `docker_cleanup` (Boolean) Whether destroy runs a Docker cleanup when the disk of the server is at its cleanup threshold. Only affects destroy (and replace); default `true`.
 - `docker_compose_custom_build_command` (String) Command instead of `docker compose build` (build pack `dockercompose`). Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
 - `docker_compose_custom_start_command` (String) Command instead of `docker compose up` (build pack `dockercompose`). Coolify returns it only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan; removing it clears it.
 - `docker_compose_location` (String) Path of the Compose file in the repository (build pack `dockercompose`). Default: `/docker-compose.yaml`.

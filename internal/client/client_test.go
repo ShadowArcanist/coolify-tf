@@ -348,6 +348,7 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"create-dockerfile-application", CreateDockerfileApplicationRequest{}},
 		{"create-private-deploy-key-application", CreateDeployKeyApplicationRequest{}},
 		{"create-private-github-app-application", CreateGithubAppApplicationRequest{}},
+		{"move-application-by-uuid", MoveApplicationRequest{}},
 		{"create-private-gitea-app-application", CreateGiteaAppApplicationRequest{}},
 		{"create-tag", TagRequest{}},
 		{"update-tag-by-uuid", TagRequest{}},
