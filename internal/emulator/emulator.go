@@ -85,6 +85,8 @@ type Emulator struct {
 	serverSettingValues  map[string]map[string]any    // the settings of each server, by server uuid
 	registryLogins       map[string]map[string]string // username by server uuid and registry
 	readSensitiveAbility bool                         // the token may read registry logins
+
+	applicationDestinations map[string][]string // additional destination uuids by application uuid
 }
 
 type emulatedProject struct {
@@ -304,6 +306,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 		f.routeSettings,
 		f.routeServerSetting,
 		f.routeServerRegistries,
+		f.routeApplicationDestinations,
 	} {
 		if route(w, r, path, body) {
 			return
