@@ -20,7 +20,7 @@ var (
 )
 
 // AllowReadSensitive gives the emulator token the read:sensitive permission. Only the registry
-// routes check it: the other areas answer as to a token without it.
+// routes and the database GET check it: the other areas answer as to a token without it.
 func (f *Emulator) AllowReadSensitive() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
