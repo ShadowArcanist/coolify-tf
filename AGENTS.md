@@ -164,6 +164,23 @@ Every resource must pass these checks. The devkit shows them per resource.
   TF_ACC=1 go test ./internal/... -run TestAccProject -count=1 -v      # real Coolify
   ```
 
+### Contract and coverage tests
+
+- Contract: at the end of every emulator test, each request that the provider sent must be one
+  that `api/openapi.json` has (`internal/emulator/spec.go`): method and path (the spec's
+  templates; the one with the most fixed parts wins), each query parameter, each top-level body
+  field. The spec is not exact: the exceptions are `client.SpecMissingFields` (body fields, by
+  operation id), `specMissingQuery` and `specMissingRoutes`, each with the controller line at the
+  tag. A new route or field that the spec lacks needs such an entry, or the emulator tests fail.
+- Coverage: `TestCoverage` (`internal/provider/coverage_test.go`) pins what no acceptance test
+  reaches in `internal/provider/testdata/not-covered.txt` (`coolify_x`, `coolify_x.attr`,
+  `data.coolify_x`, `action.coolify_x`). It reads the string literals reachable from each
+  `TestAcc*` function; `TestAcc<Name>_<case>` counts for `coolify_<name>`; required attributes
+  count, computed-only ones do not. A config built from parts names what it covers in a comment
+  line: `// covers: coolify_x.attr, data.coolify_y;`. When the list changes, add an acceptance
+  test, or run `UPDATE_SNAPSHOTS=1 go test ./internal/provider/ -run TestCoverage` and commit the
+  file. The check is static: it also counts tests that skip in CI without credentials.
+
 ### Proof tests
 
 - They check that a result works on the server, not only that the API took it:
