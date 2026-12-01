@@ -48,7 +48,7 @@ func TestService_validation(t *testing.T) {
 }
 
 func TestService_replace(t *testing.T) {
-	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, service.NewServiceResource()), "project_uuid", "environment_uuid", "server_uuid", "destination_uuid", "type")
+	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, service.NewServiceResource()), "server_uuid", "destination_uuid", "type")
 	serviceEmulatorTest(t, testServiceReplace)
 }
 

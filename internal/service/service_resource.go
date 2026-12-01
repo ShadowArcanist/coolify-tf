@@ -3,8 +3,12 @@ package service
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"sort"
+	"strings"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/common"
@@ -16,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -54,6 +59,23 @@ type serviceModel struct {
 	Applications           types.List   `tfsdk:"applications"`
 	Databases              types.List   `tfsdk:"databases"`
 	Tags                   types.Set    `tfsdk:"tags"`
+
+	ForceDomainOverride            types.Bool `tfsdk:"force_domain_override"`
+	IsContainerLabelEscapeEnabled  types.Bool `tfsdk:"is_container_label_escape_enabled"`
+	RedactAllEnvValuesInLogs       types.Bool `tfsdk:"redact_all_env_values_in_logs"`
+	IncludeCoolifyDefaultVariables types.Bool `tfsdk:"include_coolify_default_variables"`
+
+	DeleteVolumes           types.Bool `tfsdk:"delete_volumes"`
+	DeleteBackups           types.Bool `tfsdk:"delete_backups"`
+	DeleteConfigurations    types.Bool `tfsdk:"delete_configurations"`
+	DockerCleanup           types.Bool `tfsdk:"docker_cleanup"`
+	DeleteConnectedNetworks types.Bool `tfsdk:"delete_connected_networks"`
+}
+
+// deleteOptions are the delete options of the model, by attribute name.
+func (m serviceModel) deleteOptions() common.Values {
+	return common.Values{"delete_volumes": m.DeleteVolumes, "delete_backups": m.DeleteBackups, "delete_configurations": m.DeleteConfigurations,
+		"docker_cleanup": m.DockerCleanup, "delete_connected_networks": m.DeleteConnectedNetworks}
 }
 
 var (
@@ -144,14 +166,32 @@ func (r *serviceResource) Schema(ctx context.Context, req resource.SchemaRequest
 			}},
 		},
 		"tags": common.TagsAttribute("service"),
+		"force_domain_override": schema.BoolAttribute{
+			MarkdownDescription: "Whether Coolify sets the `urls` also when another application or service uses the domain. Default: `false`: " +
+				"Coolify then refuses the URLs and names the resources that use them. Coolify does not store it; it counts when the URLs are sent.",
+			Optional: true,
+			Computed: true,
+			Default:  booldefault.StaticBool(false),
+		},
+		"is_container_label_escape_enabled": computedBool("Whether Coolify escapes `$` (and other characters) in the labels of the containers. " +
+			"Turn it off to use environment variables in labels. Default: Coolify's (`true`)."),
+		"redact_all_env_values_in_logs": computedBool("Whether Coolify hides every environment variable value in logs; when `false`, only " +
+			"locked values. Changing it needs a team admin or owner. Default: Coolify's (`true`)."),
+		"include_coolify_default_variables": computedBool("Whether Coolify adds its predefined `COOLIFY_*` variables (`COOLIFY_URL`, `COOLIFY_FQDN`, ...) " +
+			"to the environment, at the next deployment. Changing it needs a team admin or owner; the create does not take it, so the provider " +
+			"sets it right after. Default: Coolify's (`true`)."),
 	}
-	for name, attribute := range common.PlacementAttributes("service") {
+	for name, attribute := range common.MovablePlacementAttributes("service") {
+		attrs[name] = attribute
+	}
+	for name, attribute := range common.DeleteOptionAttributes("service", true) {
 		attrs[name] = attribute
 	}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A service in Coolify: a one-click template (`type`) or your own Docker Compose file (`docker_compose`). " +
 			"Creating or changing it does not start or restart it: do that in the Coolify UI or with the API. " +
-			"Deleting it removes its containers, volumes and configuration from the server in the background.",
+			"Deleting it removes its containers (and what the `delete_*` attributes say) from the server in the background; by default the " +
+			"volumes with the data stay.",
 		Attributes: attrs,
 	}
 }
@@ -170,6 +210,46 @@ func (r *serviceResource) Configure(ctx context.Context, req resource.ConfigureR
 		return
 	}
 	r.client = c
+}
+
+// forceIfURLs returns force_domain_override for a request that sends URLs (nil otherwise).
+func forceIfURLs(force types.Bool, urls []client.ServiceURL) *bool {
+	if urls == nil || !force.ValueBool() {
+		return nil
+	}
+	return force.ValueBoolPointer()
+}
+
+// changedBool returns the planned flag when it is known and differs from the state.
+func changedBool(plan, state types.Bool) *bool {
+	if plan.IsNull() || plan.IsUnknown() || plan.Equal(state) {
+		return nil
+	}
+	return plan.ValueBoolPointer()
+}
+
+// withConflicts adds the conflicts of a 409 answer (domains that other resources use) to the
+// error message.
+func withConflicts(err error) string {
+	var apiErr *client.APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusConflict {
+		return err.Error()
+	}
+	var answer struct {
+		Conflicts []struct {
+			Message string `json:"message"`
+		} `json:"conflicts"`
+	}
+	if json.Unmarshal(apiErr.Raw, &answer) != nil || len(answer.Conflicts) == 0 {
+		return err.Error()
+	}
+	var b strings.Builder
+	b.WriteString(err.Error())
+	for _, c := range answer.Conflicts {
+		b.WriteString("\n  " + c.Message)
+	}
+	b.WriteString("\nSet force_domain_override = true to use the domains anyway.")
+	return b.String()
 }
 
 func base64Pointer(v types.String) *string {
@@ -203,16 +283,19 @@ func (r *serviceResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 	uuid, err := r.client.CreateService(ctx, client.CreateServiceRequest{
-		Placement:              common.PlacementFrom(ctx, plan.ProjectUUID, plan.EnvironmentUUID, plan.ServerUUID, plan.DestinationUUID, plan.Tags, &resp.Diagnostics),
-		Type:                   common.KnownStringPointer(plan.Type),
-		DockerComposeRaw:       base64Pointer(plan.DockerCompose),
-		Name:                   common.KnownStringPointer(plan.Name),
-		Description:            common.KnownStringPointer(plan.Description),
-		ConnectToDockerNetwork: common.KnownBoolPointer(plan.ConnectToDockerNetwork),
-		URLs:                   urls,
+		Placement:                     common.PlacementFrom(ctx, plan.ProjectUUID, plan.EnvironmentUUID, plan.ServerUUID, plan.DestinationUUID, plan.Tags, &resp.Diagnostics),
+		Type:                          common.KnownStringPointer(plan.Type),
+		DockerComposeRaw:              base64Pointer(plan.DockerCompose),
+		Name:                          common.KnownStringPointer(plan.Name),
+		Description:                   common.KnownStringPointer(plan.Description),
+		ConnectToDockerNetwork:        common.KnownBoolPointer(plan.ConnectToDockerNetwork),
+		URLs:                          urls,
+		ForceDomainOverride:           forceIfURLs(plan.ForceDomainOverride, urls),
+		IsContainerLabelEscapeEnabled: common.KnownBoolPointer(plan.IsContainerLabelEscapeEnabled),
+		RedactAllEnvValuesInLogs:      common.KnownBoolPointer(plan.RedactAllEnvValuesInLogs),
 	})
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating service", err.Error())
+		resp.Diagnostics.AddError("Error creating service", withConflicts(err))
 		return
 	}
 	if uuid == "" {
@@ -227,14 +310,27 @@ func (r *serviceResource) Create(ctx context.Context, req resource.CreateRequest
 	if saved.Name.IsUnknown() {
 		saved.Name = types.StringNull()
 	}
-	if saved.ConnectToDockerNetwork.IsUnknown() {
-		saved.ConnectToDockerNetwork = types.BoolNull()
+	for _, flag := range []*types.Bool{&saved.ConnectToDockerNetwork, &saved.IsContainerLabelEscapeEnabled, &saved.RedactAllEnvValuesInLogs,
+		&saved.IncludeCoolifyDefaultVariables} {
+		if flag.IsUnknown() {
+			*flag = types.BoolNull()
+		}
 	}
 	saved.Applications = types.ListNull(types.ObjectType{AttrTypes: serviceApplicationAttrTypes})
 	saved.Databases = types.ListNull(types.ObjectType{AttrTypes: serviceDatabaseAttrTypes})
 	resp.Diagnostics.Append(resp.State.Set(ctx, saved)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+
+	// The create does not take include_coolify_default_variables: set it with a PATCH.
+	if include := common.KnownBoolPointer(plan.IncludeCoolifyDefaultVariables); include != nil {
+		if err := r.client.UpdateService(ctx, uuid, client.UpdateServiceRequest{
+			ServiceSettings: client.ServiceSettings{IncludeCoolifyDefaultVariables: include},
+		}); err != nil {
+			resp.Diagnostics.AddError("Error setting include_coolify_default_variables of the new service", err.Error())
+			return
+		}
 	}
 
 	service, err := r.client.GetService(ctx, uuid)
@@ -288,13 +384,29 @@ func (r *serviceResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 	if !plan.URLs.Equal(state.URLs) {
 		update.URLs = serviceURLs(ctx, plan.URLs, &resp.Diagnostics)
+		update.ForceDomainOverride = forceIfURLs(plan.ForceDomainOverride, update.URLs)
+	}
+	update.ServiceSettings = client.ServiceSettings{
+		IsContainerLabelEscapeEnabled:  changedBool(plan.IsContainerLabelEscapeEnabled, state.IsContainerLabelEscapeEnabled),
+		RedactAllEnvValuesInLogs:       changedBool(plan.RedactAllEnvValuesInLogs, state.RedactAllEnvValuesInLogs),
+		IncludeCoolifyDefaultVariables: changedBool(plan.IncludeCoolifyDefaultVariables, state.IncludeCoolifyDefaultVariables),
 	}
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	uuid := state.UUID.ValueString()
+	plan.ProjectUUID, plan.EnvironmentUUID = common.Move(ctx, func(ctx context.Context, environmentUUID string) (*client.Moved, error) {
+		return r.client.MoveService(ctx, uuid, environmentUUID)
+	}, plan.ProjectUUID, plan.EnvironmentUUID, state.ProjectUUID, state.EnvironmentUUID, &resp.Diagnostics)
+	// The response state starts as the prior state, which Terraform keeps on an error: it gets the
+	// placement after the move, so a later error does not move the service again.
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_uuid"), plan.ProjectUUID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("environment_uuid"), plan.EnvironmentUUID)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	if err := r.client.UpdateService(ctx, uuid, update); err != nil {
-		resp.Diagnostics.AddError("Error updating service", err.Error())
+		resp.Diagnostics.AddError("Error updating service", withConflicts(err))
 		return
 	}
 	if !plan.Tags.Equal(state.Tags) {
@@ -316,9 +428,7 @@ func (r *serviceResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.DeleteService(ctx, state.UUID.ValueString(), client.DeleteOptions{
-		DeleteConfigurations: true, DeleteVolumes: true, DockerCleanup: true, DeleteConnectedNetworks: true, // Coolify's defaults
-	}); err != nil && !client.IsNotFound(err) {
+	if err := r.client.DeleteService(ctx, state.UUID.ValueString(), common.DeleteOptionsFrom(state.deleteOptions())); err != nil && !client.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting service", err.Error())
 	}
 }
@@ -339,7 +449,19 @@ func serviceState(ctx context.Context, s *client.Service, prior serviceModel, di
 		Type: prior.Type, DockerCompose: prior.DockerCompose,
 		ConnectToDockerNetwork: types.BoolValue(s.ConnectToDockerNetwork),
 		URLs:                   types.MapNull(types.StringType),
+		// Coolify does not store force_domain_override: it comes from prior (false after an import).
+		ForceDomainOverride:            prior.ForceDomainOverride,
+		IsContainerLabelEscapeEnabled:  types.BoolPointerValue(s.IsContainerLabelEscapeEnabled),
+		RedactAllEnvValuesInLogs:       types.BoolPointerValue(s.RedactAllEnvValuesInLogs),
+		IncludeCoolifyDefaultVariables: types.BoolPointerValue(s.IncludeCoolifyDefaultVariables),
 	}
+	if m.ForceDomainOverride.IsNull() || m.ForceDomainOverride.IsUnknown() {
+		m.ForceDomainOverride = types.BoolValue(false)
+	}
+	options := common.DeleteOptionsState(prior.deleteOptions(), true)
+	m.DeleteVolumes, m.DeleteBackups = options["delete_volumes"].(types.Bool), options["delete_backups"].(types.Bool)
+	m.DeleteConfigurations, m.DockerCleanup = options["delete_configurations"].(types.Bool), options["docker_cleanup"].(types.Bool)
+	m.DeleteConnectedNetworks = options["delete_connected_networks"].(types.Bool)
 	if s.Description != nil && *s.Description != "" {
 		m.Description = types.StringValue(*s.Description)
 	}
