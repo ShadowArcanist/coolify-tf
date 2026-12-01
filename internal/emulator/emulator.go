@@ -68,9 +68,14 @@ type Emulator struct {
 
 	scheduledTasks map[string][]*emulatedScheduledTask // by parent (e.g. applications/<uuid>)
 
-	cloudTokens      map[string]*emulatedCloudToken // by uuid
-	cloudInitScripts map[string]*emulatedCloudInitScript
-	databaseBackups  map[string][]*emulatedDatabaseBackup // by database uuid
+	cloudTokens        map[string]*emulatedCloudToken // by uuid
+	cloudInitScripts   map[string]*emulatedCloudInitScript
+	databaseBackups    map[string][]*emulatedDatabaseBackup // by database uuid
+	integrationTokens  map[string]*emulatedIntegrationToken
+	integrationSecrets map[string][]string // secrets that the providers accept, with their Cloudflare zones
+	publicAddresses    []string            // public IPs of every server, for DNS records
+	dnsRecords         map[string]*emulatedDNSRecord
+	cloudflareRecords  map[string][]*emulatedCloudflareRecord // by hostname
 }
 
 type emulatedProject struct {
@@ -213,6 +218,8 @@ func (f *Emulator) Count(kind string) int {
 			n += len(backups)
 		}
 		return n
+	case "integration tokens":
+		return len(f.integrationTokens)
 	}
 	f.t.Fatalf("emulator.Count: unknown kind %q", kind)
 	return 0
@@ -274,7 +281,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 	if f.routeEnv(w, r, path, body) || f.routeScheduledTask(w, r, path, body) || f.routeDatabaseBackup(w, r, path, body) {
 		return
 	}
-	if f.routeStorage(w, r, path, body) {
+	if f.routeStorage(w, r, path, body) || f.routeDNS(w, r, path, body) {
 		return
 	}
 	if uuid, ok := strings.CutPrefix(path, "/projects/"); ok && !strings.Contains(uuid, "/") {
@@ -336,7 +343,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 	if f.routeTags(w, r, path, body) || f.routeCloud(w, r, path, body) {
 		return
 	}
-	if f.routeS3Storages(w, r, path, body) {
+	if f.routeS3Storages(w, r, path, body) || f.routeIntegrationTokens(w, r, path, body) {
 		return
 	}
 	if f.routeGitApps(w, r, path, body) {
