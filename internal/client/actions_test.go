@@ -34,6 +34,14 @@ func TestActionRequests(t *testing.T) {
 			return err
 		},
 		func() error { _, err := c.RunResourceOperation(ctx, "databases", "db", "start", nil); return err },
+		func() error {
+			_, err := c.RunServiceContainerOperation(ctx, "s", "applications", "a", "start", url.Values{"force": {"true"}, "latest": {"true"}})
+			return err
+		},
+		func() error {
+			_, err := c.RunServiceContainerOperation(ctx, "s", "databases", "d", "stop", nil)
+			return err
+		},
 		func() error { _, err := c.ValidateServer(ctx, "srv", false); return err },
 		func() error { _, err := c.ValidateServer(ctx, "srv", true); return err },
 		func() error { _, err := c.ValidateS3Storage(ctx, "s3"); return err },
@@ -62,6 +70,8 @@ func TestActionRequests(t *testing.T) {
 		"GET /api/v1/deployments/d",
 		"POST /api/v1/services/s/stop?docker_cleanup=false",
 		"POST /api/v1/databases/db/start",
+		"POST /api/v1/services/s/applications/a/start?force=true&latest=true",
+		"POST /api/v1/services/s/databases/d/stop",
 		"POST /api/v1/servers/srv/validate",
 		`POST /api/v1/servers/srv/validate {"install":true}`,
 		"POST /api/v1/s3-storages/s3/validate",
@@ -111,19 +121,25 @@ func TestActionQueryParamsMatchSpec(t *testing.T) {
 		}
 	}
 	for opID, sent := range map[string][]string{
-		"deploy-by-tag-or-uuid":        {"uuid", "tag", "force"},
-		"get-deployment-by-uuid":       nil,
-		"start-application-by-uuid":    {"force"},
-		"stop-application-by-uuid":     {"docker_cleanup"},
-		"restart-application-by-uuid":  nil,
-		"start-service-by-uuid":        nil,
-		"stop-service-by-uuid":         {"docker_cleanup"},
-		"restart-service-by-uuid":      {"latest"},
-		"start-database-by-uuid":       nil,
-		"stop-database-by-uuid":        {"docker_cleanup"},
-		"restart-database-by-uuid":     nil,
-		"validate-s3-storage-by-uuid":  nil,
-		"validate-cloud-token-by-uuid": nil,
+		"deploy-by-tag-or-uuid":                                    {"uuid", "tag", "force"},
+		"get-deployment-by-uuid":                                   nil,
+		"start-application-by-uuid":                                {"force"},
+		"stop-application-by-uuid":                                 {"docker_cleanup"},
+		"restart-application-by-uuid":                              nil,
+		"start-service-by-uuid":                                    nil,
+		"stop-service-by-uuid":                                     {"docker_cleanup"},
+		"restart-service-by-uuid":                                  {"latest"},
+		"start-database-by-uuid":                                   nil,
+		"stop-database-by-uuid":                                    {"docker_cleanup"},
+		"restart-database-by-uuid":                                 nil,
+		"post-start-service-application-by-service-and-app-uuid":   {"force", "latest"},
+		"post-stop-service-application-by-service-and-app-uuid":    nil,
+		"post-restart-service-application-by-service-and-app-uuid": nil,
+		"start-service-database-by-service-and-database-uuid":      {"force", "latest"},
+		"stop-service-database-by-service-and-database-uuid":       nil,
+		"restart-service-database-by-service-and-database-uuid":    nil,
+		"validate-s3-storage-by-uuid":                              nil,
+		"validate-cloud-token-by-uuid":                             nil,
 	} {
 		accepted, ok := params[opID]
 		if !ok {

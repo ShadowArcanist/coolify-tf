@@ -94,6 +94,19 @@ func (c *Client) RunResourceOperation(ctx context.Context, kind, uuid, operation
 	return &out, nil
 }
 
+// RunServiceContainerOperation sends POST /services/{uuid}/<kind>/{container_uuid}/<operation>?<query>
+// for one container of a service: kind is applications or databases, operation is start, stop or
+// restart. Coolify queues the job and answers only a message
+// (ServiceApplicationsController::action_start|action_restart|action_stop,
+// ServiceDatabasesController::start|restart|stop).
+func (c *Client) RunServiceContainerOperation(ctx context.Context, serviceUUID, kind, uuid, operation string, query url.Values) (string, error) {
+	path := "/services/" + url.PathEscape(serviceUUID) + "/" + kind + "/" + url.PathEscape(uuid) + "/" + operation
+	if len(query) > 0 {
+		path += "?" + query.Encode()
+	}
+	return c.operation(ctx, http.MethodPost, path, nil)
+}
+
 // ValidateServerRequest is the body of POST /servers/{uuid}/validate (operationId
 // validate-server-by-uuid). Install needs the deploy permission.
 type ValidateServerRequest struct {

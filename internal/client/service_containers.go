@@ -23,6 +23,7 @@ type ServiceApplicationSettings struct {
 	Redirect                   *string `json:"redirect"`
 	TraefikCertificateResolver *string `json:"traefik_certificate_resolver"`
 	MaxRestartCount            *int64  `json:"max_restart_count"`
+	Status                     string  `json:"status"` // "<state>:<health>" or "exited"
 }
 
 // UpdateServiceApplicationRequest is the body of PATCH /services/{uuid}/applications/{app_uuid}
@@ -56,6 +57,7 @@ type ServiceDatabaseSettings struct {
 	IsPublic          *bool   `json:"is_public"`
 	PublicPort        *int64  `json:"public_port"`
 	PublicPortTimeout *int64  `json:"public_port_timeout"`
+	Status            string  `json:"status"` // "<state>:<health>" or "exited"
 }
 
 // UpdateServiceDatabaseRequest is the body of PATCH /services/{uuid}/databases/{database_uuid}
