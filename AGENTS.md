@@ -50,7 +50,7 @@ you work there. This file has the rules for all areas. Put the facts of a new re
 main.go                      provider server + go:generate directives (docs)
 api/openapi.json             Coolify OpenAPI spec, unchanged copy (see api/README.md)
 internal/client/             hand-written typed API client
-  client.go                  Config, New, do(): auth, JSON, User-Agent, X-Devkit-Run
+  client.go                  Config, New, do(): auth, JSON, User-Agent, X-Devkit-Run/-Test
   errors.go                  APIError (status + message + field errors), IsNotFound
   projects.go                one file per API area: types + methods (private_keys.go, ...)
 internal/provider/           provider schema, Configure (endpoint, token, version check), the list of
@@ -90,6 +90,7 @@ tools/                       pinned tools (tfplugindocs, golangci-lint)
 | `token` | `COOLIFY_TOKEN` | Sensitive. Prefer the env var. |
 | `allow_insecure` | `COOLIFY_ALLOW_INSECURE` | Bool. Allows `http` to another machine; config wins over env. |
 | | `DEVKIT_RUN` | Optional. Sent as `X-Devkit-Run` header so the devkit can group recorded calls. |
+| | `DEVKIT_TEST` | Optional. Sent as `X-Devkit-Test` header: the test that made the call. `acctest.PreCheck` sets it in a devkit run. |
 
 The client sends `Authorization: Bearer <token>`, `Accept: application/json`,
 `Content-Type: application/json` (with a body) and

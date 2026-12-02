@@ -52,6 +52,17 @@ func PreCheck(t *testing.T) {
 		}
 	}
 	skipUnprivileged(t)
+	t.Setenv(provider.EnvDevkitTest, devkitTest(t))
+}
+
+// devkitTest is the test name that the provider and the test clients send to the devkit
+// (X-Devkit-Test), only in a devkit run: the top-level test, as go test -json reports it.
+func devkitTest(t *testing.T) string {
+	if os.Getenv(provider.EnvDevkitRun) == "" {
+		return ""
+	}
+	name, _, _ := strings.Cut(t.Name(), "/")
+	return name
 }
 
 // SkipBelow skips the test when the Coolify under test runs a version older than minimum, the first
@@ -90,10 +101,11 @@ func Below(t *testing.T, minimum string) func() (bool, error) {
 func Client(t *testing.T) *client.Client {
 	t.Helper()
 	c, err := client.New(client.Config{
-		Endpoint:  os.Getenv(provider.EnvEndpoint),
-		Token:     os.Getenv(provider.EnvToken),
-		UserAgent: "terraform-provider-coolify/test",
-		DevkitRun: os.Getenv(provider.EnvDevkitRun),
+		Endpoint:   os.Getenv(provider.EnvEndpoint),
+		Token:      os.Getenv(provider.EnvToken),
+		UserAgent:  "terraform-provider-coolify/test",
+		DevkitRun:  os.Getenv(provider.EnvDevkitRun),
+		DevkitTest: devkitTest(t),
 	})
 	if err != nil {
 		t.Fatal(err)

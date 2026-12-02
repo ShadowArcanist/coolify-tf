@@ -36,10 +36,11 @@ import (
 func Outside(t *testing.T) *client.Client {
 	t.Helper()
 	c, err := client.New(client.Config{
-		Endpoint:  os.Getenv(provider.EnvEndpoint),
-		Token:     os.Getenv(provider.EnvToken),
-		UserAgent: emulator.OutsideUserAgent,
-		DevkitRun: os.Getenv(provider.EnvDevkitRun),
+		Endpoint:   os.Getenv(provider.EnvEndpoint),
+		Token:      os.Getenv(provider.EnvToken),
+		UserAgent:  emulator.OutsideUserAgent,
+		DevkitRun:  os.Getenv(provider.EnvDevkitRun),
+		DevkitTest: devkitTest(t),
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -49,6 +49,7 @@ const (
 	EnvToken         = "COOLIFY_TOKEN"
 	EnvAllowInsecure = "COOLIFY_ALLOW_INSECURE"
 	EnvDevkitRun     = "DEVKIT_RUN"
+	EnvDevkitTest    = "DEVKIT_TEST"
 )
 
 var (
@@ -186,10 +187,11 @@ func (p *CoolifyProvider) Configure(ctx context.Context, req provider.ConfigureR
 	}
 
 	c, err := client.New(client.Config{
-		Endpoint:  endpoint,
-		Token:     token,
-		UserAgent: "terraform-provider-coolify/" + p.version,
-		DevkitRun: os.Getenv(EnvDevkitRun),
+		Endpoint:   endpoint,
+		Token:      token,
+		UserAgent:  "terraform-provider-coolify/" + p.version,
+		DevkitRun:  os.Getenv(EnvDevkitRun),
+		DevkitTest: os.Getenv(EnvDevkitTest),
 	})
 	if err != nil {
 		attribute := "endpoint"

@@ -27,6 +27,11 @@ import (
 // It is only sent when Config.DevkitRun is set (env DEVKIT_RUN).
 const DevkitRunHeader = "X-Devkit-Run"
 
+// DevkitTestHeader names the acceptance test that made a call, so the devkit can tell the calls of
+// tests apart that run at the same time. It is only sent when Config.DevkitTest is set
+// (env DEVKIT_TEST).
+const DevkitTestHeader = "X-Devkit-Test"
+
 // Config configures a Client.
 type Config struct {
 	// Endpoint is the base URL of the API, e.g. https://coolify.example.com/api/v1.
@@ -37,6 +42,8 @@ type Config struct {
 	UserAgent string
 	// DevkitRun, when not empty, is sent as the X-Devkit-Run header.
 	DevkitRun string
+	// DevkitTest, when not empty, is sent as the X-Devkit-Test header.
+	DevkitTest string
 }
 
 // Client talks to the Coolify API.
@@ -45,6 +52,7 @@ type Client struct {
 	token      string
 	userAgent  string
 	devkitRun  string
+	devkitTest string
 	httpClient *http.Client
 
 	versionMu sync.Mutex
@@ -108,6 +116,7 @@ func New(cfg Config) (*Client, error) {
 		token:      cfg.Token,
 		userAgent:  cfg.UserAgent,
 		devkitRun:  cfg.DevkitRun,
+		devkitTest: cfg.DevkitTest,
 		httpClient: httpClient,
 	}, nil
 }
@@ -242,6 +251,9 @@ func (c *Client) send(parent context.Context, timeout time.Duration, method, pat
 	}
 	if c.devkitRun != "" {
 		req.Header.Set(DevkitRunHeader, c.devkitRun)
+	}
+	if c.devkitTest != "" {
+		req.Header.Set(DevkitTestHeader, c.devkitTest)
 	}
 
 	resp, err := c.httpClient.Do(req)

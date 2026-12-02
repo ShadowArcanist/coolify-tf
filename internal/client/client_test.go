@@ -22,12 +22,16 @@ func newTestClient(t *testing.T, handler http.HandlerFunc, devkitRun string) *Cl
 	t.Helper()
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
-	c, err := New(Config{
+	cfg := Config{
 		Endpoint:  srv.URL + "/api/v1/",
 		Token:     "secret-token",
 		UserAgent: "terraform-provider-coolify/test",
 		DevkitRun: devkitRun,
-	})
+	}
+	if devkitRun != "" {
+		cfg.DevkitTest = "TestAccDemo"
+	}
+	c, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,14 +56,15 @@ func TestClient_requestHeadersAndBody(t *testing.T) {
 		t.Errorf("uuid = %q, want abc123", uuid)
 	}
 	checks := map[string][2]string{
-		"method":        {got.Method, http.MethodPost},
-		"path":          {got.URL.Path, "/api/v1/projects"},
-		"Authorization": {got.Header.Get("Authorization"), "Bearer secret-token"},
-		"Content-Type":  {got.Header.Get("Content-Type"), "application/json"},
-		"Accept":        {got.Header.Get("Accept"), "application/json"},
-		"User-Agent":    {got.Header.Get("User-Agent"), "terraform-provider-coolify/test"},
-		DevkitRunHeader: {got.Header.Get(DevkitRunHeader), "run-42"},
-		"body":          {string(gotBody), `{"name":"demo"}`},
+		"method":         {got.Method, http.MethodPost},
+		"path":           {got.URL.Path, "/api/v1/projects"},
+		"Authorization":  {got.Header.Get("Authorization"), "Bearer secret-token"},
+		"Content-Type":   {got.Header.Get("Content-Type"), "application/json"},
+		"Accept":         {got.Header.Get("Accept"), "application/json"},
+		"User-Agent":     {got.Header.Get("User-Agent"), "terraform-provider-coolify/test"},
+		DevkitRunHeader:  {got.Header.Get(DevkitRunHeader), "run-42"},
+		DevkitTestHeader: {got.Header.Get(DevkitTestHeader), "TestAccDemo"},
+		"body":           {string(gotBody), `{"name":"demo"}`},
 	}
 	for name, c := range checks {
 		if c[0] != c[1] {
@@ -70,8 +75,10 @@ func TestClient_requestHeadersAndBody(t *testing.T) {
 
 func TestClient_noDevkitHeaderByDefault(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := r.Header[DevkitRunHeader]; ok {
-			t.Errorf("%s header sent although DevkitRun is empty", DevkitRunHeader)
+		for _, h := range []string{DevkitRunHeader, DevkitTestHeader} {
+			if _, ok := r.Header[h]; ok {
+				t.Errorf("%s header sent although DevkitRun and DevkitTest are empty", h)
+			}
 		}
 		_, _ = w.Write([]byte(`{"uuid":"x","name":"demo","description":""}`))
 	}, "")
