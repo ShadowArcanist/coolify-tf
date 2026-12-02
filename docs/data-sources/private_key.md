@@ -35,4 +35,5 @@ output "deploy_public_key" {
 
 - `description` (String) Description of the private key.
 - `fingerprint` (String) SHA-256 fingerprint of the public key, as Coolify shows it.
+- `is_git_related` (Boolean) True when the key belongs to a Git source, e.g. the key that Coolify makes for a GitHub App. The Coolify UI does not offer these keys for servers. Set in the Coolify UI only.
 - `public_key` (String) The OpenSSH public key.

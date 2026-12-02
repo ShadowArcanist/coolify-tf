@@ -3,6 +3,7 @@ package privatekey_test
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -124,6 +125,7 @@ func keyStateChecks(key acctest.TestKey) []statecheck.StateCheck {
 		statecheck.ExpectKnownValue(privateKeyAddr, tfjsonpath.New("private_key"), knownvalue.StringExact(key.Private)),
 		statecheck.ExpectKnownValue(privateKeyAddr, tfjsonpath.New("public_key"), knownvalue.StringExact(key.Public)),
 		statecheck.ExpectKnownValue(privateKeyAddr, tfjsonpath.New("fingerprint"), knownvalue.StringExact(key.Fingerprint)),
+		statecheck.ExpectKnownValue(privateKeyAddr, tfjsonpath.New("is_git_related"), knownvalue.Bool(false)),
 	}
 }
 
@@ -468,8 +470,9 @@ func testCheckPrivateKeyMatchesAPI(t *testing.T) tfresource.TestCheckFunc {
 		}
 		attrs := s.RootModule().Resources[privateKeyAddr].Primary.Attributes
 		want := map[string]string{
-			"name":       key.Name,
-			"public_key": strings.TrimSpace(key.PublicKey),
+			"name":           key.Name,
+			"public_key":     strings.TrimSpace(key.PublicKey),
+			"is_git_related": strconv.FormatBool(key.IsGitRelated),
 		}
 		if key.Description != nil {
 			want["description"] = *key.Description

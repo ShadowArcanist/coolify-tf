@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -50,6 +51,7 @@ type privateKeyResourceModel struct {
 	PrivateKeyWOVersion types.Int64  `tfsdk:"private_key_wo_version"`
 	PublicKey           types.String `tfsdk:"public_key"`
 	Fingerprint         types.String `tfsdk:"fingerprint"`
+	IsGitRelated        types.Bool   `tfsdk:"is_git_related"`
 }
 
 func (r *privateKeyResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -124,6 +126,13 @@ func (r *privateKeyResource) Schema(ctx context.Context, req resource.SchemaRequ
 				Computed:            true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"is_git_related": schema.BoolAttribute{
+				MarkdownDescription: "True when the key belongs to a Git source, e.g. the key that Coolify makes for a GitHub App. The Coolify UI does not offer these keys for servers. Set in the Coolify UI only.",
+				Computed:            true,
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
 				},
 			},
 		},
@@ -204,6 +213,7 @@ func (r *privateKeyResource) Create(ctx context.Context, req resource.CreateRequ
 			*v = types.StringNull()
 		}
 	}
+	plan.IsGitRelated = types.BoolNull()
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -358,6 +368,7 @@ func privateKeyToModel(k *client.PrivateKey, prior privateKeyResourceModel) priv
 		PrivateKeyWOVersion: prior.PrivateKeyWOVersion,
 		PublicKey:           types.StringValue(strings.TrimSpace(k.PublicKey)),
 		Fingerprint:         types.StringPointerValue(k.Fingerprint),
+		IsGitRelated:        types.BoolValue(k.IsGitRelated),
 	}
 }
 

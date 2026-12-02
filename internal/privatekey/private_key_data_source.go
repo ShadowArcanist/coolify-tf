@@ -29,11 +29,12 @@ type privateKeyDataSource struct {
 }
 
 type privateKeyDataSourceModel struct {
-	UUID        types.String `tfsdk:"uuid"`
-	Name        types.String `tfsdk:"name"`
-	Description types.String `tfsdk:"description"`
-	PublicKey   types.String `tfsdk:"public_key"`
-	Fingerprint types.String `tfsdk:"fingerprint"`
+	UUID         types.String `tfsdk:"uuid"`
+	Name         types.String `tfsdk:"name"`
+	Description  types.String `tfsdk:"description"`
+	PublicKey    types.String `tfsdk:"public_key"`
+	Fingerprint  types.String `tfsdk:"fingerprint"`
+	IsGitRelated types.Bool   `tfsdk:"is_git_related"`
 }
 
 func (d *privateKeyDataSource) Metadata(ctx context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -54,9 +55,10 @@ func (d *privateKeyDataSource) Schema(ctx context.Context, req datasource.Schema
 				Optional:            true,
 				Computed:            true,
 			},
-			"description": schema.StringAttribute{MarkdownDescription: "Description of the private key.", Computed: true},
-			"public_key":  schema.StringAttribute{MarkdownDescription: "The OpenSSH public key.", Computed: true},
-			"fingerprint": schema.StringAttribute{MarkdownDescription: "SHA-256 fingerprint of the public key, as Coolify shows it.", Computed: true},
+			"description":    schema.StringAttribute{MarkdownDescription: "Description of the private key.", Computed: true},
+			"public_key":     schema.StringAttribute{MarkdownDescription: "The OpenSSH public key.", Computed: true},
+			"fingerprint":    schema.StringAttribute{MarkdownDescription: "SHA-256 fingerprint of the public key, as Coolify shows it.", Computed: true},
+			"is_git_related": schema.BoolAttribute{MarkdownDescription: "True when the key belongs to a Git source, e.g. the key that Coolify makes for a GitHub App. The Coolify UI does not offer these keys for servers. Set in the Coolify UI only.", Computed: true},
 		},
 	}
 }
@@ -104,10 +106,11 @@ func (d *privateKeyDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		description = types.StringValue(*key.Description)
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, privateKeyDataSourceModel{
-		UUID:        types.StringValue(key.UUID),
-		Name:        types.StringValue(key.Name),
-		Description: description,
-		PublicKey:   types.StringValue(strings.TrimSpace(key.PublicKey)),
-		Fingerprint: types.StringPointerValue(key.Fingerprint),
+		UUID:         types.StringValue(key.UUID),
+		Name:         types.StringValue(key.Name),
+		Description:  description,
+		PublicKey:    types.StringValue(strings.TrimSpace(key.PublicKey)),
+		Fingerprint:  types.StringPointerValue(key.Fingerprint),
+		IsGitRelated: types.BoolValue(key.IsGitRelated),
 	})...)
 }

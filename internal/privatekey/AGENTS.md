@@ -33,6 +33,13 @@
   without padding, the same as `ssh.FingerprintSHA256` without `SHA256:`)
   ([PrivateKey.php#L235-L244](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/PrivateKey.php#L235-L244),
   [#L415-L425](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/PrivateKey.php#L415-L425)).
+- `is_git_related` (read only, computed): the GitHub App manifest flow creates its key with
+  `true` ([Webhook/Github.php#L758](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Webhook/Github.php#L758)),
+  and the Coolify UI can change it
+  ([PrivateKey/Show.php#L85](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Livewire/Security/PrivateKey/Show.php#L85)).
+  The UI does not offer these keys for servers
+  ([PrivateKey.php#L141-L148](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/PrivateKey.php#L141-L148)).
+  The API cannot set it.
 - Delete answers 422 "Private Key is in use and cannot be deleted." while a server, an
   application, a git app or an S3 storage uses the key
   ([SecurityController.php#L443-L448](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/SecurityController.php#L443-L448),

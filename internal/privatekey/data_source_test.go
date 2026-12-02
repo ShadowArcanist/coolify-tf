@@ -53,8 +53,8 @@ data "coolify_private_key" "by_name" {
 }
 `,
 		ConfigStateChecks: append(
-			acctest.SameAs("data.coolify_private_key.by_uuid", privateKeyAddr, "uuid", "name", "description", "public_key", "fingerprint"),
-			acctest.SameAs("data.coolify_private_key.by_name", privateKeyAddr, "uuid", "name", "description", "public_key", "fingerprint")...),
+			acctest.SameAs("data.coolify_private_key.by_uuid", privateKeyAddr, "uuid", "name", "description", "public_key", "fingerprint", "is_git_related"),
+			acctest.SameAs("data.coolify_private_key.by_name", privateKeyAddr, "uuid", "name", "description", "public_key", "fingerprint", "is_git_related")...),
 	})
 }
 

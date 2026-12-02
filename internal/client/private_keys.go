@@ -17,6 +17,8 @@ type PrivateKey struct {
 	PublicKey string `json:"public_key"`
 	// Fingerprint is the SHA-256 fingerprint of the public key (base64, no padding).
 	Fingerprint *string `json:"fingerprint"`
+	// IsGitRelated is true for the key of a Git source (e.g. a GitHub App). Read only.
+	IsGitRelated bool `json:"is_git_related"`
 }
 
 // CreatePrivateKeyRequest is the body of POST /security/keys (operationId create-private-key).
