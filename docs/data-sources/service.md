@@ -15,7 +15,7 @@ A service that exists in Coolify, found by `uuid` or by `name`. The Docker Compo
 ```terraform
 # A service made in the Coolify UI.
 data "coolify_service" "analytics" {
-  name = "plausible"
+  name = "umami"
 }
 
 output "analytics_urls" {

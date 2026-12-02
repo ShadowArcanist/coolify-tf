@@ -19,9 +19,9 @@ resource "coolify_service" "analytics" {
   environment_uuid = data.coolify_project_environment.production.uuid
   server_uuid      = data.coolify_server.localhost.uuid
 
-  type = "plausible"
+  type = "umami"
   urls = {
-    plausible = "https://analytics.example.com"
+    umami = "https://analytics.example.com"
   }
 }
 

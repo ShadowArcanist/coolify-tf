@@ -1,6 +1,6 @@
 # A service made in the Coolify UI.
 data "coolify_service" "analytics" {
-  name = "plausible"
+  name = "umami"
 }
 
 output "analytics_urls" {
