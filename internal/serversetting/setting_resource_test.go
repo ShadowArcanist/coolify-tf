@@ -196,7 +196,10 @@ resource "coolify_server_cloudflare_tunnel" "test" {
 		invalid: map[string]string{
 			"  traefik_certificate_resolver = \"lets encrypt\"\n": `may only contain letters, numbers, _ and -`,
 			"  redirect_url = \" https://example.com\"\n":         `must not start or end with whitespace`,
+			"  configuration = \" \\n\"\n":                        `must contain more than white space`,
 		},
+		// Coolify checks the deploy permission before the server.
+		noDeploy: "  configuration = \"services: {}\\n\"\n",
 	}
 	allSettingTypes = []settingType{dockerCleanupType, logDrainType, sentinelType, imageScanningType, cloudflareTunnelType, proxyType}
 )
@@ -480,6 +483,7 @@ func TestAccServerProxy_import(t *testing.T)     { accTest(t, proxyType, testSet
 func TestAccServerProxy_disappears(t *testing.T) { accTest(t, proxyType, testSettingDisappears) }
 func TestAccServerProxy_destroy(t *testing.T)    { accTest(t, proxyType, testSettingDestroy) }
 func TestAccServerProxy_validation(t *testing.T) { accTest(t, proxyType, testSettingValidation) }
+func TestAccServerProxy_noDeploy(t *testing.T)   { accNoDeployTest(t, proxyType) }
 
 func TestServerProxy_basic(t *testing.T)      { emulatorTest(t, proxyType, testSettingBasic) }
 func TestServerProxy_update(t *testing.T)     { emulatorTest(t, proxyType, testSettingUpdate) }
@@ -490,6 +494,7 @@ func TestServerProxy_destroy(t *testing.T)    { emulatorTest(t, proxyType, testS
 func TestServerProxy_validation(t *testing.T) {
 	emulatorRejectTest(t, proxyType, testSettingValidation)
 }
+func TestServerProxy_noDeploy(t *testing.T) { emulatorNoDeployTest(t, proxyType) }
 
 // TestSettings_replace: only a new server replaces a setting resource.
 func TestSettings_replace(t *testing.T) {
@@ -498,15 +503,16 @@ func TestSettings_replace(t *testing.T) {
 	}
 }
 
-// TestSettings_schema: secrets are Sensitive with a write-only pair; the attributes are the fields
-// that the provider sends (client.ServerSettingFields).
+// TestSettings_schema: secrets are Sensitive with a write-only pair, the proxy configuration is
+// Sensitive without one; the attributes are the fields that the provider sends
+// (client.ServerSettingFields, and the proxy configuration with its own PUT).
 func TestSettings_schema(t *testing.T) {
 	for _, s := range allSettingTypes {
 		sch := acctest.ResourceSchema(t, s.newResource())
 		var fields []string
 		for name, attr := range sch.Attributes {
 			isPair := strings.HasSuffix(name, "_wo") || strings.HasSuffix(name, "_wo_version")
-			secret := strings.HasSuffix(name, "_wo") || sch.Attributes[name+"_wo"] != nil
+			secret := strings.HasSuffix(name, "_wo") || sch.Attributes[name+"_wo"] != nil || (s.path == "proxy" && name == "configuration")
 			if got := attr.IsSensitive(); got != secret {
 				t.Errorf("%s.%s: Sensitive = %t, want %t", s.name, name, got, secret)
 			}
@@ -518,6 +524,9 @@ func TestSettings_schema(t *testing.T) {
 			}
 		}
 		want := slices.Clone(client.ServerSettingFields[s.path])
+		if s.path == "proxy" {
+			want = append(want, "configuration")
+		}
 		sort.Strings(fields)
 		sort.Strings(want)
 		if !slices.Equal(fields, want) {

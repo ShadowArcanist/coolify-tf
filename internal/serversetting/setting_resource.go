@@ -70,6 +70,11 @@ type settingField struct {
 	// minimum is the first Coolify version with the field, when it is newer than the setting's
 	// ("" for none): a configured value fails at plan time on an older instance.
 	minimum string
+	// configuration: the raw proxy configuration. It is saved alone with PUT
+	// /servers/{uuid}/proxy/configuration (deploy ability), not with the PATCH. GET returns it only
+	// to tokens with read:sensitive, so the attribute is Sensitive, Optional and Computed, and the
+	// state keeps its value when GET leaves it out.
+	configuration bool
 }
 
 var (
@@ -106,6 +111,11 @@ func (r *settingResource) schema() schema.Schema {
 			f.description += " Needs Coolify v" + f.minimum + " or newer."
 		}
 		switch {
+		case f.configuration:
+			attrs[f.name] = schema.StringAttribute{
+				MarkdownDescription: f.description, Optional: true, Computed: true, Sensitive: true, Validators: f.strings,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			}
 		case f.secret:
 			for name, a := range secretAttributes(f.name, f.description, f.strings) {
 				attrs[name] = a
@@ -281,6 +291,9 @@ func (r *settingResource) fieldsToSend(ctx context.Context, config tfsdk.Config,
 	creating := current != nil
 	out := map[string]any{}
 	for _, f := range r.kind.fields {
+		if f.configuration {
+			continue // configurationToSend
+		}
 		if f.secret {
 			v, d := common.SecretToSend(ctx, config, f.name, plan.Str(f.name), state.Str(f.name), plan.Int64(f.name+"_wo_version"), state.Int64(f.name+"_wo_version"), creating)
 			diags.Append(d...)
@@ -305,6 +318,38 @@ func (r *settingResource) fieldsToSend(ctx context.Context, config tfsdk.Config,
 	return out
 }
 
+// configurationToSend returns the proxy configuration to save, or nil: on create (current is the
+// GET answer) when it is configured and Coolify does not return the same, on update when it changed.
+func (r *settingResource) configurationToSend(plan, state common.Values, current client.ServerSetting) *string {
+	for _, f := range r.kind.fields {
+		if !f.configuration {
+			continue
+		}
+		pv := plan.Str(f.name)
+		if pv.IsNull() || pv.IsUnknown() {
+			return nil
+		}
+		v := pv.ValueString()
+		if current != nil {
+			if api, ok := current[f.name].(string); ok && api == v {
+				return nil
+			}
+		} else if state.Str(f.name).Equal(pv) {
+			return nil
+		}
+		return &v
+	}
+	return nil
+}
+
+// saveConfiguration saves the configuration when there is one to send; otherwise it returns setting.
+func (r *settingResource) saveConfiguration(ctx context.Context, serverUUID string, configuration *string, setting client.ServerSetting) (client.ServerSetting, error) {
+	if configuration == nil {
+		return setting, nil
+	}
+	return r.client.SaveServerProxyConfiguration(ctx, serverUUID, *configuration)
+}
+
 // stateFrom maps the GET or PATCH answer to the state. Hidden fields, secrets and the server come
 // from prior (the plan or the state).
 func (r *settingResource) stateFrom(api client.ServerSetting, prior common.Values, diags *diag.Diagnostics) types.Object {
@@ -318,7 +363,20 @@ func (r *settingResource) stateFrom(api client.ServerSetting, prior common.Value
 			m[f.name] = prior.Str(f.name)
 			continue
 		}
-		v := api[f.name]
+		v, returned := api[f.name]
+		if f.configuration {
+			s, _ := v.(string)
+			p := prior.Str(f.name)
+			switch {
+			case returned && s != "":
+				m[f.name] = types.StringValue(s)
+			case returned || p.IsUnknown():
+				m[f.name] = types.StringNull()
+			default:
+				m[f.name] = p // not returned without read:sensitive
+			}
+			continue
+		}
 		switch f.typ {
 		case boolField:
 			b, ok := v.(bool)
@@ -371,12 +429,17 @@ func (r *settingResource) Create(ctx context.Context, req resource.CreateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	configuration := r.configurationToSend(plan, common.Values{}, current)
 	if len(fields) > 0 {
 		// The setting existed before, so a failed PATCH leaves nothing that Terraform must track.
 		if current, err = r.client.UpdateServerSetting(ctx, serverUUID, r.kind.path, fields); err != nil {
 			resp.Diagnostics.AddError("Error changing "+r.kind.title, err.Error())
 			return
 		}
+	}
+	if current, err = r.saveConfiguration(ctx, serverUUID, configuration, current); err != nil {
+		resp.Diagnostics.AddError("Error saving the proxy configuration", err.Error())
+		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, r.stateFrom(current, plan, &resp.Diagnostics))...)
 }
@@ -412,15 +475,21 @@ func (r *settingResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 	serverUUID := plan.Str("server_uuid").ValueString()
+	configuration := r.configurationToSend(plan, state, nil)
 	var setting client.ServerSetting
 	var err error
-	if len(fields) > 0 {
+	switch {
+	case len(fields) > 0:
 		setting, err = r.client.UpdateServerSetting(ctx, serverUUID, r.kind.path, fields)
-	} else {
+	case configuration == nil:
 		setting, err = r.client.GetServerSetting(ctx, serverUUID, r.kind.path) // e.g. only a write-only version went back
 	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error changing "+r.kind.title, err.Error())
+		return
+	}
+	if setting, err = r.saveConfiguration(ctx, serverUUID, configuration, setting); err != nil {
+		resp.Diagnostics.AddError("Error saving the proxy configuration", err.Error())
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, r.stateFrom(setting, plan, &resp.Diagnostics))...)

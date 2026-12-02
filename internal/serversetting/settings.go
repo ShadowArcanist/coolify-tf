@@ -170,8 +170,8 @@ var cloudflareTunnel = settingKind{
 var proxy = settingKind{
 	name: "proxy", path: "proxy", title: "proxy settings",
 	description: "When the server is reachable, Coolify writes a change of the redirect, the error page or the certificate resolver to the proxy " +
-		"configuration on the server at once. The proxy type is `proxy_type` of `coolify_server`; starting, stopping and restarting the proxy " +
-		"are not part of the provider.",
+		"configuration on the server at once. The proxy type is `proxy_type` of `coolify_server`; the `coolify_restart_proxy` action restarts " +
+		"the proxy. Setting `configuration` needs a token with the `deploy` permission.",
 	fields: []settingField{
 		boolean("redirect_enabled", "Whether Coolify writes the catch-all rule of the proxy for requests to unknown hosts: to `redirect_url`, else to the error page. Off removes the rule, so you can write your own."),
 		{name: "redirect_url", typ: stringField, nullAs: []string{""},
@@ -186,6 +186,17 @@ var proxy = settingKind{
 			description: "Traefik certificate resolver of the HTTPS routers that Coolify makes, e.g. `letsencrypt`. `\"none\"` (or `\"\"`) uses no " +
 				"resolver: your own certificates. Redeploy the resources to apply a change.",
 			strings: []validator.String{common.Trimmed(), stringvalidator.LengthAtMost(255), pattern(`^[A-Za-z0-9_-]*$`, "may only contain letters, numbers, _ and -")}},
+		{name: "configuration", typ: stringField, configuration: true,
+			description: "The raw proxy configuration: the Docker Compose file (`docker-compose.yml`) of the proxy. Coolify writes it to the server " +
+				"at once (`/data/coolify/proxy`, the old file goes to `backups`), and the proxy uses it at its next start: restart it with the " +
+				"`coolify_restart_proxy` action. Needs a token with the `deploy` permission and a server that Coolify validated. Coolify refuses " +
+				"invalid YAML, invalid `ports` and, except on Docker Swarm, a `traefik` or `caddy` service whose `container_name` is not `coolify-proxy`. " +
+				"Without it Coolify keeps its own configuration (it makes one when it starts the proxy the first time). Coolify returns it only " +
+				"to tokens with `read:sensitive`: then a change outside Terraform shows in the plan; without, the state keeps the last value. " +
+				"Coolify drops it when `proxy_type` of `coolify_server` changes, and makes a new default at the next start when it has no " +
+				"service for the server's proxy type. Destroying the resource keeps it.",
+			strings: []validator.String{stringvalidator.LengthAtLeast(1),
+				pattern(`[^ \t\n\r\x00\x0B]`, "must contain more than white space")}},
 	},
 }
 

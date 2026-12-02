@@ -3,12 +3,12 @@
 page_title: "coolify_server_proxy Resource - coolify"
 subcategory: ""
 description: |-
-  The proxy settings of a server. When the server is reachable, Coolify writes a change of the redirect, the error page or the certificate resolver to the proxy configuration on the server at once. The proxy type is proxy_type of coolify_server; starting, stopping and restarting the proxy are not part of the provider. Every server has these settings: creating the resource changes the configured attributes; the others are read, not managed. Destroying it only removes it from the Terraform state: Coolify keeps the settings. Import it with the server uuid.
+  The proxy settings of a server. When the server is reachable, Coolify writes a change of the redirect, the error page or the certificate resolver to the proxy configuration on the server at once. The proxy type is proxy_type of coolify_server; the coolify_restart_proxy action restarts the proxy. Setting configuration needs a token with the deploy permission. Every server has these settings: creating the resource changes the configured attributes; the others are read, not managed. Destroying it only removes it from the Terraform state: Coolify keeps the settings. Import it with the server uuid.
 ---
 
 # coolify_server_proxy (Resource)
 
-The proxy settings of a server. When the server is reachable, Coolify writes a change of the redirect, the error page or the certificate resolver to the proxy configuration on the server at once. The proxy type is `proxy_type` of `coolify_server`; starting, stopping and restarting the proxy are not part of the provider. Every server has these settings: creating the resource changes the configured attributes; the others are read, not managed. Destroying it only removes it from the Terraform state: Coolify keeps the settings. Import it with the server uuid.
+The proxy settings of a server. When the server is reachable, Coolify writes a change of the redirect, the error page or the certificate resolver to the proxy configuration on the server at once. The proxy type is `proxy_type` of `coolify_server`; the `coolify_restart_proxy` action restarts the proxy. Setting `configuration` needs a token with the `deploy` permission. Every server has these settings: creating the resource changes the configured attributes; the others are read, not managed. Destroying it only removes it from the Terraform state: Coolify keeps the settings. Import it with the server uuid.
 
 ## Example Usage
 
@@ -19,6 +19,10 @@ resource "coolify_server_proxy" "example" {
   redirect_enabled             = true
   redirect_url                 = "https://www.example.com"
   traefik_certificate_resolver = "letsencrypt"
+
+  # Your own docker-compose.yml of the proxy (needs a token with the deploy permission). The proxy
+  # uses it at its next restart: see the coolify_restart_proxy action.
+  # configuration = file("${path.module}/proxy/docker-compose.yml")
 }
 ```
 
@@ -31,6 +35,7 @@ resource "coolify_server_proxy" "example" {
 
 ### Optional
 
+- `configuration` (String, Sensitive) The raw proxy configuration: the Docker Compose file (`docker-compose.yml`) of the proxy. Coolify writes it to the server at once (`/data/coolify/proxy`, the old file goes to `backups`), and the proxy uses it at its next start: restart it with the `coolify_restart_proxy` action. Needs a token with the `deploy` permission and a server that Coolify validated. Coolify refuses invalid YAML, invalid `ports` and, except on Docker Swarm, a `traefik` or `caddy` service whose `container_name` is not `coolify-proxy`. Without it Coolify keeps its own configuration (it makes one when it starts the proxy the first time). Coolify returns it only to tokens with `read:sensitive`: then a change outside Terraform shows in the plan; without, the state keeps the last value. Coolify drops it when `proxy_type` of `coolify_server` changes, and makes a new default at the next start when it has no service for the server's proxy type. Destroying the resource keeps it.
 - `generate_exact_labels` (Boolean) Give containers labels only for the proxy that the server runs (Traefik or Caddy), not for both.
 - `proxy_error_page` (String) HTML page that the proxy shows for unknown hosts (without `redirect_url`) and for resources in maintenance mode, up to 1 MiB. `""` restores Coolify's page. Coolify trims it: use `chomp()` or `trimspace()` on a file.
 - `redirect_enabled` (Boolean) Whether Coolify writes the catch-all rule of the proxy for requests to unknown hosts: to `redirect_url`, else to the error page. Off removes the rule, so you can write your own.
