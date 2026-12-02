@@ -521,7 +521,7 @@ func serviceState(ctx context.Context, s *client.Service, prior serviceModel, di
 
 var _ resource.ResourceWithMoveState = &serviceResource{}
 
-// MoveState takes the service from the community providers (`moved {}` blocks, docs-src/internal/plan/13-migration.md).
+// MoveState takes the service from the community providers (`moved {}` blocks, docs-src/internal/migration.md).
 func (r *serviceResource) MoveState(ctx context.Context) []resource.StateMover {
 	placement := map[string]string{"uuid": "uuid", "project_uuid": "project_uuid", "environment_uuid": "environment_uuid", "server_uuid": "server_uuid"}
 	destination := map[string]string{"destination_uuid": "destination_uuid"}

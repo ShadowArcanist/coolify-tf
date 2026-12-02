@@ -457,7 +457,7 @@ func (r *databaseResource) ImportState(ctx context.Context, req resource.ImportS
 
 var _ resource.ResourceWithMoveState = &databaseResource{}
 
-// MoveState takes the database from the community providers (`moved {}` blocks, docs-src/internal/plan/13-migration.md).
+// MoveState takes the database from the community providers (`moved {}` blocks, docs-src/internal/migration.md).
 func (r *databaseResource) MoveState(ctx context.Context) []resource.StateMover {
 	placement := map[string]string{"uuid": "uuid", "project_uuid": "project_uuid", "environment_uuid": "environment_uuid", "server_uuid": "server_uuid"}
 	destination := map[string]string{"destination_uuid": "destination_uuid"}

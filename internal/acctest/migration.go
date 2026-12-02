@@ -25,7 +25,7 @@ import (
 const EnvTestMigration = "COOLIFY_TEST_MIGRATION"
 
 // LegacyProviderVersion is the coolify-terraform release that the migration tests move from (a
-// Registry version, chosen 2026-12-01; the schemas in docs-src/internal/plan/13-migration.md were read at it).
+// Registry version, chosen 2026-12-01; the schemas in docs-src/internal/migration.md were read at it).
 const LegacyProviderVersion = "0.1.37"
 
 // RequireMigration skips a migration test unless EnvTestMigration is 1.

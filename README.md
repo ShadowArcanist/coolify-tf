@@ -13,7 +13,7 @@ Status: in testing, not published yet. Supports Coolify v4.5.1 to v4.7.10 (the A
 | [coolify.io/docs/terraform](https://coolify.io/docs/terraform/what-is-the-terraform-provider) | The Terraform documentation for Coolify users. |
 | [`docs/`](docs/) | The generated reference and guides, as the Terraform Registry shows them (do not edit by hand). |
 | [`docs-src/public/`](docs-src/README.md) | The sources of the guides. |
-| [`docs-src/internal/`](docs-src/internal/README.md) | Team docs: how to build and test, the work plan, the release process, decisions. |
+| [`docs-src/internal/`](docs-src/internal/README.md) | Team docs: how to build and test, what the tests prove, how to release, what is still open. |
 | [`AGENTS.md`](AGENTS.md) and `internal/<package>/AGENTS.md` | Rules, tests and the Coolify API facts, for the team and its agents. |
 
 ## Report a bug

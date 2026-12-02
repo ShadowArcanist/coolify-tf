@@ -565,7 +565,7 @@ func s3StorageToModel(s *client.S3Storage, prior s3StorageResourceModel) s3Stora
 
 var _ resource.ResourceWithMoveState = &s3StorageResource{}
 
-// MoveState takes the S3 storage from the community providers (`moved {}` blocks, docs-src/internal/plan/13-migration.md).
+// MoveState takes the S3 storage from the community providers (`moved {}` blocks, docs-src/internal/migration.md).
 func (r *s3StorageResource) MoveState(ctx context.Context) []resource.StateMover {
 	return common.MoveFrom(
 		common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_s3_storage", Copy: map[string]string{"uuid": "uuid"}},

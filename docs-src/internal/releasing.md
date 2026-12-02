@@ -1,8 +1,7 @@
 # Versions and releases (team only)
 
 How the provider gets a version and a release. It follows the release process of the Coolify CLI.
-The setup in GitHub and the Registry before the first release is in
-[`plan/11-release.md`](plan/11-release.md).
+Before the first release, do the one-time setup at the end of this page.
 
 ## Version numbers
 
@@ -61,5 +60,45 @@ So a broken release configuration fails on `main`, not at a tag. The `release` j
 
 Releases come only from `main`. Unlike the CLI, the provider has no twice-daily builds of a
 `vN.x` branch: the Terraform Registry lists every GitHub release as a version, so automatic
-builds would fill the version list. Pre-releases for a coming Coolify version are a proposal in
-[`plan/11-release.md`](plan/11-release.md) ("Pre-releases for coming Coolify versions").
+builds would fill the version list. Pre-releases for a coming Coolify version are a decision to
+make ([open-items.md](open-items.md)).
+
+## One-time setup (at the move to coollabsio)
+
+Nothing is published before the provider moves to the coollabsio organization. The address
+is already `registry.terraform.io/coollabsio/coolify` (`main.go`), and the Go module is
+`github.com/coollabsio/coolify-terraform`, so states and configurations need no change after
+the move.
+
+1. **The repository.** The Terraform Registry publishes a provider from a public GitHub
+   repository named `terraform-provider-<name>`, under the namespace of its owner: move the code
+   to `coollabsio/terraform-provider-coolify`. Then change the links that name the old
+   repository (`git grep coolify-tf`, for example the security link in
+   `.github/ISSUE_TEMPLATE/config.yml`).
+2. **The `release` environment** (Settings > Environments) with the secrets `GPG_PRIVATE_KEY`
+   (the private key, ASCII-armored) and `PASSPHRASE`. Allow only the tags `v*`, and add required
+   reviewers. Secrets do not move with a repository: add them in the new one.
+3. **The GPG key: RSA, 4096 bits.** The Terraform Registry requires a GPG signature of every
+   release and takes RSA or DSA keys, not ECC (ed25519). Keyless signing (Sigstore) is not
+   accepted there, because `terraform init` checks only GPG; the release has keyless build
+   provenance attestations on top. Upload the public key to the Registry namespace (User
+   Settings > Signing Keys).
+
+   ```sh
+   gpg --full-generate-key                       # RSA and RSA, 4096 bits, a passphrase
+   gpg --armor --export-secret-keys <KEY_ID>     # GPG_PRIVATE_KEY
+   gpg --armor --export <KEY_ID>                 # the public key for the Registry
+   ```
+
+4. **Rulesets:** for `main`, block force pushes and deletion; for the tags `v*`, only admins
+   create them, and nobody updates or deletes them.
+5. **Repository settings:** turn on private vulnerability reporting (`SECURITY.md` relies on it),
+   and stop pull requests from outside the team (`CONTRIBUTING.md`).
+6. **The first release:** `scripts/release.sh 0.1.0-beta.1` (a pre-release first, so only users
+   who name that version get it). Then add the provider in the Terraform Registry; it reads every
+   later release on its own.
+7. **The OpenTofu Registry:** submit the provider once with the "Submit new provider" issue form
+   of `github.com/opentofu/registry` (check the current process). OpenTofu reads
+   `coollabsio/coolify` only from there, and Pulumi reads from it by default.
+8. **The Coolify docs:** merge the Terraform section (generated from `docs/`) and remove "not
+   published yet" from its OpenTofu page.

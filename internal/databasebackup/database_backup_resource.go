@@ -455,7 +455,7 @@ func (r *databaseBackupResource) ImportState(ctx context.Context, req resource.I
 
 var _ resource.ResourceWithMoveState = &databaseBackupResource{}
 
-// MoveState takes the backup from the community providers (`moved {}` blocks, docs-src/internal/plan/13-migration.md).
+// MoveState takes the backup from the community providers (`moved {}` blocks, docs-src/internal/migration.md).
 func (r *databaseBackupResource) MoveState(ctx context.Context) []resource.StateMover {
 	return common.MoveFrom(
 		common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_database_backup", Copy: map[string]string{"uuid": "uuid", "database_uuid": "database_uuid"}},

@@ -1,16 +1,16 @@
-# 13 Migration from the community providers
+# Migration from the community providers (team only)
 
-Agreed with the user (2026-12-01): users of the community providers can switch with `moved {}`
-blocks (Terraform >= 1.8 moves between resource types of different providers when the target
-resource implements `resource.ResourceWithMoveState`). Our names stay Coolify-native. Plus a
-migration guide in `docs/guides/` (tfplugindocs renders `docs-src/public/guides/*.md.tmpl`).
+Users of the community providers switch with `moved {}` blocks: Terraform >= 1.8 moves state
+between resource types of different providers when the target resource implements
+`resource.ResourceWithMoveState`. Our resource names stay Coolify-native.
 
-**Done (2026-12-01):** `MoveState` on every resource with a community counterpart, the guide
-(`docs/guides/migrate-from-community-providers.md`) and the end-to-end test
-`TestAccProject_migration` (skips unless `COOLIFY_TEST_MIGRATION=1`). Facts in `internal/common/AGENTS.md`
-"Migration from the community providers". CI runs the end-to-end test in the `migration` job
-of `.github/workflows/ci.yaml`: a job of its own with no secrets and its own throwaway Coolify,
-because it runs a third-party provider (agreed with the user 2026-12-01).
+- Code: `MoveState` on every resource with a community counterpart (`common.MoveFrom`,
+  `internal/common/move.go`). Facts: `internal/common/AGENTS.md` "Migration from the community
+  providers".
+- User guide: `docs-src/public/guides/migrate-from-community-providers.md.tmpl`.
+- Test: `TestAccProject_migration` (skips unless `COOLIFY_TEST_MIGRATION=1`). CI runs it in the
+  `migration` job: a job of its own with no secrets and its own throwaway Coolify, because it
+  runs a third-party provider from the Registry.
 
 ## The community providers (checked 2026-12-01)
 
@@ -53,21 +53,3 @@ coolify-terraform (`coolify_<type>` → ours):
 SierraJC (`coolify_<type>`): `project`, `server`, `private_key`, `service`, `postgresql_database`
 → `coolify_postgresql`, `mysql_database` → `coolify_mysql`, `application_envs` / `service_envs`
 (one resource for many variables) → one `coolify_<kind>_env` per variable (no move: import).
-
-## Work
-
-1. `MoveState` on every mapped resource: one `StateMover` per source (provider address + type),
-   reading the source's raw JSON state and copying only the identity attributes; unknown
-   sources answer nothing (the framework then tries the next mover).
-2. Tests with `terraform-plugin-testing`: a step with the source provider from the Registry
-   (`ExternalProviders`) creates the object, the next step uses our provider with a `moved {}`
-   block and expects no replace (plan check `ResourceActionUpdate` or `NoOp`).
-3. `docs/guides/migrate-from-community-providers.md`: the mapping table, `moved {}` examples,
-   what needs `removed {}` or an import, and the secrets the user must set again.
-
-## Coolify versions (next phase)
-
-The coolify-terraform provider supports Coolify 4.1 to 4.8 with checks per version, and has
-`database_influxdb` and `notification_ntfy`, which come from Coolify versions after v4.7.10.
-Supporting older and newer Coolify versions is the next phase after full coverage: decide with
-the user (minimum version, CI matrix, per-version emulator behaviour).

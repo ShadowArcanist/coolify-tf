@@ -15,4 +15,4 @@ You can still help:
 ## For the team
 
 Read [AGENTS.md](AGENTS.md) (rules, layout, tests, Coolify API facts) and the
-[internal docs](docs-src/internal/README.md) (work plan, release process) first.
+[internal docs](docs-src/internal/README.md) (development, testing, releasing) first.

@@ -6,7 +6,7 @@ Sentinel, image scanning, Cloudflare Tunnel, proxy).
 ## Server settings
 
 - `internal/serversetting`: `coolify_server_docker_cleanup`, `_log_drain`, `_sentinel`,
-  `_image_scanning`, `_cloudflare_tunnel`, `_proxy` (separate resources, decided with the user).
+  `_image_scanning`, `_cloudflare_tunnel`, `_proxy` (separate resources, decided 2026-12-01).
   `GET` (`read`) and `PATCH` (`write`) on `/servers/{uuid}/<setting>` ([routes/api.php#L178-L217](https://github.com/coollabsio/coolify/blob/v4.7.10/routes/api.php#L178-L217));
   `log-drains` and `sentinel` PATCH also need **`deploy`** (those tests skip unless
   `COOLIFY_TEST_DEPLOY=1`; `_noDeploy` tests prove the 403 in CI). Run and restart are actions; the proxy
@@ -33,7 +33,7 @@ Sentinel, image scanning, Cloudflare Tunnel, proxy).
   `[PARSER]`/`[MULTILINE_PARSER]`; since v4.7.7 the config also needs `[INPUT]` with `Name forward`
   ([ValidFluentBitConfig.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Rules/ValidFluentBitConfig.php)).
   422 "The logdrain custom config is not allowed: line N ...".
-- Proxy `configuration` (decided with the user 2026-12-02): the proxy's `docker-compose.yml`. Same route
+- Proxy `configuration` (decided 2026-12-02): the proxy's `docker-compose.yml`. Same route
   and code at v4.5.0 to v4.7.10, so no gate. `PUT /servers/{uuid}/proxy/configuration` (`write` route,
   the controller also needs **`deploy`**: 403 "Missing required permissions: deploy. Coolify applies the
   proxy configuration ...", checked first), only field `configuration` (required string); base64 is

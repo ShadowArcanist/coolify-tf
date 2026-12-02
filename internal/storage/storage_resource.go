@@ -614,7 +614,7 @@ func (r *storageResource) ImportState(ctx context.Context, req resource.ImportSt
 
 var _ resource.ResourceWithMoveState = &storageResource{}
 
-// MoveState takes the storage from the community providers (`moved {}` blocks, docs-src/internal/plan/13-migration.md).
+// MoveState takes the storage from the community providers (`moved {}` blocks, docs-src/internal/migration.md).
 func (r *storageResource) MoveState(ctx context.Context) []resource.StateMover {
 	src := common.MoveSource{
 		Provider: common.CoolifyTerraformProvider, Type: "coolify_storage", When: r.kind.parent,

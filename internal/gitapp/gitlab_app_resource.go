@@ -257,7 +257,7 @@ func (r *gitlabAppResource) ImportState(ctx context.Context, req resource.Import
 var _ resource.ResourceWithMoveState = &gitlabAppResource{}
 
 // MoveState takes the app from coolify-terraform's coolify_gitlab_app (`moved {}` blocks,
-// docs-src/internal/plan/13-migration.md): the numeric id.
+// docs-src/internal/migration.md): the numeric id.
 func (r *gitlabAppResource) MoveState(ctx context.Context) []resource.StateMover {
 	return common.MoveFrom(common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_gitlab_app",
 		Copy: map[string]string{"id": "id"}})

@@ -3,8 +3,9 @@
 Rules for AI agents (and humans) who write code in this repository: the official
 Terraform provider for [Coolify](https://coolify.io).
 
-What to build next, in which order, and what each part must handle:
-[`docs-src/internal/plan/README.md`](docs-src/internal/plan/README.md). Update it when you finish an item.
+The team docs (build, test, release, what is still open) start at
+[`docs-src/internal/README.md`](docs-src/internal/README.md). What is still open:
+[`docs-src/internal/open-items.md`](docs-src/internal/open-items.md); remove an item when you finish it.
 
 Each package under `internal/` has its own `AGENTS.md` with the facts of its area; read it when
 you work there. This file has the rules for all areas. Put the facts of a new resource in the
@@ -27,7 +28,7 @@ you work there. This file has the rules for all areas. Put the facts of a new re
   (`feat(server): add the coolify_server resource`), no body, no trailers. Scope: the resource
   without `coolify_` in kebab case (`project`, `private-key`, `project-environment`, `server`,
   `server-destination`) or the area (`client`, `provider`, `data-sources`, `emulator`, `api`, `acceptance`,
-  `workflows`, `agents`, `todo`, `readme`, `changelog`, `release`, `deps`, `tools`, `repo`). Every commit
+  `workflows`, `agents`, `docs`, `readme`, `changelog`, `release`, `deps`, `tools`, `repo`). Every commit
   must pass `go build ./...`.
 
 ## Stack
@@ -74,7 +75,9 @@ internal/fakeapis/           fake cloud (Hetzner, DigitalOcean, Vultr, Hostinger
 examples/                    examples used by the docs
 docs/                        generated, do not edit by hand (the Registry's layout)
 docs-src/public/guides/      guide templates for users (become docs/guides/ and the Coolify docs)
-docs-src/internal/           team docs: plan/ (work plan, release, decisions)
+docs-src/internal/           team docs: development, testing, releasing, Coolify versions, open items
+.changes/                    change files of the next release (scripts/change.sh)
+scripts/                     change.sh, release.sh
 .github/ISSUE_TEMPLATE/      bug report and feature request forms (outside PRs are not accepted)
 tools/                       pinned tools (tfplugindocs, golangci-lint)
 ```
@@ -110,7 +113,9 @@ The client sends `Authorization: Bearer <token>`, `Accept: application/json`,
    that needs another domain's config uses `internal/acctest` (put it there if it is missing).
    - `uuid`: Computed + `UseStateForUnknown()`.
    - Fields the API cannot change after create: `RequiresReplace()`.
-   - Secrets: `Sensitive: true`.
+   - Secrets: `Sensitive: true`. When Coolify hides a secret (without `read:sensitive`), keep it
+     from the plan or state, and add a write-only pair `<name>_wo` + `<name>_wo_version` like
+     `coolify_private_key`.
    - Create: POST, then save the plan with the new uuid in the state **before** the GET, then
      GET by uuid and set state from the GET (create returns only `{uuid}`). If the GET fails,
      Terraform keeps the resource (tainted) instead of leaving it in Coolify unknown.
@@ -404,9 +409,9 @@ The quirks of one area (routes, fields, answers, test needs) are in the `AGENTS.
 
 ### Coolify versions
 
-Decided with the user 2026-12-01: the minimum is v4.5 (from v4.5.1: an env var update on v4.5.0
+Decided 2026-12-01: the minimum is v4.5 (from v4.5.1: an env var update on v4.5.0
 clears the value when the request has none), CI tests the newest patch of each minor version.
-Facts from the controllers at v4.5.3, v4.6.0 and v4.7.10 are in docs-src/internal/plan/14-coolify-versions.md.
+Facts from the controllers at v4.5.3, v4.6.0 and v4.7.10 are in docs-src/internal/coolify-versions.md.
 
 - Configure reads `GET /version` once (plain text, `read` ability, cached in the client) and
   refuses a Coolify older than `client.MinimumVersion`. A version it cannot read is not checked.

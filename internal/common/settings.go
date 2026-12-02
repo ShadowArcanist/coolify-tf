@@ -373,7 +373,7 @@ func (r *settingsResource) ImportState(ctx context.Context, req resource.ImportS
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), r.spec.ID)...)
 }
 
-// MoveState takes the settings from coolify-terraform (`moved {}` blocks, docs-src/internal/plan/13-migration.md).
+// MoveState takes the settings from coolify-terraform (`moved {}` blocks, docs-src/internal/migration.md).
 // Coolify has exactly one of them, so the state needs only the fixed id.
 func (r *settingsResource) MoveState(ctx context.Context) []resource.StateMover {
 	if r.spec.MoveFrom == "" {

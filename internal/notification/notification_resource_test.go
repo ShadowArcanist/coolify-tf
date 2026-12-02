@@ -96,7 +96,7 @@ var (
 			{`smtp_from_name = " tfacc"`, `must not start or end with whitespace`},
 		},
 		refused: [2]string{`smtp_host = "localhost"`, `The SMTP host points to a local or private address`},
-		// Coolify before v4.7 does not check the SMTP host (versions research, docs-src/internal/plan/14).
+		// Coolify before v4.7 does not check the SMTP host (versions research, docs-src/internal/coolify-versions.md).
 		refusedSince: "4.7.0",
 	}
 	// covers: coolify_notification_discord.discord_enabled, coolify_notification_discord.discord_webhook_url,

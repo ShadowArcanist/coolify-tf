@@ -6,7 +6,7 @@ fixed). This folder holds the hand-written sources:
 | Folder | For |
 |---|---|
 | [`public/`](public/) | Users: the guides. They become `docs/guides/` and the Coolify docs. Keep this folder to templates only: the docs tool copies every file in it to `docs/`. |
-| [`internal/`](internal/README.md) | The Coolify team: the work plan, the release process, decisions. |
+| [`internal/`](internal/README.md) | The Coolify team: development, testing, releasing, Coolify versions, open items. |
 
 ## `public/`: pages for users (source)
 
@@ -19,7 +19,7 @@ Do not edit `docs/` by hand: change the schema descriptions, `examples/` or the 
 then run `go generate ./...`.
 
 Rules for these pages: ASD-STE100 Simplified Technical English, short sentences, examples that
-work as they are, no internal details (tests, CI, the work plan: those go in `internal/`).
+work as they are, no internal details (tests, CI, releases: those go in `internal/`).
 
 | Guide | For |
 |---|---|

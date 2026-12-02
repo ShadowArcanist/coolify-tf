@@ -545,7 +545,7 @@ func (r *applicationResource) ValidateConfig(ctx context.Context, req resource.V
 // (bootstrap/helpers/api.php at v4.5.3).
 var portMappingsV45 = regexp.MustCompile(`^(\d+:\d+)(,\d+:\d+)*$`)
 
-// versionedAttributes need a newer Coolify than client.MinimumVersion (docs-src/internal/plan/14-coolify-versions.md).
+// versionedAttributes need a newer Coolify than client.MinimumVersion (docs-src/internal/coolify-versions.md).
 var versionedAttributes = []common.VersionedAttribute{
 	{Name: "gitea_app", Minimum: "4.7.0"},
 	{Name: "git_https_username", Minimum: "4.6.0"},
@@ -1144,7 +1144,7 @@ func (staticPort) PlanModifyString(ctx context.Context, req planmodifier.StringR
 var _ resource.ResourceWithMoveState = &applicationResource{}
 
 // MoveState takes the application from the community providers (`moved {}` blocks,
-// docs-src/internal/plan/13-migration.md). coolify-terraform has one type per source; the source block comes from
+// docs-src/internal/migration.md). coolify-terraform has one type per source; the source block comes from
 // the configuration, like after an import.
 func (r *applicationResource) MoveState(ctx context.Context) []resource.StateMover {
 	placement := map[string]string{"uuid": "uuid", "project_uuid": "project_uuid", "environment_uuid": "environment_uuid", "server_uuid": "server_uuid"}
