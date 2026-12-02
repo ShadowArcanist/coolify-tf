@@ -10,7 +10,9 @@ import (
 )
 
 // The operations that the provider's actions run: deploy (DeployController.php), start, stop and
-// restart (ApplicationsController, ServicesController, DatabasesController action_*), and the
+// restart (ApplicationsController, ServicesController, DatabasesController action_*, and of one
+// container of a service ServiceApplicationsController action_*, ServiceDatabasesController
+// start, restart, stop), and the
 // validations of servers, S3 storages and cloud tokens. The emulator runs nothing: a deployment
 // moves from queued to in_progress to finished (or failed, see FailDeployments) with each GET, and services and
 // databases only remember whether they run.
@@ -22,6 +24,7 @@ type emulatedDeployment struct {
 
 var (
 	emulatorResourceOperationRoute = regexp.MustCompile(`^/(applications|services|databases)/([^/]+)/(start|stop|restart)$`)
+	emulatorContainerOperation     = regexp.MustCompile(`^/services/([^/]+)/(applications|databases)/([^/]+)/(start|stop|restart)$`)
 	emulatorValidateRoute          = regexp.MustCompile(`^/(servers|s3-storages|cloud-tokens)/([^/]+)/validate$`)
 	emulatorExecuteTaskRoute       = regexp.MustCompile(`^/(applications|services)/([^/]+)/scheduled-tasks/([^/]+)/execute$`)
 	emulatorStorageBackupRunRoute  = regexp.MustCompile(`^/(applications|services|databases)/([^/]+)/storages/([^/]+)/backups/run$`)
@@ -85,6 +88,14 @@ func (f *Emulator) routeActions(w http.ResponseWriter, r *http.Request, path str
 			return true
 		}
 		f.resourceOperation(w, r, m[1], m[2], m[3])
+		return true
+	}
+	if m := emulatorContainerOperation.FindStringSubmatch(path); m != nil && r.Method == http.MethodPost {
+		// routes/api.php#L465-L467 and #L476-L478: api.ability:deploy.
+		if f.deployForbidden(w) {
+			return true
+		}
+		f.containerOperation(w, r, m[1], m[2], m[3], m[4])
 		return true
 	}
 	if m := emulatorValidateRoute.FindStringSubmatch(path); m != nil && r.Method == http.MethodPost {
@@ -301,6 +312,44 @@ func (f *Emulator) resourceOperation(w http.ResponseWriter, r *http.Request, kin
 	f.running[uuid] = operation != "stop"
 	f.operation(operation, kind, uuid, options...)
 	words := map[string]string{"start": "starting", "stop": "stopping", "restart": "restarting"}
+	writeJSON(w, http.StatusOK, map[string]any{"message": name + " " + words[operation] + " request queued."})
+}
+
+// containerOperation copies ServiceApplicationsController::action_start, action_restart and
+// action_stop (#L581, #L647, #L710) and ServiceDatabasesController::start, restart and stop
+// (#L443, #L479, #L511 with resolveDatabaseRequest #L524). Coolify queues the job and answers at
+// once; the emulator sets the status at once: StopServiceApplication writes exited, the status
+// check of the server writes running:unknown (ContainerStatusAggregator::containerStatus, a
+// container without a health check) after a start or restart.
+func (f *Emulator) containerOperation(w http.ResponseWriter, r *http.Request, serviceUUID, kind, uuid, operation string) {
+	s, ok := f.services[serviceUUID]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Service not found."})
+		return
+	}
+	name := map[string]string{"applications": "Service application", "databases": "Service database"}[kind]
+	names := f.containerNames(s, kind)
+	i := slices.IndexFunc(names, func(n string) bool { return s.UUID+"-"+n == uuid })
+	if i < 0 {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": name + " not found."})
+		return
+	}
+	options := []string{}
+	if operation == "start" { // only start reads options: latest and force
+		q := r.URL.Query()
+		for _, option := range []string{"force", "latest"} {
+			if v := q.Get(option); v != "" {
+				options = append(options, option+"="+v)
+			}
+		}
+	}
+	f.operation(operation, "services/"+serviceUUID+"/"+kind, uuid, options...)
+	status := "running:unknown"
+	if operation == "stop" {
+		status = "exited"
+	}
+	f.containerSettings(s, kind, names[i])["status"] = status
+	words := map[string]string{"start": "deploy", "stop": "stop", "restart": "restart"}
 	writeJSON(w, http.StatusOK, map[string]any{"message": name + " " + words[operation] + " request queued."})
 }
 
