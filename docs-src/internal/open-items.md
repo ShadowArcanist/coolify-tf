@@ -10,11 +10,9 @@ is done, and keep the facts in the `AGENTS.md` of its package.
 |---|---|
 | `coolify_server`: `ssh_host_key` (create only, v4.7: the host key that Coolify trusts at the first connection) and `is_terminal_enabled` (update, every version; not in the spec, so it needs a `client.SpecMissingFields` entry) | Not managed (`internal/server/AGENTS.md`). `is_build_server` is deprecated: `server_role` replaces it. A change of `ssh_host_key` cannot be an update: decide between a replace and the host key reset. |
 | `coolify_server` destroy: `remove_ssh_key` (query of the delete, v4.7) | Removes Coolify's public key from `~/.ssh/authorized_keys` on the server before the delete. An opt-in destroy attribute, like the delete options of applications. |
-| `coolify_service_application`: `noindex_domains` of `PATCH /services/{uuid}/applications/{app_uuid}` (every version) | Not sent. `url` stays out: `coolify_service.urls` owns it, and two owners would fight. |
-| `coolify_deploy`: `cancel_previous` (`none`, `queued`, `building`; v4.7) | Cancels older deployments of the same application before this one. |
-| DNS records: `delete_record = false` on destroy (v4.6) | Today a destroy always lets Coolify delete the record at Cloudflare (when Coolify created it and nothing else uses it). |
+| DNS records: keep the Cloudflare record on destroy | Coolify's `delete_record` (v4.6) cannot do it in a Terraform run: the release answers 422 while the parent uses the hostname, and Coolify deletes the record itself on a domain removal or a parent delete (`internal/dns/AGENTS.md`). Needs a Coolify option on those paths. |
 | `coolify_application`: change an existing application to `dockercompose` | Coolify loads the compose file only on create or deploy. |
-| `coolify_database_backup`: `delete_s3` on destroy, and a data source | The destroy keeps the S3 copies (`internal/databasebackup/AGENTS.md`). |
+| `coolify_database_backup`: a data source | Only when users ask: the resource reads its backup from the list of its database. |
 | A server and its destination in one apply | The destination create fails with 400 "Server is not functional." until the server validation ends. Today: the `coolify_validate_server` action with `wait`. A `wait_for_validation` attribute on `coolify_server` would make it one step. |
 | Environment variables: the bulk endpoint (`PATCH .../envs/bulk`) as one resource for many variables | Only when users ask: one resource per variable works. |
 | More data sources: lists (`coolify_servers`, `coolify_projects`, `coolify_private_keys`), `coolify_version`, `coolify_s3_storage`, `coolify_tags` | Add one only when a resource or a real use case needs it. Name lookups list, filter by exact name and need exactly one match. |

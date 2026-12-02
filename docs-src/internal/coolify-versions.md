@@ -19,6 +19,7 @@ routes/api.php at the three tags (research 2026-12-01):
 | `coolify_application.git_https_username`, `git_https_password` (+ `_wo`) | 4.6 |
 | `coolify_application.is_auto_cancel_queued_deployments_enabled`, `is_auto_cancel_building_deployments_enabled`, `include_network_hosts_in_build`, `is_image_scan_enabled` | 4.7 |
 | `coolify_application.ports_mappings` other than `host:container[,...]` (IP, range, `/proto`) | 4.6 |
+| `coolify_deploy.cancel_previous = "queued"` or `"building"` | 4.7 (before: the query is ignored) |
 | `delete_backups = true` (application, databases, service) | 4.7 (before: ignored; a destroy always deletes the volume backups, never the database dumps) |
 | `coolify_integration_token`, `coolify_<kind>_dns`, `coolify_dns_zone`, `coolify_sync_dns_zones` | 4.6 |
 | `coolify_<kind>_secret_manager`, `coolify_<kind>_secret_manager_keys`, `coolify_import_secret_manager_keys` | 4.6 |
