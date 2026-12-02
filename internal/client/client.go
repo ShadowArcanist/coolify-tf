@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 // DevkitRunHeader groups recorded API calls of one test run in the devkit.
@@ -179,13 +181,23 @@ func checkJSON(body []byte, wantData bool) error {
 // roundTrip sends the request, sends it again after a 429, and returns the body of a 2xx answer.
 func (c *Client) roundTrip(ctx context.Context, timeout time.Duration, method, path string, payload []byte) ([]byte, error) {
 	for attempt := 1; ; attempt++ {
+		start := time.Now()
 		resp, respBody, err := c.send(ctx, timeout, method, path, payload)
+		// TF_LOG=DEBUG shows each request: method, path, status and time. Never the token or a
+		// body: both can hold secrets.
+		fields := map[string]any{"method": method, "path": path, "attempt": attempt, "duration_ms": time.Since(start).Milliseconds()}
 		if err != nil {
+			fields["error"] = err.Error()
+			tflog.Debug(ctx, "Coolify API request failed", fields)
 			return nil, err
 		}
+		fields["status"] = resp.StatusCode
+		tflog.Debug(ctx, "Coolify API request", fields)
 
 		if resp.StatusCode == http.StatusTooManyRequests && attempt < maxAttempts {
 			if wait, ok := retryWait(resp.Header.Get("Retry-After"), attempt); ok {
+				tflog.Info(ctx, "Coolify API rate limit: sending the request again", map[string]any{
+					"method": method, "path": path, "wait_ms": wait.Milliseconds()})
 				timer := time.NewTimer(wait)
 				select {
 				case <-ctx.Done():

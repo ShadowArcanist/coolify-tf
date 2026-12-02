@@ -1,9 +1,12 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"github.com/hashicorp/terraform-plugin-log/tflogtest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -678,5 +681,39 @@ func TestWaitForCloudServerDeletes(t *testing.T) {
 	}
 	if err := c.WaitForCloudServerDeletes(t.Context(), "token"); err != nil || time.Since(start) < 190*time.Millisecond {
 		t.Fatalf("same token: waited %v, err %v", time.Since(start), err)
+	}
+}
+
+// TestClient_logsRequests: TF_LOG=DEBUG shows each request with method, path and status, and no
+// log line has the token or a body.
+func TestClient_logsRequests(t *testing.T) {
+	const token = "7|LogTestSecretToken"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"uuid":"p1","name":"secret-body-value"}`))
+	}))
+	t.Cleanup(srv.Close)
+	c, err := New(Config{Endpoint: srv.URL + "/api/v1", Token: token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	ctx := tflogtest.RootLogger(t.Context(), &out)
+	if _, err := c.GetProject(ctx, "p1"); err != nil {
+		t.Fatal(err)
+	}
+	lines, err := tflogtest.MultilineJSONDecode(&out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lines) != 1 || lines[0]["@message"] != "Coolify API request" || lines[0]["method"] != "GET" ||
+		lines[0]["path"] != "/projects/p1" || lines[0]["status"] != float64(200) {
+		t.Errorf("log lines = %v, want one GET /projects/p1 with status 200", lines)
+	}
+	for _, line := range lines {
+		for k, v := range line {
+			if s := fmt.Sprint(v); strings.Contains(s, "LogTestSecretToken") || strings.Contains(s, "secret-body-value") {
+				t.Errorf("log field %s has a secret: %s", k, s)
+			}
+		}
 	}
 }
