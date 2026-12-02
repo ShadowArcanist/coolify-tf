@@ -3,12 +3,12 @@
 page_title: "coolify_project_environment_env Resource - coolify"
 subcategory: ""
 description: |-
-  A shared environment variable of a environment in Coolify. Resources use it as {{environment.KEY}} in their variables. Changing it does not restart anything: redeploy in Coolify to use it.
+  A shared environment variable of an environment in Coolify. Resources use it as {{environment.KEY}} in their variables. Changing it does not restart anything: redeploy in Coolify to use it.
 ---
 
 # coolify_project_environment_env (Resource)
 
-A shared environment variable of a environment in Coolify. Resources use it as `{{environment.KEY}}` in their variables. Changing it does not restart anything: redeploy in Coolify to use it.
+A shared environment variable of an environment in Coolify. Resources use it as `{{environment.KEY}}` in their variables. Changing it does not restart anything: redeploy in Coolify to use it.
 
 ## Example Usage
 

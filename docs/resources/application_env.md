@@ -3,12 +3,12 @@
 page_title: "coolify_application_env Resource - coolify"
 subcategory: ""
 description: |-
-  An environment variable of a application in Coolify. Changing it does not restart anything: redeploy in Coolify to use it.
+  An environment variable of an application in Coolify. Changing it does not restart anything: redeploy in Coolify to use it.
 ---
 
 # coolify_application_env (Resource)
 
-An environment variable of a application in Coolify. Changing it does not restart anything: redeploy in Coolify to use it.
+An environment variable of an application in Coolify. Changing it does not restart anything: redeploy in Coolify to use it.
 
 ## Example Usage
 

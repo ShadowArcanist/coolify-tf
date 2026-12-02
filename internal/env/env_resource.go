@@ -182,9 +182,16 @@ func (r *envResource) schema() schema.Schema {
 			PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 		}
 	}
-	description := "An environment variable of a " + k.title + " in Coolify. Changing it does not restart anything: redeploy in Coolify to use it."
+	// "an application", "an environment", "a database".
+	owner := strings.TrimSuffix(k.title, " (shared)")
+	if strings.ContainsAny(owner[:1], "aeiou") {
+		owner = "an " + owner
+	} else {
+		owner = "a " + owner
+	}
+	description := "An environment variable of " + owner + " in Coolify. Changing it does not restart anything: redeploy in Coolify to use it."
 	if k.shared {
-		description = "A shared environment variable of a " + strings.TrimSuffix(k.title, " (shared)") + " in Coolify. Resources use it as `" +
+		description = "A shared environment variable of " + owner + " in Coolify. Resources use it as `" +
 			k.usage + "` in their variables. Changing it does not restart anything: redeploy in Coolify to use it."
 	}
 	return schema.Schema{MarkdownDescription: description, Attributes: attrs}
