@@ -35,7 +35,7 @@ jobs:
     steps:
       # The newest release, and the newest pre-release (beta, rc) when it is newer than that
       # release, each as {"version": tag, "commit": commit of the tag}. The pre-release run shows
-      # early what a coming Coolify version breaks (todo/14-coolify-versions.md).
+      # early what a coming Coolify version breaks (docs-src/internal/plan/14-coolify-versions.md).
       - name: Find the releases
         id: release
         env:

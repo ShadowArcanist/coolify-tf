@@ -36,7 +36,7 @@ Also for this package:
   (`registry.terraform.io/sierrajc/coolify`) resource (strings or JSON numbers into String or
   Int64 attributes, `Fixed` values, `When`/`WhenValue` to pick one of our types); the refresh after
   the move reads the rest. Unit tests use `acctest.CheckMoveState`. Guide:
-  `templates/guides/migrate-from-community-providers.md.tmpl` (rendered to `docs/guides/`).
+  `docs-src/public/guides/migrate-from-community-providers.md.tmpl` (rendered to `docs/guides/`).
 - Terraform refuses a `moved` block whose `from` and `to` are the same address ("Redundant move
   statement"): both providers use the `coolify_` prefix, so the resource name must change.
   Terraform calls `MoveResourceState` for the same type of another provider (it takes the source

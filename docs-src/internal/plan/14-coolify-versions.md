@@ -62,5 +62,5 @@ Other differences:
 
 ## Decide with the user (open)
 
-1. **Release candidates.** Proposal in todo/11-release.md (release branches, provider semver).
+1. **Release candidates.** Proposal in docs-src/internal/plan/11-release.md (release branches, provider semver).
 2. **Following new versions.** A scheduled job that diffs the newest release spec (not built).

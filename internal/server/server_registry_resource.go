@@ -250,7 +250,7 @@ func (r *serverRegistryResource) ImportState(ctx context.Context, req resource.I
 var _ resource.ResourceWithMoveState = &serverRegistryResource{}
 
 // MoveState takes the login from coolify-terraform's coolify_server_docker_registry (`moved {}`
-// blocks, todo/13-migration.md). The password does not move: like after an import, the next apply
+// blocks, docs-src/internal/plan/13-migration.md). The password does not move: like after an import, the next apply
 // logs in again.
 func (r *serverRegistryResource) MoveState(ctx context.Context) []resource.StateMover {
 	return common.MoveFrom(common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_server_docker_registry",

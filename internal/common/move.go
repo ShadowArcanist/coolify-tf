@@ -14,7 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// The community providers that users move from with `moved {}` blocks (todo/13-migration.md).
+// The community providers that users move from with `moved {}` blocks (docs-src/internal/plan/13-migration.md).
 const (
 	CoolifyTerraformProvider = "registry.terraform.io/coolify-terraform/coolify"
 	SierraJCProvider         = "registry.terraform.io/sierrajc/coolify"

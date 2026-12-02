@@ -12,7 +12,7 @@ import (
 // Format the examples and generate the docs/ folder with tfplugindocs.
 // tfplugindocs is pinned in tools/go.mod.
 //go:generate terraform fmt -recursive ./examples/
-//go:generate go tool -modfile=tools/go.mod tfplugindocs generate --provider-name coolify
+//go:generate go tool -modfile=tools/go.mod tfplugindocs generate --provider-name coolify --website-source-dir docs-src/public
 
 // version is set by goreleaser at build time (-X main.version=...).
 var version = "dev"

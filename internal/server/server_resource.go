@@ -299,7 +299,7 @@ func (r *serverResource) ImportState(ctx context.Context, req resource.ImportSta
 
 var _ resource.ResourceWithMoveState = &serverResource{}
 
-// MoveState takes the server from the community providers (`moved {}` blocks, todo/13-migration.md).
+// MoveState takes the server from the community providers (`moved {}` blocks, docs-src/internal/plan/13-migration.md).
 // Coolify does not return the private key uuid, so it comes from their state too.
 func (r *serverResource) MoveState(ctx context.Context) []resource.StateMover {
 	key := map[string]string{"private_key_uuid": "private_key_uuid"}

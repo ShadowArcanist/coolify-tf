@@ -363,7 +363,7 @@ func privateKeyToModel(k *client.PrivateKey, prior privateKeyResourceModel) priv
 
 var _ resource.ResourceWithMoveState = &privateKeyResource{}
 
-// MoveState takes the private key from the community providers (`moved {}` blocks, todo/13-migration.md).
+// MoveState takes the private key from the community providers (`moved {}` blocks, docs-src/internal/plan/13-migration.md).
 func (r *privateKeyResource) MoveState(ctx context.Context) []resource.StateMover {
 	return common.MoveFrom(
 		common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_private_key", Copy: map[string]string{"uuid": "uuid"}},

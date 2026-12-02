@@ -242,7 +242,7 @@ func environmentToModel(e *client.Environment, projectUUID string) projectEnviro
 
 var _ resource.ResourceWithMoveState = &projectEnvironmentResource{}
 
-// MoveState takes the environment from the community providers (`moved {}` blocks, todo/13-migration.md).
+// MoveState takes the environment from the community providers (`moved {}` blocks, docs-src/internal/plan/13-migration.md).
 func (r *projectEnvironmentResource) MoveState(ctx context.Context) []resource.StateMover {
 	return common.MoveFrom(
 		common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_environment", Copy: map[string]string{"uuid": "uuid", "project_uuid": "project_uuid"}},

@@ -282,7 +282,7 @@ func cloudTokenToModel(k *client.CloudToken, prior cloudTokenResourceModel) clou
 
 var _ resource.ResourceWithMoveState = &cloudTokenResource{}
 
-// MoveState takes the cloud token from the community providers (`moved {}` blocks, todo/13-migration.md).
+// MoveState takes the cloud token from the community providers (`moved {}` blocks, docs-src/internal/plan/13-migration.md).
 func (r *cloudTokenResource) MoveState(ctx context.Context) []resource.StateMover {
 	return common.MoveFrom(
 		common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_cloud_token", Copy: map[string]string{"uuid": "uuid"}},

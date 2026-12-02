@@ -397,7 +397,7 @@ func (r *sourceResource) ImportState(ctx context.Context, req resource.ImportSta
 
 var _ resource.ResourceWithMoveState = &sourceResource{}
 
-// MoveState takes the secret manager source from the community providers (`moved {}` blocks, todo/13-migration.md).
+// MoveState takes the secret manager source from the community providers (`moved {}` blocks, docs-src/internal/plan/13-migration.md).
 func (r *sourceResource) MoveState(ctx context.Context) []resource.StateMover {
 	return common.MoveFrom(common.MoveSource{
 		Provider: common.CoolifyTerraformProvider, Type: "coolify_secret_manager_source", When: r.kind.parent,

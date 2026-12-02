@@ -4,7 +4,7 @@ Rules for AI agents (and humans) who write code in this repository: the official
 Terraform provider for [Coolify](https://coolify.io).
 
 What to build next, in which order, and what each part must handle:
-[`todo/README.md`](todo/README.md). Update it when you finish an item.
+[`docs-src/internal/plan/README.md`](docs-src/internal/plan/README.md). Update it when you finish an item.
 
 Each package under `internal/` has its own `AGENTS.md` with the facts of its area; read it when
 you work there. This file has the rules for all areas. Put the facts of a new resource in the
@@ -401,7 +401,7 @@ The quirks of one area (routes, fields, answers, test needs) are in the `AGENTS.
 
 Decided with the user 2026-12-01: the minimum is v4.5 (from v4.5.1: an env var update on v4.5.0
 clears the value when the request has none), CI tests the newest patch of each minor version.
-Facts from the controllers at v4.5.3, v4.6.0 and v4.7.10 are in todo/14-coolify-versions.md.
+Facts from the controllers at v4.5.3, v4.6.0 and v4.7.10 are in docs-src/internal/plan/14-coolify-versions.md.
 
 - Configure reads `GET /version` once (plain text, `read` ability, cached in the client) and
   refuses a Coolify older than `client.MinimumVersion`. A version it cannot read is not checked.

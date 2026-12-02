@@ -62,7 +62,7 @@ State on 2026-11-30: no environments, no rulesets.
 The user's idea, like Coolify's own branches, with one change recommended:
 
 - `main` builds the stable releases. They support the released Coolify versions (v4.5 and newer,
-  see todo/14).
+  see docs-src/internal/plan/14).
 - A branch `release/coolify-<x.y>` (e.g. `release/coolify-4.8`) follows a coming Coolify
   version and builds pre-releases from it: `-alpha.N` while that Coolify is unreleased,
   `-rc.N` while it is a release candidate. When that Coolify is released, the branch merges

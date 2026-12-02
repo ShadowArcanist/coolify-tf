@@ -16,7 +16,7 @@ import (
 )
 
 // The coolify-terraform release that TestAccProject_migration moves from (a Registry version,
-// chosen 2026-12-01; the schemas in todo/13-migration.md were read at this version).
+// chosen 2026-12-01; the schemas in docs-src/internal/plan/13-migration.md were read at this version).
 const legacyProviderVersion = "0.1.37"
 
 // TestAccProject_migration is the end-to-end check of `moved {}` from a community provider: the

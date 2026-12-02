@@ -3,7 +3,7 @@
 Agreed with the user (2026-12-01): users of the community providers can switch with `moved {}`
 blocks (Terraform >= 1.8 moves between resource types of different providers when the target
 resource implements `resource.ResourceWithMoveState`). Our names stay Coolify-native. Plus a
-migration guide in `docs/guides/` (tfplugindocs renders `templates/guides/*.md.tmpl`).
+migration guide in `docs/guides/` (tfplugindocs renders `docs-src/public/guides/*.md.tmpl`).
 
 **Done (2026-12-01):** `MoveState` on every resource with a community counterpart, the guide
 (`docs/guides/migrate-from-community-providers.md`) and the end-to-end test

@@ -49,4 +49,4 @@ Coolify deletes the machine in a background job (`DeleteServer`) that looks up t
 only when it runs; without the token it gives up silently and the machine stays at the cloud. A
 cloud server delete with `delete_from_provider` calls `client.NoteCloudServerDelete`, and the
 `coolify_cloud_token` delete waits `client.CloudDeleteWait` (30 s) after it. Reported as a Coolify
-bug in `todo/12-provider-and-tooling.md`.
+bug in `docs-src/internal/plan/12-provider-and-tooling.md`.

@@ -487,7 +487,7 @@ func (r *envResource) ImportState(ctx context.Context, req resource.ImportStateR
 
 var _ resource.ResourceWithMoveState = &envResource{}
 
-// MoveState takes a variable from the community providers (`moved {}` blocks, todo/13-migration.md):
+// MoveState takes a variable from the community providers (`moved {}` blocks, docs-src/internal/plan/13-migration.md):
 // an environment_variable by the parent it has, a shared_environment_variable by its scope.
 func (r *envResource) MoveState(ctx context.Context) []resource.StateMover {
 	if r.kind.shared {

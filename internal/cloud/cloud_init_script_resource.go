@@ -222,7 +222,7 @@ func cloudInitScriptToModel(s *client.CloudInitScript, prior cloudInitScriptReso
 
 var _ resource.ResourceWithMoveState = &cloudInitScriptResource{}
 
-// MoveState takes the cloud-init script from the community providers (`moved {}` blocks, todo/13-migration.md).
+// MoveState takes the cloud-init script from the community providers (`moved {}` blocks, docs-src/internal/plan/13-migration.md).
 func (r *cloudInitScriptResource) MoveState(ctx context.Context) []resource.StateMover {
 	return common.MoveFrom(
 		common.MoveSource{Provider: common.CoolifyTerraformProvider, Type: "coolify_cloud_init_script", Copy: map[string]string{"uuid": "uuid"}},
