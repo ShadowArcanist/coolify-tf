@@ -13,8 +13,7 @@ tab of this repository and click **Report a vulnerability**.
 Include:
 
 - a description of the vulnerability and its impact
-- the steps to reproduce it, with the provider version, the Coolify version and the Terraform or
-  OpenTofu version
+- the steps to reproduce it, with the provider version, the Coolify version and the Terraform version
 
 ## Scope
 

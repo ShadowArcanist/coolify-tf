@@ -41,7 +41,7 @@ you work there. This file has the rules for all areas. Put the facts of a new re
 | tfplugindocs | v0.25 | `docs/`, pinned in `tools/go.mod` (Go `tool` directive) |
 | golangci-lint | v2.15 | pinned in `tools/golangci-lint/go.mod` (own module, as upstream recommends) |
 | govulncheck | v1.10 | pinned in `tools/govulncheck/go.mod` (own module) |
-| Terraform CLI | >= 1.14 for users: CI tests the newest patch of 1.14 to 1.17 and OpenTofu 1.13 (`.github/workflows/ci.yaml`); keep this, the README and the test matrix in step | tests use the `terraform` on `PATH` (`TF_ACC_TERRAFORM_PATH` for OpenTofu) |
+| Terraform CLI | >= 1.14 for users: CI tests the newest patch of 1.14 to 1.17 and OpenTofu 1.13 (`.github/workflows/ci.yaml`); keep this, the docs (`docs-src/public`, the Coolify docs) and the test matrix in step | tests use the `terraform` on `PATH` (`TF_ACC_TERRAFORM_PATH` for OpenTofu) |
 
 ## Layout
 

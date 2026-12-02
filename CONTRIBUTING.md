@@ -1,8 +1,6 @@
 # Contributing
 
-Only the Coolify team changes this repository. We do not accept pull requests from outside the
-team: we close them without a review. This keeps one team responsible for every change of a
-provider that manages production servers.
+Only the Coolify team changes this repository. External contributions are disabled.
 
 You can still help:
 
