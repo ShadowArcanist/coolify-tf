@@ -1,6 +1,7 @@
 package examples_test
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"os"
@@ -478,8 +479,9 @@ func variableValues(t *testing.T) map[string]string {
 	// Coolify refuses a private key that it has already: every key variable gets its own.
 	key := func() string { return acctest.NewTestKey(t).Private }
 	return map[string]string{
-		"axiom_api_key":             "xaat-tfacc-examples",
-		"cloudflare_api_token":      os.Getenv(acctest.EnvTestCloudflareToken),
+		"axiom_api_key": "xaat-tfacc-examples",
+		// A plan only needs a token that is not empty; an apply skips without the real one.
+		"cloudflare_api_token":      cmp.Or(os.Getenv(acctest.EnvTestCloudflareToken), "tfacc-cloudflare-token"),
 		"database_url":              "postgres://app:tfacc-password@db:5432/app",
 		"db_password":               "tfacc-password-1",
 		"deploy_key":                key(),
