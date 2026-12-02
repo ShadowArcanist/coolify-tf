@@ -74,3 +74,14 @@ The user's idea, like Coolify's own branches, with one change recommended:
 - `release.yaml` today accepts only tags on `main` and a dated CHANGELOG section: it must also
   accept a pre-release tag (`v*-alpha.*`, `v*-rc.*`) on a `release/*` branch, and GoReleaser
   must mark it as a pre-release (`prerelease: auto`).
+
+## At the move to coollabsio (added 2026-12-02)
+
+- Change the absolute repository URLs: `.github/ISSUE_TEMPLATE/config.yml` (the security link
+  `https://github.com/ShadowArcanist/coolify-tf/security/advisories/new`) and any other link that
+  names `ShadowArcanist/coolify-tf` (`git grep coolify-tf`).
+- In the repository settings: turn on private vulnerability reporting (SECURITY.md relies on it),
+  and stop pull requests from outside the team (CONTRIBUTING.md says they are not accepted).
+- The Coolify docs get a Terraform section, generated from `docs/` like the CLI's command
+  reference (`scripts/generate-cli-command-reference.mjs` in the Coolify docs repository).
+
