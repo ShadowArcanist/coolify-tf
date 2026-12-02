@@ -1,6 +1,7 @@
 package emulator
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -107,7 +108,7 @@ func (f *Emulator) containerSettings(s *emulatedService, kind, name string) map[
 	} else {
 		settings["is_gzip_enabled"], settings["is_stripprefix_enabled"], settings["is_force_https_enabled"] = true, true, true
 		settings["is_permanent_redirect_enabled"], settings["redirect"], settings["traefik_certificate_resolver"] = false, "both", nil
-		settings["max_restart_count"] = 0
+		settings["max_restart_count"], settings["noindex_domains"] = 0, nil
 	}
 	f.serviceContainers[uuid] = settings
 	return settings
@@ -182,21 +183,34 @@ func (f *Emulator) updateServiceApplication(w http.ResponseWriter, r *http.Reque
 	if v, sent := input["redirect"]; sent && !slices.Contains([]any{"both", "www", "non-www"}, v) {
 		errs.add("redirect", "The selected redirect is invalid.")
 	}
+	// 'noindex_domains' => 'sometimes|array|nullable', 'noindex_domains.*' => 'string'
+	// (ServiceApplicationsController.php#L351-L352 at v4.7.10).
+	if v, sent := input["noindex_domains"]; sent && v != nil {
+		if items, ok := v.([]any); !ok {
+			errs.add("noindex_domains", "The noindex domains field must be an array.")
+		} else {
+			for i, item := range items {
+				if _, ok := item.(string); !ok {
+					errs.add(fmt.Sprintf("noindex_domains.%d", i), fmt.Sprintf("The noindex domains.%d field must be a string.", i))
+				}
+			}
+		}
+	}
 	errs.checkAllowed(input, "url", "noindex_domains", "human_name", "description", "image", "exclude_from_status", "is_log_drain_enabled",
 		"is_gzip_enabled", "traefik_certificate_resolver", "is_stripprefix_enabled", "is_force_https_enabled", "is_permanent_redirect_enabled",
 		"redirect", "max_restart_count")
 	if errs.reject(w) {
 		return
 	}
+	fqdn := s.Applications[name]
 	if v, sent := input["url"]; sent {
-		if fqdn, ok := normalizeApplicationDomains(stringOrEmpty(v)).(string); ok {
-			s.Applications[name] = &fqdn
-		} else {
-			s.Applications[name] = nil
+		fqdn = nil
+		if normalized, ok := normalizeApplicationDomains(stringOrEmpty(v)).(string); ok {
+			fqdn = &normalized
 		}
 	}
 	settings := f.containerSettings(s, "applications", name)
-	if redirect, sent := input["redirect"]; sent && redirect != "both" && !hasWwwAndNonWwwDomains(s.Applications[name]) {
+	if redirect, sent := input["redirect"]; sent && redirect != "both" && !hasWwwAndNonWwwDomains(fqdn) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
 			"errors": map[string][]string{"redirect": {"The www and non-www redirects need both a www and a non-www domain in url."}}})
 		return
@@ -205,6 +219,17 @@ func (f *Emulator) updateServiceApplication(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
 			"errors": map[string][]string{"is_log_drain_enabled": {"Log drain is not enabled on the server for this service."}}})
 		return
+	}
+	// Coolify saves nothing before the checks above pass (save(), UpdateServiceApplicationFromApi.php#L137).
+	if _, sent := input["url"]; sent {
+		s.Applications[name] = fqdn
+		f.syncServiceNoindex(s, name, nil)
+	}
+	if v, sent := input["noindex_domains"]; sent { // after the URLs; null clears them
+		if v == nil {
+			v = []any{}
+		}
+		f.syncServiceNoindex(s, name, v)
 	}
 	for field, v := range input {
 		switch field {
@@ -223,6 +248,27 @@ func (f *Emulator) updateServiceApplication(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	writeJSON(w, http.StatusOK, f.serviceContainerJSON(s, "applications", name))
+}
+
+// syncServiceNoindex copies HasNoindexDomains (v4.7.10, the same at v4.5.3 and v4.6.0): the update
+// sets the sent noindex domains that are URLs of the container (setNoindexDomains,
+// UpdateServiceApplicationFromApi.php#L67-L70), and the saving hook of ServiceApplication drops the
+// flags of URLs that the container no longer has (syncNoindexDomains, ServiceApplication.php#L83-L91).
+// A nil noindex is the saving hook: it changes nothing when there are no flags.
+func (f *Emulator) syncServiceNoindex(s *emulatedService, name string, noindex any) {
+	settings := f.containerSettings(s, "applications", name)
+	if noindex == nil {
+		if items, _ := settings["noindex_domains"].([]any); len(items) == 0 {
+			return
+		}
+		noindex = settings["noindex_domains"]
+	}
+	app := map[string]any{"fqdn": nil}
+	if fqdn := s.Applications[name]; fqdn != nil {
+		app["fqdn"] = *fqdn
+	}
+	syncNoindexDomains(app, noindex)
+	settings["noindex_domains"] = app["noindex_domains"]
 }
 
 // hasWwwAndNonWwwDomains copies UpdateServiceApplicationFromApi::hasWwwAndNonWwwDomains().

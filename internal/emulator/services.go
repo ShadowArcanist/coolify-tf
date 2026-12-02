@@ -134,6 +134,7 @@ func (f *Emulator) applyServiceURLs(w http.ResponseWriter, s *emulatedService, u
 		}
 		if fqdn, ok := normalizeApplicationDomains(stringOrEmpty(entry["url"])).(string); ok {
 			s.Applications[name] = &fqdn
+			f.syncServiceNoindex(s, name, nil) // the saving hook of ServiceApplication
 		}
 	}
 	return true
