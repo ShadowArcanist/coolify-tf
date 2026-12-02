@@ -33,6 +33,10 @@ resource "coolify_server" "web" {
   ip               = "203.0.113.10"
   private_key_uuid = coolify_private_key.server.uuid
 
+  # New applications on the server get a domain such as https://<random>.apps.example.com.
+  wildcard_domain = "https://apps.example.com"
+  server_timezone = "Europe/Berlin"
+
   # Coolify connects over SSH and checks Docker in the background after the apply.
   instant_validate = true
 }
@@ -49,12 +53,24 @@ resource "coolify_server" "web" {
 
 ### Optional
 
+- `backup_compression_cpu_percentage` (Number) Maximum CPU in percent that the compression of backups uses: `25`, `50`, `75` or `100`. Coolify's default: `25`.
+- `concurrent_builds` (Number) How many deployments Coolify builds on the server at the same time. Coolify's default: `2`.
+- `connection_timeout` (Number) SSH connection timeout in seconds. Coolify's default: `10`.
+- `deployment_queue_limit` (Number) How many deployments can wait in the queue of the server. Coolify's default: `25`.
 - `description` (String) Description of the server, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' " + = * / @ &`. Omit it for no description (`""` is not allowed).
+- `dynamic_timeout` (Number) Deployment timeout in seconds. Coolify's default: `3600`.
 - `instant_validate` (Boolean) Validate the server after create, and after every update while it is `true`: Coolify connects over SSH and checks Docker. The validation runs in the background; `is_reachable` and `is_usable` show the result on a later refresh.
 - `port` (Number) SSH port. Default: `22`.
 - `proxy_type` (String) Proxy that Coolify runs on the server: `TRAEFIK` (Coolify's default), `CADDY`, `NGINX` or `NONE`. Changing it later starts the new proxy, so the API token then needs the `deploy` permission.
+- `public_ipv4` (String) Public IPv4 address that DNS checks and DNS records use instead of `ip`, for a server that Coolify reaches over a private network. Omit it to use `ip`. Coolify ignores it for the server it runs on (`localhost`). Needs Coolify v4.7 or newer.
+- `public_ipv6` (String) Public IPv6 address, like `public_ipv4`, in its short lower-case form (e.g. `2a01:4f8::1`). Needs Coolify v4.7 or newer.
+- `server_disk_usage_check_frequency` (String) When Coolify checks the disk usage: a cron expression (e.g. `0 23 * * *`, Coolify's default) or `every_minute`, `hourly`, `daily`, `weekly`, `monthly`, `yearly`. Coolify stores it as written.
+- `server_disk_usage_notification_interval_hours` (Number) Minimum hours between two notifications about high disk usage. Coolify's default: `24`.
+- `server_disk_usage_notification_threshold` (Number) Disk usage in percent from which Coolify sends a notification. Coolify's default: `80`.
 - `server_role` (String) What the server is for: `both` (Coolify's default: build and run), `build` (builds only; a server with resources cannot become one) or `deployment` (runs only; needs a build server in the team that Coolify has validated: reachable and usable).
+- `server_timezone` (String) Timezone of the server, e.g. `Europe/Berlin`. Scheduled tasks and backups on the server use it. Coolify's default: `UTC`.
 - `user` (String) SSH user: letters, numbers and `. _ -`. Default: `root`. Another user needs passwordless sudo on the server.
+- `wildcard_domain` (String) URL from which Coolify makes the domains of new applications on the server, e.g. `https://example.com` gives `https://<random>.example.com`. Omit it for none.
 
 ### Read-Only
 

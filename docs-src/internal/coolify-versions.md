@@ -22,6 +22,7 @@ routes/api.php at the three tags (research 2026-12-01):
 | `delete_backups = true` (application, databases, service) | 4.7 (before: ignored; a destroy always deletes the volume backups, never the database dumps) |
 | `coolify_integration_token`, `coolify_<kind>_dns`, `coolify_dns_zone`, `coolify_sync_dns_zones` | 4.6 |
 | `coolify_<kind>_secret_manager`, `coolify_<kind>_secret_manager_keys`, `coolify_import_secret_manager_keys` | 4.6 |
+| `coolify_server.public_ipv4`, `public_ipv6` | 4.7 |
 | `coolify_s3_storage.type` other than s3, `skip_tls_verification = true`, `private_key_uuid` | 4.7 |
 | `coolify_server_image_scanning` | 4.7; `image_scan_memory_mb` 4.7.2; `image_scan_syft_timeout`, `image_scan_grype_timeout`, `image_scan_cpus` 4.7.3 |
 | `coolify_<kind>_scheduled_task.use_shell = false` | 4.7 |

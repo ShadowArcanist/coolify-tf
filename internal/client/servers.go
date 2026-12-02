@@ -40,6 +40,21 @@ type ServerSettings struct {
 	ServerRole  string `json:"server_role"`
 	IsReachable bool   `json:"is_reachable"`
 	IsUsable    bool   `json:"is_usable"`
+
+	// The settings that only the update endpoint takes (UpdateServerRequest.Settings).
+	ConcurrentBuilds                         int64   `json:"concurrent_builds"`
+	DynamicTimeout                           int64   `json:"dynamic_timeout"`
+	DeploymentQueueLimit                     int64   `json:"deployment_queue_limit"`
+	ServerDiskUsageNotificationThreshold     int64   `json:"server_disk_usage_notification_threshold"`
+	ServerDiskUsageCheckFrequency            string  `json:"server_disk_usage_check_frequency"`
+	ServerDiskUsageNotificationIntervalHours int64   `json:"server_disk_usage_notification_interval_hours"`
+	ConnectionTimeout                        int64   `json:"connection_timeout"`
+	ServerTimezone                           string  `json:"server_timezone"`
+	BackupCompressionCPUPercentage           int64   `json:"backup_compression_cpu_percentage"`
+	WildcardDomain                           *string `json:"wildcard_domain"`
+	// PublicIPv4 and PublicIPv6 exist since Coolify v4.7 (nil before).
+	PublicIPv4 *string `json:"public_ipv4"`
+	PublicIPv6 *string `json:"public_ipv6"`
 }
 
 // CreateServerRequest is the body of POST /servers (operationId create-server). Coolify names the
@@ -68,6 +83,15 @@ type UpdateServerRequest struct {
 	ServerRole      *string `json:"server_role,omitempty"`
 	InstantValidate bool    `json:"instant_validate,omitempty"`
 	ProxyType       *string `json:"proxy_type,omitempty"`
+	// Settings are the settings that only the update endpoint takes (concurrent_builds,
+	// wildcard_domain, ...), sent next to the other fields: a nil value is sent as null.
+	Settings map[string]any `json:"-"`
+}
+
+// MarshalJSON sends the settings next to the other fields.
+func (r UpdateServerRequest) MarshalJSON() ([]byte, error) {
+	type fields UpdateServerRequest
+	return withFields(fields(r), r.Settings)
 }
 
 // CreateServer adds a server and returns its uuid. It does not wait for the validation that
@@ -114,6 +138,12 @@ func (c *Client) GetServer(ctx context.Context, uuid string) (*Server, error) {
 // UpdateServer changes the server.
 func (c *Client) UpdateServer(ctx context.Context, uuid string, req UpdateServerRequest) error {
 	return c.do(ctx, http.MethodPatch, "/servers/"+url.PathEscape(uuid), req, nil)
+}
+
+// UpdateServerSettings sends only the settings that the create endpoint does not take (a PATCH
+// right after the create).
+func (c *Client) UpdateServerSettings(ctx context.Context, uuid string, settings map[string]any) error {
+	return c.do(ctx, http.MethodPatch, "/servers/"+url.PathEscape(uuid), settings, nil)
 }
 
 // DeleteServer deletes the server. Coolify refuses (400) while the server has resources, and

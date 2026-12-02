@@ -13,9 +13,22 @@ their data sources and the lookups `coolify_destinations`, `coolify_server_domai
   get [#L217](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L217),
   update [#L767](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L767),
   delete [#L1044](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L1044).
-- Create defaults: random name, user `root`, port 22, proxy `TRAEFIK`, role `both`. The update
-  endpoint has many more fields (`concurrent_builds`, `wildcard_domain`, ...) that create does
-  not accept; the resource does not manage them yet.
+- Create defaults: random name, user `root`, port 22, proxy `TRAEFIK`, role `both`.
+- Settings that only update takes ([ServersController.php#L791-L807](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L791-L807),
+  saved at [#L930-L940](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L930-L940)):
+  the resource sends them in a PATCH right after the create, and with every update. GET returns
+  them in `settings`. Defaults: `concurrent_builds` 2, `dynamic_timeout` 3600,
+  `deployment_queue_limit` 25, `server_disk_usage_notification_threshold` 80,
+  `server_disk_usage_check_frequency` `0 23 * * *` (`validate_cron_expression`, stored as sent),
+  `server_disk_usage_notification_interval_hours` 24, `connection_timeout` 10, `server_timezone`
+  `UTC` (PHP's `timezone_identifiers_list()`, `common.ValidTimezone`),
+  `backup_compression_cpu_percentage` 25 (25/50/75/100), `wildcard_domain` null (Laravel `url`,
+  `common.ValidURL`; null removes it). A null of the other settings is dropped (`array_filter`).
+  `public_ipv4`/`public_ipv6` only since v4.7 (422 "This field is not allowed." before, so the
+  provider sends them only when they are set or were set): Laravel `ipv4`/`ipv6`, stored in
+  normalized form, and **ignored for the localhost server** (no error; the provider reports it).
+  Same rules at v4.5.3 and v4.6.0. Not managed: `is_build_server` (deprecated, `server_role`),
+  `is_terminal_enabled` (not in the spec), `ssh_host_key` (create only).
 - The model rewrites values on save ([Server.php#L2042-L2098](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/Server.php#L2042-L2098)):
   `ip` loses unsafe characters and IPv6 gets its short lower-case form, `user` loses characters
   outside `[A-Za-z0-9._-]`. The provider refuses such values at plan time.

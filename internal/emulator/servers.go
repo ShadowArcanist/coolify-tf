@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/coollabsio/coolify-terraform/internal/common"
 )
 
 // Servers copy create_server, server_by_uuid, update_server and delete_server of
@@ -72,8 +74,106 @@ func validateServer(w http.ResponseWriter, input map[string]any, create bool) bo
 			"server_disk_usage_check_frequency", "server_disk_usage_notification_interval_hours", "connection_timeout", "is_terminal_enabled",
 			"wildcard_domain", "public_ipv4", "public_ipv6", "server_timezone", "backup_compression_cpu_percentage")
 	}
+	if !create {
+		errs.checkServerSettings(input)
+	}
 	errs.checkAllowed(input, allowed...)
 	return !errs.reject(w)
+}
+
+// emulatorServerUpdateSettings are the settings that only update_server takes, in the "settings" of
+// GET (ServersController.php#L930-L940 at v4.7.10).
+var emulatorServerUpdateSettings = []string{"concurrent_builds", "dynamic_timeout", "deployment_queue_limit",
+	"server_disk_usage_notification_threshold", "server_disk_usage_check_frequency", "server_disk_usage_notification_interval_hours",
+	"connection_timeout", "server_timezone", "backup_compression_cpu_percentage", "wildcard_domain", "public_ipv4", "public_ipv6"}
+
+// checkServerSettings copies the rules of update_server for its settings (ServersController.php#L791-L807).
+func (errs validationErrors) checkServerSettings(input map[string]any) {
+	for _, rule := range []struct {
+		field    string
+		min, max int64
+	}{
+		{"concurrent_builds", 1, 0}, {"dynamic_timeout", 1, 0}, {"deployment_queue_limit", 1, 0},
+		{"server_disk_usage_notification_threshold", 1, 100}, {"server_disk_usage_notification_interval_hours", 1, 720},
+		{"connection_timeout", 1, 300}, {"backup_compression_cpu_percentage", 0, 0},
+	} {
+		v, sent := input[rule.field]
+		if !sent {
+			continue
+		}
+		attribute := strings.ReplaceAll(rule.field, "_", " ")
+		n, ok := emulatorInteger(v)
+		switch {
+		case !ok:
+			errs.add(rule.field, "The "+attribute+" field must be an integer.")
+		case rule.field == "backup_compression_cpu_percentage" && !slices.Contains([]int64{25, 50, 75, 100}, n):
+			errs.add(rule.field, "The selected "+attribute+" is invalid.")
+		case n < rule.min:
+			errs.add(rule.field, fmt.Sprintf("The %s field must be at least %d.", attribute, rule.min))
+		case rule.max > 0 && n > rule.max:
+			errs.add(rule.field, fmt.Sprintf("The %s field must not be greater than %d.", attribute, rule.max))
+		}
+	}
+	if v, sent := input["server_disk_usage_check_frequency"]; sent {
+		if _, ok := v.(string); !ok {
+			errs.add("server_disk_usage_check_frequency", "The server disk usage check frequency field must be a string.")
+		}
+	}
+	if v, sent := input["server_timezone"]; sent { // bail|filled|string|validate_timezone()
+		timezone, ok := v.(string)
+		switch {
+		case v == nil || v == "":
+			errs.add("server_timezone", "The server timezone field must have a value.")
+		case !ok:
+			errs.add("server_timezone", "The server timezone field must be a string.")
+		case !common.ValidTimezone(timezone):
+			errs.add("server_timezone", "The server_timezone must be a valid timezone.")
+		}
+	}
+	if v := input["wildcard_domain"]; v != nil {
+		if domain, ok := v.(string); !ok || !common.ValidURL(domain) {
+			errs.add("wildcard_domain", "The wildcard domain field must be a valid URL.")
+		}
+	}
+	for field, v6 := range map[string]bool{"public_ipv4": false, "public_ipv6": true} {
+		if v := input[field]; v != nil {
+			ip, _ := v.(string)
+			if addr, err := netip.ParseAddr(ip); err != nil || addr.Zone() != "" || addr.Is4() == v6 {
+				errs.add(field, fmt.Sprintf("The %s field must be a valid %s address.", strings.ReplaceAll(field, "_", " "),
+					map[bool]string{false: "IPv4", true: "IPv6"}[v6]))
+			}
+		}
+	}
+}
+
+// saveServerSettings copies how update_server saves its settings: null values of the settings
+// with a default are dropped, the wildcard domain takes null, and the public IPs are normalized
+// (ServerSetting::publicIpv4()) and ignored for the localhost server (id 0).
+func (f *Emulator) saveServerSettings(srv *emulatedServer, input map[string]any) {
+	settings := f.serverSettings(srv)
+	for _, field := range emulatorServerUpdateSettings {
+		v, sent := input[field]
+		switch {
+		case !sent:
+		case field == "wildcard_domain":
+			settings[field] = v
+		case field == "public_ipv4" || field == "public_ipv6":
+			if srv.ID == 0 {
+				continue
+			}
+			settings[field] = nil
+			if addr, err := netip.ParseAddr(stringOrEmpty(v)); err == nil {
+				settings[field] = addr.String()
+			}
+		case v == nil:
+		default:
+			if n, ok := emulatorInteger(v); ok {
+				settings[field] = n
+			} else {
+				settings[field] = v
+			}
+		}
+	}
 }
 
 // validProxyType reports whether the proxy type is one of ProxyTypes (any case).
@@ -207,11 +307,15 @@ func (f *Emulator) serverJSON(srv *emulatedServer) map[string]any {
 		"user": srv.User, "private_key_id": privateKeyID, "team_id": 0,
 		"created_at": "2026-01-01T00:00:00.000000Z", "updated_at": updatedAt,
 		"proxy": map[string]any{"type": srv.ProxyType, "status": "exited"},
-		"settings": map[string]any{
-			"server_role": srv.ServerRole, "is_build_server": srv.ServerRole == "build",
-			"is_reachable": srv.IsReachable, "is_usable": srv.IsUsable,
-		},
 	}
+	settings := map[string]any{
+		"server_role": srv.ServerRole, "is_build_server": srv.ServerRole == "build",
+		"is_reachable": srv.IsReachable, "is_usable": srv.IsUsable,
+	}
+	for _, field := range emulatorServerUpdateSettings {
+		settings[field] = f.serverSettings(srv)[field]
+	}
+	out["settings"] = settings
 	// Coolify leaves the validation logs out for a token without read:sensitive.
 	// https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/api.php#L171-L181
 	if f.readSensitiveAbility {
@@ -254,6 +358,11 @@ func (f *Emulator) updateServer(w http.ResponseWriter, r *http.Request, uuid str
 		}
 		keyUUID = v
 	}
+	if frequency, sent := input["server_disk_usage_check_frequency"]; sent && !common.ValidFrequency(stringOrEmpty(frequency)) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+			"errors": map[string][]string{"server_disk_usage_check_frequency": {"Invalid Cron / Human expression for Disk Usage Check Frequency."}}})
+		return
+	}
 	role := stringOrEmpty(input["server_role"])
 	if role == "deployment" && !f.hasBuildServer(srv.UUID) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
@@ -281,6 +390,7 @@ func (f *Emulator) updateServer(w http.ResponseWriter, r *http.Request, uuid str
 	if role != "" {
 		srv.ServerRole = role
 	}
+	f.saveServerSettings(srv, input)
 	if proxyChanged {
 		srv.ProxyType = strings.ToUpper(proxyType)
 		// Server::changeProxy() (Server.php#L2906) drops the saved proxy configuration.

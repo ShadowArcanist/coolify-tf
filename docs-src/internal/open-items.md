@@ -8,7 +8,7 @@ is done, and keep the facts in the `AGENTS.md` of its package.
 
 | Item | Why it is open |
 |---|---|
-| `coolify_server`: the fields that only the update endpoint takes: `wildcard_domain`, `concurrent_builds`, `dynamic_timeout`, `deployment_queue_limit`, `connection_timeout`, `server_timezone`, `public_ipv4`, `public_ipv6`, `server_disk_usage_check_frequency`, `server_disk_usage_notification_interval_hours`, `server_disk_usage_notification_threshold`, `backup_compression_cpu_percentage`, `is_build_server` (create too); `ssh_host_key` (create only) | Not managed yet (`internal/server/AGENTS.md`). Set them with a PATCH after the create, each with a test. `wildcard_domain` is the one users ask for first. Found 2026-12-02 by a compare of the spec's request fields with the client's request types. |
+| `coolify_server`: `ssh_host_key` (create only: the host key that Coolify trusts at the first connection) and `is_terminal_enabled` (update; not in the spec) | Not managed (`internal/server/AGENTS.md`). `is_build_server` is deprecated: `server_role` replaces it. |
 | `coolify_service_application`: `url` and `noindex_domains` of `PATCH /services/{uuid}/applications/{app_uuid}` | Not sent. Check first whether the `urls` of `coolify_service` cover `url`. |
 | `coolify_application`: change an existing application to `dockercompose` | Coolify loads the compose file only on create or deploy. |
 | `coolify_database_backup`: `delete_s3` on destroy, and a data source | The destroy keeps the S3 copies (`internal/databasebackup/AGENTS.md`). |

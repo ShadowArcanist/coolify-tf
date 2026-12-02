@@ -286,6 +286,34 @@ resource "coolify_server" "test" {
 				ExpectError: regexp.MustCompile(`value must be one of`),
 			},
 			{
+				Config:      testServerConfig(t, key, name, `server_timezone = "US/Eastern"`),
+				ExpectError: acctest.ErrorText(`Coolify refuses "US/Eastern": the value must be a timezone name`),
+			},
+			{
+				Config:      testServerConfig(t, key, name, `server_disk_usage_check_frequency = "every_second"`),
+				ExpectError: acctest.ErrorText(`Coolify refuses "every_second"`),
+			},
+			{
+				Config:      testServerConfig(t, key, name, `wildcard_domain = "example.com"`),
+				ExpectError: acctest.ErrorText(`must be a URL, e.g. https://example.com`),
+			},
+			{
+				Config:      testServerConfig(t, key, name, `public_ipv4 = "2001:db8::1"`),
+				ExpectError: acctest.ErrorText(`Coolify refuses "2001:db8::1": the value must be an IPv4 address.`),
+			},
+			{
+				Config:      testServerConfig(t, key, name, `public_ipv6 = "2001:DB8::0001"`),
+				ExpectError: acctest.ErrorText(`Coolify stores "2001:DB8::0001" as "2001:db8::1"`),
+			},
+			{
+				Config:      testServerConfig(t, key, name, "backup_compression_cpu_percentage = 30"),
+				ExpectError: regexp.MustCompile(`value must be one of`),
+			},
+			{
+				Config:      testServerConfig(t, key, name, "connection_timeout = 301"),
+				ExpectError: regexp.MustCompile(`value must be between 1 and 300`),
+			},
+			{
 				// Two servers at the same address and port: Coolify stores the first and refuses the second
 				// (before v4.7 without "and SSH port": it refuses the same address on any port).
 				Config: testServerConfig(t, key, name, "") + `
@@ -417,9 +445,27 @@ func testCheckServerMatchesAPI(t *testing.T) tfresource.TestCheckFunc {
 			"user":        server.User,
 			"proxy_type":  server.Proxy.Type,
 			"server_role": server.Settings.ServerRole,
+
+			"concurrent_builds":                             fmt.Sprint(server.Settings.ConcurrentBuilds),
+			"dynamic_timeout":                               fmt.Sprint(server.Settings.DynamicTimeout),
+			"deployment_queue_limit":                        fmt.Sprint(server.Settings.DeploymentQueueLimit),
+			"server_disk_usage_notification_threshold":      fmt.Sprint(server.Settings.ServerDiskUsageNotificationThreshold),
+			"server_disk_usage_check_frequency":             server.Settings.ServerDiskUsageCheckFrequency,
+			"server_disk_usage_notification_interval_hours": fmt.Sprint(server.Settings.ServerDiskUsageNotificationIntervalHours),
+			"connection_timeout":                            fmt.Sprint(server.Settings.ConnectionTimeout),
+			"server_timezone":                               server.Settings.ServerTimezone,
+			"backup_compression_cpu_percentage":             fmt.Sprint(server.Settings.BackupCompressionCPUPercentage),
 		}
 		if server.Description != nil {
 			want["description"] = *server.Description
+		}
+		// A null attribute is missing from the state: "".
+		for attr, v := range map[string]*string{"wildcard_domain": server.Settings.WildcardDomain,
+			"public_ipv4": server.Settings.PublicIPv4, "public_ipv6": server.Settings.PublicIPv6} {
+			want[attr] = ""
+			if v != nil {
+				want[attr] = *v
+			}
 		}
 		for attr, value := range want {
 			if attrs[attr] != value {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"strings"
 
@@ -12,10 +13,12 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -27,6 +30,7 @@ var (
 	_ resource.Resource                = &serverResource{}
 	_ resource.ResourceWithConfigure   = &serverResource{}
 	_ resource.ResourceWithImportState = &serverResource{}
+	_ resource.ResourceWithModifyPlan  = &serverResource{}
 )
 
 // NewServerResource returns the coolify_server resource.
@@ -51,6 +55,19 @@ type serverResourceModel struct {
 	InstantValidate types.Bool   `tfsdk:"instant_validate"`
 	IsReachable     types.Bool   `tfsdk:"is_reachable"`
 	IsUsable        types.Bool   `tfsdk:"is_usable"`
+
+	ConcurrentBuilds                         types.Int64  `tfsdk:"concurrent_builds"`
+	DynamicTimeout                           types.Int64  `tfsdk:"dynamic_timeout"`
+	DeploymentQueueLimit                     types.Int64  `tfsdk:"deployment_queue_limit"`
+	ServerDiskUsageNotificationThreshold     types.Int64  `tfsdk:"server_disk_usage_notification_threshold"`
+	ServerDiskUsageCheckFrequency            types.String `tfsdk:"server_disk_usage_check_frequency"`
+	ServerDiskUsageNotificationIntervalHours types.Int64  `tfsdk:"server_disk_usage_notification_interval_hours"`
+	ConnectionTimeout                        types.Int64  `tfsdk:"connection_timeout"`
+	ServerTimezone                           types.String `tfsdk:"server_timezone"`
+	BackupCompressionCPUPercentage           types.Int64  `tfsdk:"backup_compression_cpu_percentage"`
+	WildcardDomain                           types.String `tfsdk:"wildcard_domain"`
+	PublicIPv4                               types.String `tfsdk:"public_ipv4"`
+	PublicIPv6                               types.String `tfsdk:"public_ipv6"`
 }
 
 // ValidationPatterns::SERVER_USERNAME_PATTERN. Coolify removes other characters from the user.
@@ -151,8 +168,138 @@ func (r *serverResource) Schema(ctx context.Context, req resource.SchemaRequest,
 				MarkdownDescription: "Whether the server passed Coolify's validation and can run resources.",
 				Computed:            true,
 			},
+			"concurrent_builds": settingInt64("How many deployments Coolify builds on the server at the same time. Coolify's default: `2`.",
+				int64validator.AtLeast(1)),
+			"dynamic_timeout": settingInt64("Deployment timeout in seconds. Coolify's default: `3600`.", int64validator.AtLeast(1)),
+			"deployment_queue_limit": settingInt64("How many deployments can wait in the queue of the server. Coolify's default: `25`.",
+				int64validator.AtLeast(1)),
+			"server_disk_usage_notification_threshold": settingInt64("Disk usage in percent from which Coolify sends a notification. "+
+				"Coolify's default: `80`.", int64validator.Between(1, 100)),
+			"server_disk_usage_check_frequency": schema.StringAttribute{
+				MarkdownDescription: "When Coolify checks the disk usage: a cron expression (e.g. `0 23 * * *`, Coolify's default) or " +
+					"`every_minute`, `hourly`, `daily`, `weekly`, `monthly`, `yearly`. Coolify stores it as written.",
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.String{common.Trimmed(), common.Frequency()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"server_disk_usage_notification_interval_hours": settingInt64("Minimum hours between two notifications about high disk usage. "+
+				"Coolify's default: `24`.", int64validator.Between(1, 720)),
+			"connection_timeout": settingInt64("SSH connection timeout in seconds. Coolify's default: `10`.", int64validator.Between(1, 300)),
+			"server_timezone": schema.StringAttribute{
+				MarkdownDescription: "Timezone of the server, e.g. `Europe/Berlin`. Scheduled tasks and backups on the server use it. " +
+					"Coolify's default: `UTC`.",
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.String{common.Timezone()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"backup_compression_cpu_percentage": settingInt64("Maximum CPU in percent that the compression of backups uses: `25`, `50`, `75` "+
+				"or `100`. Coolify's default: `25`.", int64validator.OneOf(25, 50, 75, 100)),
+			"wildcard_domain": schema.StringAttribute{
+				MarkdownDescription: "URL from which Coolify makes the domains of new applications on the server, e.g. `https://example.com` " +
+					"gives `https://<random>.example.com`. Omit it for none.",
+				Optional:   true,
+				Validators: []validator.String{common.URL()},
+			},
+			"public_ipv4": schema.StringAttribute{
+				MarkdownDescription: "Public IPv4 address that DNS checks and DNS records use instead of `ip`, for a server that Coolify reaches " +
+					"over a private network. Omit it to use `ip`. Coolify ignores it for the server it runs on (`localhost`). Needs Coolify v4.7 or newer.",
+				Optional:   true,
+				Validators: []validator.String{publicIP{v6: false}},
+			},
+			"public_ipv6": schema.StringAttribute{
+				MarkdownDescription: "Public IPv6 address, like `public_ipv4`, in its short lower-case form (e.g. `2a01:4f8::1`). " +
+					"Needs Coolify v4.7 or newer.",
+				Optional:   true,
+				Validators: []validator.String{publicIP{v6: true}},
+			},
 		},
 	}
+}
+
+// settingInt64 is a setting that Coolify gives a default: Optional + Computed, and it keeps its
+// last value when it is removed from the configuration.
+func settingInt64(description string, validators ...validator.Int64) schema.Int64Attribute {
+	return schema.Int64Attribute{
+		MarkdownDescription: description,
+		Optional:            true,
+		Computed:            true,
+		Validators:          validators,
+		PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+	}
+}
+
+// publicIP copies Laravel's ipv4 or ipv6 rule and refuses a form that Coolify changes:
+// normalizeIpAddress() stores the short lower-case form of an IPv6 address.
+type publicIP struct{ v6 bool }
+
+func (v publicIP) Description(context.Context) string {
+	if v.v6 {
+		return "must be an IPv6 address in its short lower-case form"
+	}
+	return "must be an IPv4 address"
+}
+
+func (v publicIP) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (v publicIP) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	value := req.ConfigValue.ValueString()
+	addr, err := netip.ParseAddr(value)
+	if err != nil || addr.Zone() != "" || addr.Is4() == v.v6 {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid IP address", fmt.Sprintf("Coolify refuses %q: the value %s.", value, v.Description(ctx)))
+	} else if addr.String() != value {
+		resp.Diagnostics.AddAttributeError(req.Path, "IPv6 address not in short form",
+			fmt.Sprintf("Coolify stores %q as %q. Use %q in the configuration.", value, addr, addr))
+	}
+}
+
+// ModifyPlan refuses the public IPs before Coolify v4.7, which does not know them.
+func (r *serverResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	common.RequireAttributeVersions(ctx, r.client, "coolify_server", req.Config, []common.VersionedAttribute{
+		{Name: "public_ipv4", Minimum: "4.7.0"}, {Name: "public_ipv6", Minimum: "4.7.0"},
+	}, &resp.Diagnostics)
+}
+
+// settings are the fields of the plan that only the update endpoint takes. Unknown and null
+// values of the settings with a default are left out (Coolify keeps its value). The wildcard
+// domain is always sent (null removes it); the public IPs only when they are set or prior has them,
+// because Coolify before v4.7 refuses them. prior is nil on create.
+func (m serverResourceModel) settings(prior *serverResourceModel) map[string]any {
+	out := map[string]any{}
+	for name, v := range map[string]types.Int64{
+		"concurrent_builds": m.ConcurrentBuilds, "dynamic_timeout": m.DynamicTimeout, "deployment_queue_limit": m.DeploymentQueueLimit,
+		"server_disk_usage_notification_threshold":      m.ServerDiskUsageNotificationThreshold,
+		"server_disk_usage_notification_interval_hours": m.ServerDiskUsageNotificationIntervalHours,
+		"connection_timeout":                            m.ConnectionTimeout, "backup_compression_cpu_percentage": m.BackupCompressionCPUPercentage,
+	} {
+		if p := common.KnownInt64Pointer(v); p != nil {
+			out[name] = *p
+		}
+	}
+	for name, v := range map[string]types.String{
+		"server_disk_usage_check_frequency": m.ServerDiskUsageCheckFrequency, "server_timezone": m.ServerTimezone,
+	} {
+		if p := common.KnownStringPointer(v); p != nil {
+			out[name] = *p
+		}
+	}
+	if prior != nil || !m.WildcardDomain.IsNull() {
+		out["wildcard_domain"] = m.WildcardDomain.ValueStringPointer()
+	}
+	var was serverResourceModel // null public IPs on create
+	if prior != nil {
+		was = *prior
+	}
+	for name, v := range map[string][2]types.String{"public_ipv4": {m.PublicIPv4, was.PublicIPv4}, "public_ipv6": {m.PublicIPv6, was.PublicIPv6}} {
+		if !v[0].IsNull() || !v[1].IsNull() {
+			out[name] = v[0].ValueStringPointer()
+		}
+	}
+	return out
 }
 
 func (r *serverResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -198,15 +345,31 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 	// server (tainted, replaced on the next apply) instead of losing track of it. A state holds
 	// no unknown values, so the values that only the read-back knows are null until then.
 	plan.UUID = types.StringValue(uuid)
-	for _, v := range []*types.String{&plan.ProxyType, &plan.ServerRole} {
+	saved := plan
+	for _, v := range []*types.String{&saved.ProxyType, &saved.ServerRole, &saved.ServerDiskUsageCheckFrequency, &saved.ServerTimezone} {
 		if v.IsUnknown() {
 			*v = types.StringNull()
 		}
 	}
-	plan.IsReachable, plan.IsUsable = types.BoolNull(), types.BoolNull()
-	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+	for _, v := range []*types.Int64{&saved.ConcurrentBuilds, &saved.DynamicTimeout, &saved.DeploymentQueueLimit,
+		&saved.ServerDiskUsageNotificationThreshold, &saved.ServerDiskUsageNotificationIntervalHours, &saved.ConnectionTimeout,
+		&saved.BackupCompressionCPUPercentage} {
+		if v.IsUnknown() {
+			*v = types.Int64Null()
+		}
+	}
+	saved.IsReachable, saved.IsUsable = types.BoolNull(), types.BoolNull()
+	resp.Diagnostics.Append(resp.State.Set(ctx, saved)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+
+	// Create does not take the settings: they follow in a PATCH.
+	if settings := plan.settings(nil); len(settings) > 0 {
+		if err := r.client.UpdateServerSettings(ctx, uuid, settings); err != nil {
+			resp.Diagnostics.AddError("Error setting the server settings after create", err.Error())
+			return
+		}
 	}
 
 	server, err := r.client.GetServer(ctx, uuid)
@@ -214,6 +377,7 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 		resp.Diagnostics.AddError("Error reading server after create", err.Error())
 		return
 	}
+	checkPublicIPs(server, plan, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, serverToModel(server, plan))...)
 }
 
@@ -255,6 +419,7 @@ func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest,
 		ServerRole:      common.KnownStringPointer(plan.ServerRole),
 		InstantValidate: plan.InstantValidate.ValueBool(),
 		ProxyType:       common.KnownStringPointer(plan.ProxyType),
+		Settings:        plan.settings(&state),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating server", err.Error())
@@ -266,7 +431,23 @@ func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest,
 		resp.Diagnostics.AddError("Error reading server after update", err.Error())
 		return
 	}
+	checkPublicIPs(server, plan, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, serverToModel(server, plan))...)
+}
+
+// checkPublicIPs explains a public IP that Coolify did not save: it ignores them for the server it
+// runs on (ServersController.php#L937-L940).
+func checkPublicIPs(s *client.Server, plan serverResourceModel, diags *diag.Diagnostics) {
+	for name, v := range map[string][2]*string{
+		"public_ipv4": {plan.PublicIPv4.ValueStringPointer(), s.Settings.PublicIPv4},
+		"public_ipv6": {plan.PublicIPv6.ValueStringPointer(), s.Settings.PublicIPv6},
+	} {
+		if v[0] != nil && v[1] == nil {
+			diags.AddAttributeError(path.Root(name), "Public IP not saved",
+				"Coolify ignores public_ipv4 and public_ipv6 for the server it runs on (localhost), which uses the public IPs of "+
+					"the instance settings. Remove "+name+" from the configuration.")
+		}
+	}
 }
 
 func (r *serverResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -330,5 +511,18 @@ func serverToModel(s *client.Server, prior serverResourceModel) serverResourceMo
 		InstantValidate: prior.InstantValidate,
 		IsReachable:     types.BoolValue(s.Settings.IsReachable),
 		IsUsable:        types.BoolValue(s.Settings.IsUsable),
+
+		ConcurrentBuilds:                         types.Int64Value(s.Settings.ConcurrentBuilds),
+		DynamicTimeout:                           types.Int64Value(s.Settings.DynamicTimeout),
+		DeploymentQueueLimit:                     types.Int64Value(s.Settings.DeploymentQueueLimit),
+		ServerDiskUsageNotificationThreshold:     types.Int64Value(s.Settings.ServerDiskUsageNotificationThreshold),
+		ServerDiskUsageCheckFrequency:            types.StringValue(s.Settings.ServerDiskUsageCheckFrequency),
+		ServerDiskUsageNotificationIntervalHours: types.Int64Value(s.Settings.ServerDiskUsageNotificationIntervalHours),
+		ConnectionTimeout:                        types.Int64Value(s.Settings.ConnectionTimeout),
+		ServerTimezone:                           types.StringValue(s.Settings.ServerTimezone),
+		BackupCompressionCPUPercentage:           types.Int64Value(s.Settings.BackupCompressionCPUPercentage),
+		WildcardDomain:                           types.StringPointerValue(s.Settings.WildcardDomain),
+		PublicIPv4:                               types.StringPointerValue(s.Settings.PublicIPv4),
+		PublicIPv6:                               types.StringPointerValue(s.Settings.PublicIPv6),
 	}
 }

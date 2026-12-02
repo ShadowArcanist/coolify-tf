@@ -80,6 +80,12 @@ func (f *Emulator) serverSettings(srv *emulatedServer) map[string]any {
 		"is_cloudflare_tunnel": false,
 
 		"redirect_enabled": true, "generate_exact_labels": false, "traefik_certificate_resolver": "letsencrypt",
+
+		// Only update_server sets these (emulatorServerUpdateSettings).
+		"concurrent_builds": int64(2), "dynamic_timeout": int64(3600), "deployment_queue_limit": int64(25),
+		"server_disk_usage_notification_threshold": int64(80), "server_disk_usage_check_frequency": "0 23 * * *",
+		"server_disk_usage_notification_interval_hours": int64(24), "connection_timeout": int64(10), "server_timezone": "UTC",
+		"backup_compression_cpu_percentage": int64(25), "wildcard_domain": nil, "public_ipv4": nil, "public_ipv6": nil,
 	}
 	if srv.IP == "host.docker.internal" {
 		s["sentinel_custom_url"] = "http://coolify:8080" // ServerSetting::generateSentinelUrl()
