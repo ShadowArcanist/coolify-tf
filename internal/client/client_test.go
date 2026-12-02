@@ -401,6 +401,7 @@ func TestRequestsMatchSpec(t *testing.T) {
 		{"validate-server-by-uuid", ValidateServerRequest{}},
 		{"update-database-backup", RunDatabaseBackupRequest{}},
 		{"run-server-docker-cleanup", RunDockerCleanupRequest{}},
+		{"save-server-proxy-configuration", SaveProxyConfigurationRequest{}},
 	} {
 		allowed := specRequestFields(t, c.opID)
 		for _, field := range jsonFields(reflect.TypeOf(c.req)) {

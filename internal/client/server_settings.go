@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/url"
 )
@@ -45,6 +46,27 @@ func (c *Client) GetServerSetting(ctx context.Context, serverUUID, setting strin
 func (c *Client) UpdateServerSetting(ctx context.Context, serverUUID, setting string, fields map[string]any) (ServerSetting, error) {
 	var out ServerSetting
 	if err := c.do(ctx, http.MethodPatch, "/servers/"+url.PathEscape(serverUUID)+"/"+setting, fields, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// SaveProxyConfigurationRequest is the body of PUT /servers/{uuid}/proxy/configuration
+// (operationId save-server-proxy-configuration).
+type SaveProxyConfigurationRequest struct {
+	// Configuration is the docker-compose.yml of the proxy, base64 encoded: Coolify decodes it and
+	// keeps it byte for byte (plain text goes through Laravel's TrimStrings).
+	Configuration string `json:"configuration"`
+}
+
+// SaveServerProxyConfiguration saves the raw proxy configuration of the server (the
+// docker-compose.yml of the proxy; the client encodes it) and returns the proxy setting as GET
+// returns it. Needs the deploy ability and a functional server (400 "Server is not functional.").
+// Coolify writes the file on the server; the proxy uses it at its next start.
+func (c *Client) SaveServerProxyConfiguration(ctx context.Context, serverUUID, configuration string) (ServerSetting, error) {
+	req := SaveProxyConfigurationRequest{Configuration: base64.StdEncoding.EncodeToString([]byte(configuration))}
+	var out ServerSetting
+	if err := c.do(ctx, http.MethodPut, "/servers/"+url.PathEscape(serverUUID)+"/proxy/configuration", req, &out); err != nil {
 		return nil, err
 	}
 	return out, nil
