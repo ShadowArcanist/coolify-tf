@@ -18,5 +18,14 @@
   (`common.DatabasesToBackup()`). S3 rules: `s3_storage_uuid` must be in `s3_storage_uuids`,
   `save_s3` needs a storage, `disable_local_backup` needs `save_s3` (provider `ValidateConfig`);
   the provider always sends both storage fields.
-- Delete answers 200 and deletes the executions and local files; S3 copies stay (the provider does
-  not send `?delete_s3=true`). Deleting an S3 storage removes it from backups (drift).
+- Delete answers 200 and deletes the executions and local files. `delete_s3` (query,
+  `$request->boolean('delete_s3', false)`, the same in v4.5.3, v4.6.0 and v4.7.10:
+  [DatabasesController.php#L3096](https://github.com/coollabsio/coolify/blob/v4.5.3/app/Http/Controllers/Api/DatabasesController.php#L3096),
+  [#L3083](https://github.com/coollabsio/coolify/blob/v4.6.0/app/Http/Controllers/Api/DatabasesController.php#L3083),
+  [#L3097-L3113](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L3097-L3113))
+  also deletes each execution's uploaded copies (`HasS3Replicas::deleteS3Copies`); a copy whose S3
+  storage is gone throws, and Coolify answers 500 "Failed to delete backup." and keeps the backup.
+  The attribute `delete_s3` (default false, not stored in Coolify) is sent only when true; a change
+  of only `delete_s3` changes only the state (no PATCH). No backup runs in the tests, so there are
+  no copies: the emulator keeps the value it read (`DatabaseBackupDeleteS3`) for `_deleteS3`.
+  Deleting an S3 storage removes it from backups (drift).

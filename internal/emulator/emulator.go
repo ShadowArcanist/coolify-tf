@@ -76,6 +76,7 @@ type Emulator struct {
 	cloudTokens        map[string]*emulatedCloudToken // by uuid
 	cloudInitScripts   map[string]*emulatedCloudInitScript
 	databaseBackups    map[string][]*emulatedDatabaseBackup // by database uuid
+	backupDeletes      map[string]bool                      // delete_s3 of each deleted database backup, by backup uuid
 	integrationTokens  map[string]*emulatedIntegrationToken
 	integrationSecrets map[string][]string // secrets that the providers accept, with their Cloudflare zones
 	publicAddresses    []string            // public IPs of every server, for DNS records

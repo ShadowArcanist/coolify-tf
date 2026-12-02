@@ -85,7 +85,12 @@ func (c *Client) UpdateDatabaseBackup(ctx context.Context, databaseUUID, uuid st
 }
 
 // DeleteDatabaseBackup deletes the backup schedule, its executions and their local backup files.
-// The copies in S3 stay. 404 "Backup configuration not found." when it is gone.
-func (c *Client) DeleteDatabaseBackup(ctx context.Context, databaseUUID, uuid string) error {
-	return c.do(ctx, http.MethodDelete, databaseBackupsPath(databaseUUID)+"/"+url.PathEscape(uuid), nil, nil)
+// The copies in S3 stay unless deleteS3 (sent only when true; Coolify's default is false). 404
+// "Backup configuration not found." when it is gone.
+func (c *Client) DeleteDatabaseBackup(ctx context.Context, databaseUUID, uuid string, deleteS3 bool) error {
+	p := databaseBackupsPath(databaseUUID) + "/" + url.PathEscape(uuid)
+	if deleteS3 {
+		p += "?delete_s3=true"
+	}
+	return c.do(ctx, http.MethodDelete, p, nil, nil)
 }

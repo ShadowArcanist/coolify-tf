@@ -9,6 +9,7 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/databasebackup"
+	"github.com/coollabsio/coolify-terraform/internal/emulator"
 	"github.com/hashicorp/terraform-plugin-testing/compare"
 	tfacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -106,6 +107,9 @@ func TestAccDatabaseBackup_disappears(t *testing.T) {
 func TestAccDatabaseBackup_validation(t *testing.T) {
 	tfresource.Test(t, testDatabaseBackupValidation(t))
 }
+func TestAccDatabaseBackup_deleteS3(t *testing.T) {
+	tfresource.Test(t, testDatabaseBackupDeleteS3(t, nil))
+}
 
 func TestDatabaseBackup_basic(t *testing.T)      { emulatorTest(t, testDatabaseBackupBasic) }
 func TestDatabaseBackup_update(t *testing.T)     { emulatorTest(t, testDatabaseBackupUpdate) }
@@ -115,6 +119,11 @@ func TestDatabaseBackup_disappears(t *testing.T) { emulatorTest(t, testDatabaseB
 func TestDatabaseBackup_replace(t *testing.T) {
 	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, databasebackup.NewDatabaseBackupResource()), "database_uuid")
 	emulatorTest(t, testDatabaseBackupReplace)
+}
+
+func TestDatabaseBackup_deleteS3(t *testing.T) {
+	emu := acctest.NewDestinationTestEmulator(t)
+	tfresource.UnitTest(t, testDatabaseBackupDeleteS3(t, emu))
 }
 
 func TestDatabaseBackup_validation(t *testing.T) {
@@ -317,13 +326,74 @@ func testDatabaseBackupDisappears(t *testing.T) tfresource.TestCase {
 		Config: config(tfacctest.RandomWithPrefix("tfacc"), fmt.Sprintf("  frequency = %q\n", yearly)),
 		Check: func(s *terraform.State) error {
 			attrs := s.RootModule().Resources[backupAddr].Primary.Attributes
-			return acctest.Client(t).DeleteDatabaseBackup(t.Context(), attrs["database_uuid"], attrs["uuid"])
+			return acctest.Client(t).DeleteDatabaseBackup(t.Context(), attrs["database_uuid"], attrs["uuid"], false)
 		},
 		ConfigPlanChecks: tfresource.ConfigPlanChecks{
 			PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectResourceAction(backupAddr, plancheck.ResourceActionCreate)},
 		},
 		ExpectNonEmptyPlan: true,
 	})
+}
+
+// testDatabaseBackupDeleteS3: a destroy keeps the S3 copies by default; delete_s3 = true changes
+// only the state (no request) and the next destroy sends it. No backup runs in the tests, so there
+// are no S3 copies: a real Coolify proves only that it takes the option (the backup is gone after
+// the destroy); the emulator also checks the delete_s3 that Coolify read. emu is nil against a
+// real Coolify.
+func testDatabaseBackupDeleteS3(t *testing.T, emu *emulator.Emulator) tfresource.TestCase {
+	prefix := tfacctest.RandomWithPrefix("tfacc")
+	var uuids []string
+	var patchPath string // the PATCH path of the second backup
+	remember := func(s *terraform.State) error {
+		attrs := s.RootModule().Resources[backupAddr].Primary.Attributes
+		uuids = append(uuids, attrs["uuid"])
+		patchPath = "/databases/" + attrs["database_uuid"] + "/backups/" + attrs["uuid"]
+		return nil
+	}
+	destroyed := func(i int, want bool) tfresource.TestCheckFunc {
+		return func(*terraform.State) error {
+			if emu == nil {
+				return nil
+			}
+			if got, deleted := emu.DatabaseBackupDeleteS3(uuids[i]); !deleted || got != want {
+				return fmt.Errorf("backup %s: deleted %t with delete_s3 = %t, want deleted with %t", uuids[i], deleted, got, want)
+			}
+			return nil
+		}
+	}
+	var patches int
+	countPatches := func(*terraform.State) error {
+		if emu != nil {
+			patches = len(emu.RequestBodies("PATCH", patchPath))
+		}
+		return nil
+	}
+	body := fmt.Sprintf("  frequency = %q\n", yearly)
+	return testCase(t,
+		tfresource.TestStep{Config: config(prefix, body), Check: remember, ConfigStateChecks: []statecheck.StateCheck{
+			expect("delete_s3", knownvalue.Bool(false)),
+		}},
+		tfresource.TestStep{Config: parents(prefix), Check: destroyed(0, false)},
+		tfresource.TestStep{Config: config(prefix, body), Check: tfresource.ComposeTestCheckFunc(remember, countPatches)},
+		tfresource.TestStep{
+			Config: config(prefix, body+"  delete_s3 = true\n"),
+			ConfigPlanChecks: tfresource.ConfigPlanChecks{
+				PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(backupAddr, plancheck.ResourceActionUpdate)},
+				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+			},
+			ConfigStateChecks: []statecheck.StateCheck{expect("delete_s3", knownvalue.Bool(true))},
+			Check: func(s *terraform.State) error {
+				if emu == nil {
+					return nil
+				}
+				if n := len(emu.RequestBodies("PATCH", patchPath)); n != patches {
+					return fmt.Errorf("the change of delete_s3 sent %d PATCH requests, want none", n-patches)
+				}
+				return testCheckDatabaseBackupMatchesAPI(t)(s)
+			},
+		},
+		tfresource.TestStep{Config: parents(prefix), Check: destroyed(1, true)},
+	)
 }
 
 // testDatabaseBackupValidation: plan-time validation copies Coolify's rules; a database type

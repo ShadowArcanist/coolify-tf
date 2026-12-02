@@ -20,4 +20,7 @@ resource "coolify_database_backup" "weekly" {
   s3_storage_uuids     = [coolify_s3_storage.backups.uuid, coolify_s3_storage.offsite.uuid]
   s3_storage_uuid      = coolify_s3_storage.backups.uuid # the primary storage
   disable_local_backup = true
+
+  # A destroy also deletes the backup files in S3 (default: keep them).
+  delete_s3 = true
 }

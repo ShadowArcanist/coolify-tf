@@ -60,6 +60,7 @@ type databaseBackupModel struct {
 	RetentionMaxStorageS3         types.Float64 `tfsdk:"database_backup_retention_max_storage_s3"`
 	Timeout                       types.Int64   `tfsdk:"timeout"`
 	MissingBackupNotificationDays types.Int64   `tfsdk:"missing_backup_notification_days"`
+	DeleteS3                      types.Bool    `tfsdk:"delete_s3"`
 }
 
 func (r *databaseBackupResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -104,7 +105,7 @@ func (r *databaseBackupResource) Schema(ctx context.Context, req resource.Schema
 		MarkdownDescription: "A scheduled backup of a database in Coolify. Coolify supports backups of PostgreSQL, MySQL, MariaDB, " +
 			"MongoDB, ClickHouse and SQLite databases; Redis, KeyDB and Dragonfly databases answer \"Scheduled backups are not " +
 			"supported for this database type.\". Destroying the resource deletes the schedule, its executions and their " +
-			"backup files on the server; the copies in S3 stay.",
+			"backup files on the server; the copies in S3 stay unless `delete_s3` is `true`.",
 		Attributes: map[string]schema.Attribute{
 			"uuid": schema.StringAttribute{
 				MarkdownDescription: "UUID of the backup, set by Coolify.",
@@ -164,6 +165,8 @@ func (r *databaseBackupResource) Schema(ctx context.Context, req resource.Schema
 			"timeout": optionalInt64("Seconds after which Coolify stops the backup, 60 to 36000.", 3600, 60, 36000),
 			"missing_backup_notification_days": optionalInt64("Send a notification when no backup ran for this many days, "+
 				"0 to 365; `0` sends none.", 0, 0, 365),
+			"delete_s3": optionalBool("Whether a destroy (also a replace) deletes the backup files of this schedule from its S3 storages "+
+				"too. With `false`, the S3 copies stay. Changing it changes only the state; the value in the state at the destroy counts.", false),
 		},
 	}
 }
@@ -327,7 +330,14 @@ func toModel(b *client.DatabaseBackup, prior databaseBackupModel, diags *diag.Di
 		RetentionMaxStorageS3:         types.Float64Value(b.RetentionMaxStorageS3),
 		Timeout:                       types.Int64Value(b.Timeout),
 		MissingBackupNotificationDays: types.Int64Value(b.MissingBackupNotificationDays),
+		DeleteS3:                      deleteS3(prior.DeleteS3),
 	}
+}
+
+// deleteS3 is delete_s3 of the plan or state: Coolify does not store it. A null or unknown value,
+// e.g. after an import or in a state of an older provider version, is the default false.
+func deleteS3(v types.Bool) types.Bool {
+	return types.BoolValue(v.ValueBool())
 }
 
 // find returns the backup in the list of its database, or nil when it is gone. There is no GET
@@ -421,6 +431,16 @@ func (r *databaseBackupResource) Update(ctx context.Context, req resource.Update
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	// A change of only delete_s3 changes only the state: Coolify does not store it.
+	onlyDeleteS3 := req.State
+	resp.Diagnostics.Append(onlyDeleteS3.SetAttribute(ctx, path.Root("delete_s3"), plan.DeleteS3)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if onlyDeleteS3.Raw.Equal(req.Plan.Raw) {
+		resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+		return
+	}
 	// Update answers only a message: read the backup again.
 	err := r.client.UpdateDatabaseBackup(ctx, plan.DatabaseUUID.ValueString(), plan.UUID.ValueString(), request(plan, true))
 	if err != nil {
@@ -436,7 +456,7 @@ func (r *databaseBackupResource) Delete(ctx context.Context, req resource.Delete
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	err := r.client.DeleteDatabaseBackup(ctx, state.DatabaseUUID.ValueString(), state.UUID.ValueString())
+	err := r.client.DeleteDatabaseBackup(ctx, state.DatabaseUUID.ValueString(), state.UUID.ValueString(), state.DeleteS3.ValueBool())
 	if err != nil && !client.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting database backup", err.Error())
 	}

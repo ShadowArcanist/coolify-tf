@@ -13,7 +13,8 @@ import (
 // Database backups copy the backup methods of DatabasesController of Coolify v4.7.10
 // (app/Http/Controllers/Api/DatabasesController.php): list (database_backup_details_uuid, #L453),
 // create_backup (#L1105), update_backup (#L1365) and delete_backup_by_uuid (#L3069). No backup
-// ever runs, so every backup has no executions. Deleting an S3 storage does not detach it from
+// ever runs, so every backup has no executions, and delete_s3 deletes nothing: the emulator only
+// keeps the value (DatabaseBackupDeleteS3). Deleting an S3 storage does not detach it from
 // the backups here (S3Storage::detachFromBackups); the tests never do that.
 
 type emulatedDatabaseBackup struct {
@@ -55,7 +56,7 @@ func (f *Emulator) routeDatabaseBackup(w http.ResponseWriter, r *http.Request, p
 	case m[2] != "" && r.Method == http.MethodPatch:
 		f.updateDatabaseBackup(w, r, m[1], m[2], body)
 	case m[2] != "" && r.Method == http.MethodDelete:
-		f.deleteDatabaseBackup(w, m[1], m[2])
+		f.deleteDatabaseBackup(w, m[1], m[2], queryBoolean(r, "delete_s3", false))
 	default:
 		f.t.Errorf("Coolify emulator: unexpected request %s %s", r.Method, r.URL.Path)
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Not found."})
@@ -205,7 +206,16 @@ func (f *Emulator) updateDatabaseBackup(w http.ResponseWriter, r *http.Request, 
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Database backup configuration updated"})
 }
 
-func (f *Emulator) deleteDatabaseBackup(w http.ResponseWriter, databaseUUID, uuid string) {
+// DatabaseBackupDeleteS3 returns delete_s3 of the DELETE of the backup as Coolify reads it
+// ($request->boolean('delete_s3', false), #L3097); deleted is false when it was not deleted.
+func (f *Emulator) DatabaseBackupDeleteS3(uuid string) (deleteS3, deleted bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	deleteS3, deleted = f.backupDeletes[uuid]
+	return deleteS3, deleted
+}
+
+func (f *Emulator) deleteDatabaseBackup(w http.ResponseWriter, databaseUUID, uuid string, deleteS3 bool) {
 	if _, ok := f.databases[databaseUUID]; !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Database not found."})
 		return
@@ -217,6 +227,10 @@ func (f *Emulator) deleteDatabaseBackup(w http.ResponseWriter, databaseUUID, uui
 		return
 	}
 	f.databaseBackups[databaseUUID] = slices.Delete(backups, i, i+1)
+	if f.backupDeletes == nil {
+		f.backupDeletes = map[string]bool{}
+	}
+	f.backupDeletes[uuid] = deleteS3
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Backup configuration and all executions deleted."})
 }
 

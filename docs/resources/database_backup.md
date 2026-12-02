@@ -3,12 +3,12 @@
 page_title: "coolify_database_backup Resource - coolify"
 subcategory: ""
 description: |-
-  A scheduled backup of a database in Coolify. Coolify supports backups of PostgreSQL, MySQL, MariaDB, MongoDB, ClickHouse and SQLite databases; Redis, KeyDB and Dragonfly databases answer "Scheduled backups are not supported for this database type.". Destroying the resource deletes the schedule, its executions and their backup files on the server; the copies in S3 stay.
+  A scheduled backup of a database in Coolify. Coolify supports backups of PostgreSQL, MySQL, MariaDB, MongoDB, ClickHouse and SQLite databases; Redis, KeyDB and Dragonfly databases answer "Scheduled backups are not supported for this database type.". Destroying the resource deletes the schedule, its executions and their backup files on the server; the copies in S3 stay unless delete_s3 is true.
 ---
 
 # coolify_database_backup (Resource)
 
-A scheduled backup of a database in Coolify. Coolify supports backups of PostgreSQL, MySQL, MariaDB, MongoDB, ClickHouse and SQLite databases; Redis, KeyDB and Dragonfly databases answer "Scheduled backups are not supported for this database type.". Destroying the resource deletes the schedule, its executions and their backup files on the server; the copies in S3 stay.
+A scheduled backup of a database in Coolify. Coolify supports backups of PostgreSQL, MySQL, MariaDB, MongoDB, ClickHouse and SQLite databases; Redis, KeyDB and Dragonfly databases answer "Scheduled backups are not supported for this database type.". Destroying the resource deletes the schedule, its executions and their backup files on the server; the copies in S3 stay unless `delete_s3` is `true`.
 
 ## Example Usage
 
@@ -35,6 +35,9 @@ resource "coolify_database_backup" "weekly" {
   s3_storage_uuids     = [coolify_s3_storage.backups.uuid, coolify_s3_storage.offsite.uuid]
   s3_storage_uuid      = coolify_s3_storage.backups.uuid # the primary storage
   disable_local_backup = true
+
+  # A destroy also deletes the backup files in S3 (default: keep them).
+  delete_s3 = true
 }
 ```
 
@@ -55,6 +58,7 @@ resource "coolify_database_backup" "weekly" {
 - `database_backup_retention_max_storage_locally` (Number) Coolify deletes the oldest backups on the server when they need more than this many GB. `0` keeps them all. Default: `0`.
 - `database_backup_retention_max_storage_s3` (Number) Coolify deletes the oldest backups in S3 when they need more than this many GB. `0` keeps them all. Default: `0`.
 - `databases_to_backup` (String) Databases to back up, separated by `,` (e.g. `app,users`). For MongoDB, `|` separates databases, and `db:col1,col2` limits a database to collections. Without it, Coolify takes the database of PostgreSQL, MySQL, MariaDB and ClickHouse (`postgres_db`, ...) and all databases of the other types.
+- `delete_s3` (Boolean) Whether a destroy (also a replace) deletes the backup files of this schedule from its S3 storages too. With `false`, the S3 copies stay. Changing it changes only the state; the value in the state at the destroy counts. Default: `false`.
 - `disable_local_backup` (Boolean) Delete the backup file on the server after the upload to S3. Needs `save_s3`. Default: `false`.
 - `dump_all` (Boolean) Back up all databases with one dump (`pg_dumpall`, `mysqldump --all-databases`, ...) instead of `databases_to_backup`. For PostgreSQL, MySQL and MariaDB. Default: `false`.
 - `enabled` (Boolean) Coolify runs the backup at the frequency. Default: `true`.
