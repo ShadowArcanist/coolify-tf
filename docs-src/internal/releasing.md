@@ -38,8 +38,8 @@ each push (the job "Release build (snapshot)").
    - shows the commit and asks to push both. Say no to look at it first; the script prints how
      to undo it.
 2. The pushed tag starts the `Release` workflow (`.github/workflows/release.yaml`), which:
-   - refuses a tag that is not a release version, that is not on `main`, or that has no dated
-     section in `CHANGELOG.md`;
+   - refuses a tag that is not a release version, that is not on `main` (a pre-release may be on
+     a version branch, see below), or that has no dated section in `CHANGELOG.md`;
    - waits for the CI run of the commit on `main`, which the same push started. When it
      passes, the release does not run CI again; else it runs every check of the `CI` workflow;
    - builds the archives with GoReleaser for every platform that the Terraform Registry
@@ -50,6 +50,21 @@ each push (the job "Release build (snapshot)").
    Check that the version shows there, and install it with `terraform init -upgrade`.
 
 A release is never changed after it is published. A mistake gets a new version.
+
+### A pre-release of a version branch
+
+When testers need the provider for a coming Coolify version, run `scripts/release.sh` on an
+up-to-date version branch with a pre-release version: `scripts/release.sh 0.2.0-beta.1` on
+`v4.8.x`. Take the next minor (or major) version after the last release of `main`.
+
+- The script refuses a version without `-alpha.N`, `-beta.N` or `-rc.N` there. It makes only the
+  signed tag on the newest commit: no commit, and the change files stay, so the release of
+  `main` after the merge has them all.
+- The `Release` workflow accepts the tag because it is on a version branch. It waits for the CI
+  run of that commit on the branch, and the text of the release is a line that names the branch,
+  then the change files of the branch.
+- The release is a GitHub pre-release: it never becomes "latest", and Terraform installs it only
+  when a configuration names that exact version (`version = "0.2.0-beta.1"`).
 
 The CI job "Release build (snapshot)" runs the same GoReleaser and configuration on every push
 (signed with a throwaway key, nothing published) and checks the files that the Registry reads.
@@ -64,7 +79,7 @@ the CLI's.
 | Branch | Takes | Releases |
 |---|---|---|
 | `main` | everything for the Coolify versions that are out (v4.7 and older) | releases with `scripts/release.sh` |
-| `v4.8.x` | the resources and changes for the coming Coolify v4.8 | none |
+| `v4.8.x` | the resources and changes for the coming Coolify v4.8 | pre-releases by hand, for testers |
 
 A version branch is `vN.M.x` for a coming minor version of Coolify, or `vN.x` for a coming
 major version.
@@ -85,9 +100,9 @@ major version.
 - **CI** runs on every push to a version branch, with the same checks as on `main`. When the
   branch needs the coming Coolify version, add it to the acceptance matrix of `ci.yaml` on
   that branch.
-- **No releases from a version branch:** the Terraform Registry lists every GitHub release as a
-  version, so the provider has no automatic builds of a branch as the CLI has. `release.yaml`
-  refuses a tag that is not on `main`.
+- **Pre-releases by hand, no automatic builds:** the Terraform Registry lists every GitHub
+  release as a version, so the provider has no build of each commit as the CLI has (decided
+  2026-12-02). See [A pre-release of a version branch](#a-pre-release-of-a-version-branch).
 
 ### When the Coolify of a version branch is released
 
