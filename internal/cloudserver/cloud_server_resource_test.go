@@ -573,7 +573,13 @@ func testCloudServerDisappears(t *testing.T, c cloudCase) tfresource.TestCase {
 				if err != nil {
 					return err
 				}
-				return acctest.Client(t).DeleteCloudServer(t.Context(), uuid, c.deleteFromProvider)
+				if err := acctest.Client(t).DeleteCloudServer(t.Context(), uuid, c.deleteFromProvider); err != nil {
+					return err
+				}
+				// This delete is not the provider's, so the cloud token delete at the end of the test
+				// does not wait for Coolify's machine delete (client.CloudDeleteWait): wait here, or
+				// the machine stays at the cloud (Coolify issue 12752).
+				return waitForMachineDelete(t, c, s.RootModule().Resources[c.addr()].Primary.Attributes[c.machineID])
 			},
 			ConfigPlanChecks: tfresource.ConfigPlanChecks{
 				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectResourceAction(c.addr(), plancheck.ResourceActionCreate)},
@@ -581,6 +587,29 @@ func testCloudServerDisappears(t *testing.T, c cloudCase) tfresource.TestCase {
 			ExpectNonEmptyPlan: true,
 		}},
 	}
+}
+
+// waitForMachineDelete waits until Coolify deleted the machine of a server that the test deleted
+// itself: with the fake clouds until the fake has no machine with the id, against a real cloud for
+// client.CloudDeleteWait. Nothing to wait for on the emulator or when Coolify keeps the machine.
+func waitForMachineDelete(t *testing.T, c cloudCase, id string) error {
+	if emulated() || !c.deleteFromProvider {
+		return nil
+	}
+	if !acctest.FakeClouds() {
+		time.Sleep(client.CloudDeleteWait)
+		return nil
+	}
+	return acctest.WaitFor(t.Context(), "the delete of the "+c.title+" machine "+id, 3*time.Minute, func(context.Context) error {
+		_, err := fakeAPIsMachine(t, c.cloud, id)
+		if err != nil && strings.Contains(err.Error(), "has no machine") {
+			return nil
+		}
+		if err == nil {
+			return fmt.Errorf("the machine is still there")
+		}
+		return err
+	})
 }
 
 // testCloudServerValidation: plan-time validation refuses what Coolify would refuse or change,
