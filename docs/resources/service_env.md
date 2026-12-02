@@ -36,7 +36,7 @@ resource "coolify_service_env" "example" {
 - `is_literal` (Boolean) Use the value as it is: Coolify does not replace `$VARIABLE` references in it. Default: `false`.
 - `is_multiline` (Boolean) The value has more than one line. Default: `false`.
 - `is_shown_once` (Boolean) Lock the value: Coolify never shows it again (also not to `read:sensitive` tokens). Coolify v4.7 cannot unlock it, so changing it creates a new variable (on every version). Default: `false`.
-- `value` (String, Sensitive) Value. Terraform stores it in the state; use `value_wo` to keep it out. Without either a resource variable is empty; a shared variable needs one of them. Coolify returns values only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan.
+- `value` (String, Sensitive) Value. Terraform stores it in the state; use `value_wo` to keep it out. Without either a resource variable is empty; a shared variable needs one of them. The provider never reads the value back (Coolify returns it only to tokens with `read:sensitive`), so a change made outside Terraform does not show in the plan, also with such a token: the value in Coolify changes only when the configuration changes.
 - `value_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Like `value`, but write-only: Terraform never stores it. Needs `value_wo_version`; change the version to send a new value.
 - `value_wo_version` (Number) Any number that you change together with `value_wo`: a new version sends the value.
 

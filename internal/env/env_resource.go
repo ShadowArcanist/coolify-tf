@@ -127,7 +127,9 @@ func (r *envResource) schema() schema.Schema {
 		"value": schema.StringAttribute{
 			MarkdownDescription: "Value. Terraform stores it in the state; use `value_wo` to keep it out. Without either a resource variable is empty; " +
 				"a shared variable needs one of them. " +
-				"Coolify returns values only to tokens with `read:sensitive`, so a change made outside Terraform does not show in the plan.",
+				"The provider never reads the value back (Coolify returns it only to tokens with `read:sensitive`), so a change made " +
+				"outside Terraform does not show in the plan, also with such a token: the value in Coolify changes only when the " +
+				"configuration changes.",
 			Optional:   true,
 			Sensitive:  true,
 			Validators: []validator.String{stringvalidator.ConflictsWith(path.MatchRoot("value_wo"))},

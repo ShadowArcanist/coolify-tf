@@ -197,7 +197,8 @@ func (r *serviceResource) Schema(ctx context.Context, req resource.SchemaRequest
 		MarkdownDescription: "A service in Coolify: a one-click template (`type`) or your own Docker Compose file (`docker_compose`). " +
 			"Creating or changing it does not start or restart it: do that in the Coolify UI or with the API. " +
 			"Deleting it removes its containers (and what the `delete_*` attributes say) from the server in the background; by default the " +
-			"volumes with the data stay.",
+			"volumes with the data stay. After an import, the first plan sets `urls` and `docker_compose` from the configuration: " +
+			"an import cannot read them as the configuration has them (the URLs and the Compose file as you wrote them).",
 		Attributes: attrs,
 	}
 }
