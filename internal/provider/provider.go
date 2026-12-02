@@ -85,6 +85,8 @@ func (p *CoolifyProvider) Schema(ctx context.Context, req provider.SchemaRequest
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manage [Coolify](https://coolify.io) resources through the Coolify API.\n\n" +
 			"The provider supports Coolify v" + client.MinimumVersion + " and newer and is tested with every minor version from there. Items that need a newer Coolify than the instance runs fail at plan time with the version they need.\n\n" +
+			"**Debugging.** With `TF_LOG=DEBUG` Terraform shows each request of the provider to Coolify: method, path, status and " +
+			"time (never the token or a request or answer body, which can hold secrets).\n\n" +
 			"**Token permissions.** `read`, `write` and `delete` cover most resources. Coolify v4.5 has no `delete` permission: " +
 			"there `write` allows destroying, and destroying an application, database or service also needs `deploy`. Some need more:\n\n" +
 			"- `deploy`: the actions that deploy, start, stop or restart, enabled scheduled tasks, file content of storages, " +

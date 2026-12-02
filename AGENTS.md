@@ -226,6 +226,8 @@ Every resource must pass these checks. The devkit shows them per resource.
   that no header can carry (`client.ErrInvalidToken`, reported on `token`); a 2xx answer must
   be JSON (`checkJSON`; `/version` is plain text); a timeout says "no answer in <timeout>" and,
   for a change, that Coolify may still do it; an answer over 32 MiB is an error with its status.
+- The client logs each request with `tflog.Debug` (method, path, status, time, attempt) and a 429
+  retry with `tflog.Info`; never the token or a body (`TestClient_logsRequests`).
 - Tests that set `requestTimeout`, `maxResponseSize` or `retryBackoff` put them back in
   `t.Cleanup` and must not use `t.Parallel`.
 - `internal/client/tls_test.go` makes a private CA with Go's crypto: a server with its
