@@ -530,8 +530,10 @@ run of the commit on main, and publishes the changelog section as the release te
 
 ## Check your work with the devkit
 
-The devkit (`../terraform-devkit`) runs the same checks as its UI from the command line. Run it
-from the devkit folder; `--json` prints one JSON document (progress goes to stderr). Exit code:
+The devkit is the team's web UI and command line for the provider against a real Coolify. It
+becomes open source as `github.com/coollabsio/coolify-terraform-devkit`; clone it next to this
+repository: `git clone https://github.com/coollabsio/coolify-terraform-devkit ../terraform-devkit`.
+The command line runs the same checks as its UI. Run it from the devkit folder; `--json` prints one JSON document (progress goes to stderr). Exit code:
 0 ok, 1 a check or run failed, 2 wrong use. Tokens never leave the devkit: acceptance tests and
 Terraform runs go through its recording proxy.
 
