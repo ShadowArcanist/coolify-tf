@@ -14,6 +14,8 @@ NOTES:
 
 FEATURES:
 
+* **Server proxy:** `coolify_server_proxy` has `configuration`: the raw `docker-compose.yml` of the proxy. Coolify writes it to the server, and the proxy uses it at its next restart (`coolify_restart_proxy`). Needs the `deploy` permission and a validated server; read back only with `read:sensitive`
+
 * **Actions:** `coolify_start`, `coolify_stop` and `coolify_restart` take `service_application_uuid` or `service_database_uuid` (with `service_uuid`) to start, stop or restart one container of a service
 
 * **Migration:** `moved {}` blocks from the community providers `coolify-terraform/coolify` and `sierrajc/coolify`, and the guide "Migrate from the community providers"

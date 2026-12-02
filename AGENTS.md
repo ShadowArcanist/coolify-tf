@@ -197,7 +197,10 @@ Every resource must pass these checks. The devkit shows them per resource.
   that nginx serves, `coolify_stop` closes the port) and `TestAcc<Postgresql|Redis>_login`
   (database: a public database started with `coolify_start` takes the login on port 54329 /
   56379 with a client of the same image, `docker run --rm --network host`, refuses a wrong
-  password, and closes the port with `is_public = false`), `TestAccProof_basicAuth` (actions: the
+  password, and closes the port with `is_public = false`), `TestAccServerProxy_configuration`
+  (serversetting: a YAML comment added to the localhost server's proxy configuration shows in
+  `/data/coolify/proxy/docker-compose.yml`, read with a container of the `coolify` image, and goes
+  away after the restore; the proxy is never restarted), `TestAccProof_basicAuth` (actions: the
   proxy of the localhost server on port 80 asks for the basic auth password of a deployed
   application, Host header set, no DNS) and `TestAccPostgresql_deleteVolumes` (database:
   `docker volume ls` shows the volume kept by the default destroy and removed with
