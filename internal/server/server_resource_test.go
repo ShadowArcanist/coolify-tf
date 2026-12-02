@@ -246,7 +246,7 @@ func testServerDisappears(t *testing.T) tfresource.TestCase {
 					if err != nil {
 						return err
 					}
-					return acctest.Client(t).DeleteServer(t.Context(), uuid)
+					return acctest.Client(t).DeleteServer(t.Context(), uuid, false)
 				},
 				ConfigPlanChecks: tfresource.ConfigPlanChecks{
 					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectResourceAction(serverAddr, plancheck.ResourceActionCreate)},

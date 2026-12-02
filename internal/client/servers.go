@@ -52,9 +52,15 @@ type ServerSettings struct {
 	ServerTimezone                           string  `json:"server_timezone"`
 	BackupCompressionCPUPercentage           int64   `json:"backup_compression_cpu_percentage"`
 	WildcardDomain                           *string `json:"wildcard_domain"`
+	IsTerminalEnabled                        bool    `json:"is_terminal_enabled"`
 	// PublicIPv4 and PublicIPv6 exist since Coolify v4.7 (nil before).
 	PublicIPv4 *string `json:"public_ipv4"`
 	PublicIPv6 *string `json:"public_ipv6"`
+	// SSHHostKey is the pinned host key (Coolify v4.7, nil before): "type base64" lines.
+	// SSHHostKeySource tells where it came from: manual (the create or the host key reset), tofu
+	// (the first connection), upgrade or transfer.
+	SSHHostKey       *string `json:"ssh_host_key"`
+	SSHHostKeySource *string `json:"ssh_host_key_source"`
 }
 
 // CreateServerRequest is the body of POST /servers (operationId create-server). Coolify names the
@@ -69,6 +75,8 @@ type CreateServerRequest struct {
 	ServerRole      *string `json:"server_role,omitempty"`
 	InstantValidate bool    `json:"instant_validate,omitempty"`
 	ProxyType       *string `json:"proxy_type,omitempty"`
+	// SSHHostKey is the host key that Coolify trusts (Coolify v4.7; older versions refuse it).
+	SSHHostKey *string `json:"ssh_host_key,omitempty"`
 }
 
 // UpdateServerRequest is the body of PATCH /servers/{uuid} (operationId update-server-by-uuid).
@@ -147,9 +155,15 @@ func (c *Client) UpdateServerSettings(ctx context.Context, uuid string, settings
 }
 
 // DeleteServer deletes the server. Coolify refuses (400) while the server has resources, and
-// always for the server it runs on (localhost).
-func (c *Client) DeleteServer(ctx context.Context, uuid string) error {
-	return c.do(ctx, http.MethodDelete, "/servers/"+url.PathEscape(uuid), nil, nil)
+// always for the server it runs on (localhost). removeSSHKey (Coolify v4.7; older versions ignore
+// it) first removes the public key of the server's private key from ~/.ssh/authorized_keys on the
+// server; when that fails, Coolify keeps the server (422).
+func (c *Client) DeleteServer(ctx context.Context, uuid string, removeSSHKey bool) error {
+	path := "/servers/" + url.PathEscape(uuid)
+	if removeSSHKey {
+		path += "?remove_ssh_key=true"
+	}
+	return c.do(ctx, http.MethodDelete, path, nil, nil)
 }
 
 // ServerDomains are the domains of the applications and service containers on a server that

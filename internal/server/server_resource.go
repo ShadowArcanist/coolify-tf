@@ -457,7 +457,7 @@ func (r *serverResource) Delete(ctx context.Context, req resource.DeleteRequest,
 		return
 	}
 
-	err := r.client.DeleteServer(ctx, state.UUID.ValueString())
+	err := r.client.DeleteServer(ctx, state.UUID.ValueString(), false)
 	if err != nil && !client.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting server", err.Error()+deleteHint(err))
 	}

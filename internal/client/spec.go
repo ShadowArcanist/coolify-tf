@@ -5,6 +5,10 @@ package client
 // allows it. Only tests read it: TestRequestsMatchSpec checks the request types with it, and the
 // emulator checks every request that the provider sends in a test.
 var SpecMissingFields = map[string][]string{
+	// $allowedFields and the validator of update_server:
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L769
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L798
+	"update-server-by-uuid": {"is_terminal_enabled"},
 	// $allowedFields of the MongoDB branch of create_database():
 	// https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L2698
 	"create-database-mongodb": {"mongo_initdb_root_password", "mongo_initdb_database"},

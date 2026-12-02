@@ -639,7 +639,7 @@ func testSettingDisappears(t *testing.T, s settingType) tfresource.TestCase {
 			if err != nil {
 				return err
 			}
-			return acctest.Client(t).DeleteServer(t.Context(), uuid)
+			return acctest.Client(t).DeleteServer(t.Context(), uuid, false)
 		},
 		ConfigPlanChecks: tfresource.ConfigPlanChecks{
 			PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectResourceAction(s.addr(), plancheck.ResourceActionCreate)},
