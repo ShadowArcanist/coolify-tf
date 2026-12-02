@@ -287,6 +287,11 @@ func validateComposeConfig(c common.Values, diags *diag.Diagnostics) {
 		diags.AddAttributeError(path.Root("docker_compose_domains"), "Compose domains need the build pack dockercompose",
 			"Only an application with build_pack = \"dockercompose\" has docker_compose_domains: use domains.")
 	}
+	// ApplicationsController.php#L1710-L1720 (create) and #L3842-L3849 (update) at v4.7.10.
+	if raw := c.Bool("is_raw_compose_deployment_enabled"); known && pack != "dockercompose" && raw.ValueBool() {
+		diags.AddAttributeError(path.Root("is_raw_compose_deployment_enabled"), "Raw compose deployment needs the build pack dockercompose",
+			"Coolify enables a raw compose deployment only for an application with build_pack = \"dockercompose\".")
+	}
 	if c.Bool("force_domain_override").ValueBool() {
 		return
 	}

@@ -276,6 +276,7 @@ func testApplicationFieldValidation(t *testing.T) tfresource.TestCase {
 		step(`  is_static = true`+"\n"+`  ports_exposes = "3000"`, `Coolify sets the port of a static site (is_static = true) to 80`),
 		step(`  custom_labels = "a=b"`, `Coolify replaces custom_labels with its own labels unless is_container_label_readonly_enabled = false`),
 		step(`  git_https_username = "user"`, `Coolify accepts HTTPS credentials only for a public git source`),
+		step(`  is_raw_compose_deployment_enabled = true`, `Coolify enables a raw compose deployment only for an application with build_pack = "dockercompose"`),
 		tfresource.TestStep{
 			Config:      acctest.ApplicationConfig(project, examplesRepoBlock("main")+`  git_https_username = "user"`),
 			ExpectError: acctest.ErrorText("Coolify accepts HTTPS credentials only for a public git source (git_public) on a host that is not github.com."),
