@@ -105,7 +105,7 @@ func emulatorApplicationDefaults() map[string]any {
 			"is_permanent_redirect_enabled": false, "connect_to_docker_network": false, "custom_internal_name": nil,
 			"custom_container_name_prefix": nil, "is_env_sorting_enabled": false, "include_coolify_default_variables": true,
 			"disable_build_cache": false, "redact_all_env_values_in_logs": false, "is_image_scan_enabled": true,
-			"traefik_certificate_resolver": nil, "is_auto_cancel_queued_deployments_enabled": false,
+			"traefik_certificate_resolver": nil, "is_auto_cancel_queued_deployments_enabled": true, // migration 2026_11_03_072701 at v4.7.10
 			"is_auto_cancel_building_deployments_enabled": false,
 		},
 	}
