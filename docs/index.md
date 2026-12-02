@@ -4,6 +4,7 @@ page_title: "coolify Provider"
 description: |-
   Manage Coolify https://coolify.io resources through the Coolify API.
   The provider supports Coolify v4.5.1 and newer and is tested with every minor version from there. Items that need a newer Coolify than the instance runs fail at plan time with the version they need.
+  HTTPS and proxies. The provider checks the certificate of the endpoint with the trust store of the system and never skips that check. For a Coolify with a certificate from a private CA, add the CA to the system's trust store (on Linux SSL_CERT_FILE also works). An HTTP proxy is used from HTTPS_PROXY, HTTP_PROXY and NO_PROXY. Redirects are not followed: set the endpoint to the API URL itself.
   Debugging. With TF_LOG=DEBUG Terraform shows each request of the provider to Coolify: method, path, status and time (never the token or a request or answer body, which can hold secrets).
   Token permissions. read, write and delete cover most resources. Coolify v4.5 has no delete permission: there write allows destroying, and destroying an application, database or service also needs deploy. Some need more:
   deploy: the actions that deploy, start, stop or restart, enabled scheduled tasks, file content of storages, log drains, Sentinel, public databases, registry logins, deleting cloud server machines and instant_validate.read:sensitive: reading secrets Coolify generated (database passwords and connection URLs) and registry logins. Without it the provider keeps secrets from the configuration and shows generated ones as null.write:sensitive and a root-team token: the instance email settings (coolify_setting_email).A team admin or owner: S3 storages, cloud tokens, integration tokens, notification settings and some application, database and service flags.
@@ -15,6 +16,8 @@ description: |-
 Manage [Coolify](https://coolify.io) resources through the Coolify API.
 
 The provider supports Coolify v4.5.1 and newer and is tested with every minor version from there. Items that need a newer Coolify than the instance runs fail at plan time with the version they need.
+
+**HTTPS and proxies.** The provider checks the certificate of the endpoint with the trust store of the system and never skips that check. For a Coolify with a certificate from a private CA, add the CA to the system's trust store (on Linux `SSL_CERT_FILE` also works). An HTTP proxy is used from `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. Redirects are not followed: set the endpoint to the API URL itself.
 
 **Debugging.** With `TF_LOG=DEBUG` Terraform shows each request of the provider to Coolify: method, path, status and time (never the token or a request or answer body, which can hold secrets).
 
