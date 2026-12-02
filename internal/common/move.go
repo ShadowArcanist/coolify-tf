@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 
@@ -105,13 +104,9 @@ func moveValue(ctx context.Context, resp *resource.MoveStateResponse, ours strin
 	case string:
 		s = v
 	case json.Number:
-		n, err := strconv.ParseInt(v.String(), 10, 64)
-		if err != nil {
-			f, err := v.Float64() // 5.0 or 1e3
-			if err != nil || f != math.Trunc(f) || math.Abs(f) >= math.MaxInt64 {
-				return nil, false
-			}
-			n = int64(f)
+		n, ok := jsonInt(v.String())
+		if !ok {
+			return nil, false
 		}
 		s = strconv.FormatInt(n, 10)
 	}
@@ -126,4 +121,37 @@ func moveValue(ctx context.Context, resp *resource.MoveStateResponse, ours strin
 		return types.Int64Value(n), true
 	}
 	return types.StringValue(s), true
+}
+
+// jsonInt is the int64 of a JSON number that is an integer (5, 5.0, 1e3, 50e-1), from its digits:
+// a float64 would round 9007199254740993.0 and take -9223372036854776000 as MinInt64.
+func jsonInt(text string) (int64, bool) {
+	mantissa, exponent, hasExponent := strings.Cut(strings.ToLower(text), "e")
+	negative := strings.HasPrefix(mantissa, "-")
+	whole, fraction, _ := strings.Cut(strings.TrimPrefix(mantissa, "-"), ".")
+	digits := strings.TrimLeft(whole+fraction, "0")
+	if digits == "" {
+		return 0, whole+fraction != "" // zero, with any exponent
+	}
+	shift := -len(fraction) // the value is digits × 10^shift
+	if hasExponent {
+		e, err := strconv.Atoi(exponent)
+		// Out of these bounds the value is a fraction or has more than 19 digits.
+		if err != nil || e > 40 || e < -len(text)-40 {
+			return 0, false
+		}
+		shift += e
+	}
+	for shift < 0 && strings.HasSuffix(digits, "0") {
+		digits, shift = digits[:len(digits)-1], shift+1
+	}
+	if shift < 0 || len(digits)+shift > 19 {
+		return 0, false
+	}
+	digits += strings.Repeat("0", shift)
+	if negative {
+		digits = "-" + digits
+	}
+	n, err := strconv.ParseInt(digits, 10, 64)
+	return n, err == nil
 }

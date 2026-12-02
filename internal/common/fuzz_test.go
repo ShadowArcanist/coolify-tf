@@ -3,7 +3,7 @@ package common
 import (
 	"bytes"
 	"encoding/json"
-	"math"
+	"math/big"
 	"regexp"
 	"strconv"
 	"strings"
@@ -185,7 +185,8 @@ func FuzzFrequency(f *testing.F) {
 func FuzzMoveFrom(f *testing.F) {
 	for _, s := range []string{`{"uuid":"abc","id":5}`, `{"uuid":"abc","id":"5"}`, `{"uuid":"abc","id":5.0}`, `{"uuid":"abc","id":5.5}`,
 		`{"uuid":"abc","id":1e300}`, `{"uuid":"abc","id":9007199254740993}`, `{"uuid":"abc","id":-9223372036854775808}`,
-		`{"uuid":"abc","id":9223372036854775808}`, `{"uuid":"","id":1}`, `{"uuid":7}`, `{"id":1}`, `{}`, `null`, `[]`, `"x"`, `{"uuid":"a","id":true}`,
+		`{"uuid":"abc","id":9223372036854775808}`, `{"uuid":"abc","id":-9223372036854776000}`, `{"uuid":"abc","id":9007199254740993.0}`,
+		`{"uuid":"abc","id":50e-1}`, `{"uuid":"abc","id":-0}`, `{"uuid":"abc","id":0e99999999999999999999}`, `{"uuid":"abc","id":1e-99999999999999999999}`, `{"uuid":"","id":1}`, `{"uuid":7}`, `{"id":1}`, `{}`, `null`, `[]`, `"x"`, `{"uuid":"a","id":true}`,
 		`{"uuid":"a","name":"n","id":"x"}`, `not json`} {
 		f.Add([]byte(s))
 	}
@@ -224,20 +225,28 @@ func FuzzMoveFrom(f *testing.F) {
 }
 
 // movedText is the text of a source value that may move: a string that is not empty, or a JSON
-// number that is an integer of the int64 range (5, 5.0, 1e3).
+// number that is an integer of the int64 range (5, 5.0, 1e3), checked exactly with big.Rat.
 func movedText(v any) (string, bool) {
 	switch v := v.(type) {
 	case string:
 		return v, v != ""
 	case json.Number:
-		if _, err := strconv.ParseInt(v.String(), 10, 64); err == nil {
-			return v.String(), true
+		text := strings.ToLower(v.String())
+		// big.Rat builds 10^exponent: past this bound a number that is not zero is a fraction or
+		// too large.
+		if mantissa, e, ok := strings.Cut(text, "e"); ok {
+			if n, err := strconv.Atoi(e); err != nil || n > len(text)+100 || n < -len(text)-100 {
+				if strings.Trim(mantissa, "-0.") == "" {
+					return "0", true
+				}
+				return "", false
+			}
 		}
-		f, err := strconv.ParseFloat(v.String(), 64)
-		if err != nil || f != math.Trunc(f) || f >= 1<<63 || f < -(1<<63) {
+		r, ok := new(big.Rat).SetString(text)
+		if !ok || !r.IsInt() || !r.Num().IsInt64() {
 			return "", false
 		}
-		return strconv.FormatInt(int64(f), 10), true
+		return r.Num().String(), true
 	}
 	return "", false
 }
