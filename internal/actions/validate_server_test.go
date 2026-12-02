@@ -75,7 +75,7 @@ func testValidateServerWait(t *testing.T, emu *emulator.Emulator) tfresource.Tes
 	host, goodKey := acctest.ServerTarget(t)
 	badKey := acctest.NewTestKey(t).Private
 	name := tfacctest.RandomWithPrefix("tfacc")
-	config := func(key string, port int) string {
+	config := func(key string) string {
 		return fmt.Sprintf(`
 resource "coolify_private_key" "good" {
   name        = "%[1]s-good"
@@ -90,8 +90,8 @@ resource "coolify_private_key" "unknown" {
 resource "coolify_server" "test" {
   name             = %[1]q
   ip               = %[4]q
-  port             = %[5]d
-  private_key_uuid = coolify_private_key.%[6]s.uuid
+  port             = 22
+  private_key_uuid = coolify_private_key.%[5]s.uuid
   proxy_type       = "NONE"
   server_role      = "build" # Coolify starts no Sentinel on a build server
 }
@@ -105,7 +105,7 @@ action "coolify_validate_server" "test" {
 }
 
 resource "terraform_data" "validate" {
-  triggers_replace = [coolify_server.test.private_key_uuid, coolify_server.test.port]
+  triggers_replace = [coolify_server.test.private_key_uuid]
   lifecycle {
     action_trigger {
       events  = [after_create]
@@ -113,7 +113,7 @@ resource "terraform_data" "validate" {
     }
   }
 }
-`, name, goodKey, badKey, host, port, key)
+`, name, goodKey, badKey, host, key)
 	}
 	usable := func(s *terraform.State) error {
 		uuid, err := stateValue(s, "coolify_server.test.uuid")
@@ -132,7 +132,7 @@ resource "terraform_data" "validate" {
 	}
 	return actionTestCase(t,
 		tfresource.TestStep{
-			Config: config("good", 22),
+			Config: config("good"),
 			Check:  tfresource.ComposeTestCheckFunc(usable, checkOperations(emu, op("validate servers/%s", "coolify_server.test.uuid"))),
 		},
 		tfresource.TestStep{
@@ -140,19 +140,19 @@ resource "terraform_data" "validate" {
 			// emulator: a real Coolify keeps its SSH connection to the server open for a while
 			// (connection sharing), so a validation right after the rotation still works.
 			SkipFunc:    func() (bool, error) { return os.Getenv("TF_ACC") != "", nil },
-			Config:      config("unknown", 22),
+			Config:      config("unknown"),
 			ExpectError: regexp.MustCompile(`Server validation failed[\s\S]*Server\s+is\s+not\s+reachable[\s\S]*Permission\s+denied`),
 		},
 		tfresource.TestStep{
 			// Back to the test key: the server is usable again.
-			Config: config("good", 22),
+			Config: config("good"),
 			Check:  usable,
 		},
 		tfresource.TestStep{
 			// A server at an address where nothing answers: the validation fails within the timeout.
 			// A new server, not a changed one: Coolify reuses its SSH connection to a server it
 			// reached before, also after a change of the port or the address.
-			Config:      config("good", 22) + unreachableConfig(name),
+			Config:      config("good") + unreachableConfig(name),
 			ExpectError: regexp.MustCompile(`Server validation failed[\s\S]*Server\s+is\s+not\s+reachable`),
 		},
 	)
