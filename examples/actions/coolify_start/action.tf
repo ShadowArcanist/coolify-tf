@@ -13,3 +13,12 @@ action "coolify_start" "web" {
     wait             = true
   }
 }
+
+# Start one container of a service with its latest image.
+action "coolify_start" "wordpress_db" {
+  config {
+    service_uuid          = coolify_service.wordpress.uuid
+    service_database_uuid = coolify_service_database.mariadb.uuid
+    pull_latest           = true
+  }
+}

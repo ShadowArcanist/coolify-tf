@@ -215,5 +215,20 @@ func testResourceOperationValidation(t *testing.T, emu *emulator.Emulator) tfres
 		step("coolify_restart", "application_uuid = \"a\"\n    pull_latest = true", "`pull_latest` works only with `service_uuid`"),
 		step("coolify_stop", "database_uuid = \"a\"\n    wait = true", `An argument named "wait" is not expected here`),
 		tfresource.TestStep{Config: validationConfig("coolify_stop", `database_uuid = "a"`), PlanOnly: true, ExpectNonEmptyPlan: true},
+		// One container of a service.
+		step("coolify_stop", "application_uuid = \"a\"\n    service_application_uuid = \"b\"",
+			`Attribute "service_uuid" must be specified when "service_application_uuid" is\s+specified`),
+		step("coolify_start", "service_uuid = \"a\"\n    service_application_uuid = \"b\"\n    service_database_uuid = \"c\"",
+			`Attribute "service_database_uuid" cannot be specified when\s+"service_application_uuid" is specified`),
+		step("coolify_stop", "service_uuid = \"a\"\n    service_database_uuid = \"b\"\n    docker_cleanup = false",
+			"`docker_cleanup` works only with `application_uuid`, `service_uuid`"),
+		step("coolify_restart", "service_uuid = \"a\"\n    service_application_uuid = \"b\"\n    pull_latest = true",
+			"`pull_latest` works only with `service_uuid`"),
+		step("coolify_start", "service_uuid = \"a\"\n    pull_latest = true", "`pull_latest` works only with\\s+`service_application_uuid`"),
+		step("coolify_start", "database_uuid = \"a\"\n    force = true", "`force` works only with `application_uuid`"),
+		tfresource.TestStep{
+			Config:   validationConfig("coolify_start", "service_uuid = \"a\"\n    service_database_uuid = \"b\"\n    force = true\n    pull_latest = true"),
+			PlanOnly: true, ExpectNonEmptyPlan: true,
+		},
 	)
 }

@@ -103,17 +103,15 @@ func checkOperations(emu *emulator.Emulator, want ...[]string) tfresource.TestCh
 }
 
 // stateValue returns an attribute from the state: "<type>.<name>.<attribute>" (also for a data
-// source, "data.<type>.<name>.<attribute>").
+// source, "data.<type>.<name>.<attribute>", and for an entry of a list, "<attribute>.0.<name>").
 func stateValue(s *terraform.State, addr string) (string, error) {
-	i := len(addr) - 1
-	for addr[i] != '.' {
-		i--
+	// The attribute can have dots too (a list entry: applications.0.uuid).
+	for i := len(addr) - 1; i > 0; i-- {
+		if rs, ok := s.RootModule().Resources[addr[:i]]; ok && addr[i] == '.' {
+			return rs.Primary.Attributes[addr[i+1:]], nil
+		}
 	}
-	rs, ok := s.RootModule().Resources[addr[:i]]
-	if !ok {
-		return "", fmt.Errorf("%s not in state", addr[:i])
-	}
-	return rs.Primary.Attributes[addr[i+1:]], nil
+	return "", fmt.Errorf("no resource of %s in state", addr)
 }
 
 // op is an operation for checkOperations.

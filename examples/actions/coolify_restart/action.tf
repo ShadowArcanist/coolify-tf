@@ -14,3 +14,11 @@ action "coolify_restart" "web" {
     wait             = true
   }
 }
+
+# Restart one container of a service.
+action "coolify_restart" "wordpress_web" {
+  config {
+    service_uuid             = coolify_service.wordpress.uuid
+    service_application_uuid = coolify_service_application.wordpress.uuid
+  }
+}
