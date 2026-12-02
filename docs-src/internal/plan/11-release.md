@@ -32,8 +32,10 @@ State on 2026-11-30: no environments, no rulesets.
 1. **Environment `release`** with the secrets `GPG_PRIVATE_KEY` (ASCII-armored) and
    `PASSPHRASE`. Restrict it to tags `v*` (deployment branch/tag rule) and, if wanted,
    required reviewers.
-2. **GPG key**: RSA or DSA as the Registry requires **(verify the current rule)**; upload the
-   public key to the Registry namespace.
+2. **GPG key**: RSA (4096 bits). The Terraform Registry requires a GPG signature of every
+   release and takes RSA or DSA keys, not ECC (ed25519); keyless signing (Sigstore) is not
+   accepted there (checked 2026-12-02). Upload the public key to the Registry namespace. The
+   release also has keyless build provenance attestations (Sigstore) on top.
 3. **Ruleset for `main`**: block force pushes and deletion; require the `CI` workflow's
    jobs to pass before a push is accepted only if that does not block direct pushes (the user
    pushes to `main` without pull requests: ask).

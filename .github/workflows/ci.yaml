@@ -124,10 +124,11 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      # A throwaway key in place of the release key, so the signing configuration runs too.
+      # A throwaway key in place of the release key, so the signing configuration runs too. RSA,
+      # as the release key: the Terraform Registry does not take ECC keys.
       - name: Make a throwaway GPG key
         run: |
-          gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key 'CI snapshot <ci@example.invalid>' ed25519 sign never
+          gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key 'CI snapshot <ci@example.invalid>' rsa4096 sign never
           fingerprint="$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')"
           echo "GPG_FINGERPRINT=$fingerprint" >> "$GITHUB_ENV"
 
