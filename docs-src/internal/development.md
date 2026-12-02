@@ -53,4 +53,24 @@ skip without it):
 | `COOLIFY_TEST_GITHUB_APP` (name), `COOLIFY_TEST_GITHUB_REPOSITORY` (owner/name) | the `github_app` application source and the GitHub repository/branch data sources |
 | `COOLIFY_TEST_READ_SENSITIVE=1` | reading generated database passwords and connection URLs (`read:sensitive`) |
 
+## CI
+
+Every push to `main` (and every pull request) runs `.github/workflows/ci.yaml`: 39 jobs in about
+**30-35 minutes**. That is normal. The jobs run in three stages:
+
+| Stage | Jobs | Time of a job |
+|---|---|---|
+| 1. At once | build, lint and generated files; known vulnerabilities; workflows and scripts; release build (snapshot) | 1-7 min |
+| 2. After the build | emulator tests on Terraform 1.14 to 1.17 and OpenTofu 1.13; fuzz tests | 7-13 min |
+| 3. After the emulator tests | acceptance tests: 9 groups x 3 Coolify versions + OpenTofu; migration | 6-11 min |
+
+Each acceptance job starts its own Coolify first (about 1.5 min). The account runs only a
+limited number of jobs at the same time, so some acceptance jobs wait a few minutes for a free
+runner: "Queued" on the run page is normal. A new push to `main` cancels the run of the push
+before.
+
+When a job fails, the run page has a summary per package with the failed tests, their first
+error lines and the `COOLIFY_TEST_SEED` of a random test. "Show the Coolify logs" has the logs of
+the throwaway Coolify. What each test proves: [testing.md](testing.md).
+
 Rules for the team and for AI agents: [AGENTS.md](../../AGENTS.md).
