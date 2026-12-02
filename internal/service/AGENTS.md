@@ -33,3 +33,29 @@ Also for this package:
   `SERVICE_FQDN_*` get a generated URL.
 - `instant_deploy` needs `deploy`. Delete queues `DeleteResourceJob` ("Service deletion request
   queued.") and GET answers 404 at once.
+
+## Service applications: noindex_domains
+
+Coolify v4.5.3, v4.6.0 and v4.7.10 have the same controller, action and trait for it, so no
+version check.
+
+- `PATCH /services/{uuid}/applications/{app_uuid}` takes `noindex_domains`:
+  `sometimes|array|nullable`, each item `string`
+  ([ServiceApplicationsController.php#L332-L352](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServiceApplicationsController.php#L332-L352)).
+  `null` clears it like `[]`
+  ([UpdateServiceApplicationFromApi.php#L67-L70](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Actions/Service/UpdateServiceApplicationFromApi.php#L67-L70)).
+- Stored as a JSON array (cast `array`,
+  [ServiceApplication.php#L69](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/ServiceApplication.php#L69));
+  GET returns it: `null` until it is set once, then a list (maybe `[]`). The provider maps `null`
+  to null and `[]` to an empty set.
+- `setNoindexDomains` lower-cases scheme and host, removes the port, and keeps only the domains
+  of the container's `fqdn`, without an error
+  ([HasNoindexDomains.php#L35-L44](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Traits/HasNoindexDomains.php#L35-L44)).
+  The provider refuses other forms at plan time (`common.DomainPattern`) and fails the apply
+  when Coolify dropped a configured domain (`checkNoindex`), because the URLs belong to
+  `coolify_service.urls` and cannot be checked at plan time.
+- When the `fqdn` changes (also through `urls` of `PATCH /services/{uuid}`), the saving hook
+  drops the flags of the old URLs
+  ([ServiceApplication.php#L83-L91](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/ServiceApplication.php#L83-L91)).
+  `noindex_domains` is Optional + Computed, so a flag that Coolify dropped this way is no drift
+  unless it is configured. It owns only the flags, never the URLs: `url` is never sent.

@@ -110,7 +110,7 @@ their data sources and the lookups `coolify_destinations`, `coolify_server_domai
   settings pattern (Delete only removes state), identity `service_uuid` + `name` (the compose key).
   Every PATCH rewrites the service's compose (`updateCompose()`); nothing restarts. A changed
   database `is_public` needs `deploy`. `url` is left out: `coolify_service.urls` owns it.
-  `noindex_domains` is not managed yet (docs-src/internal/open-items.md).
+  `noindex_domains` of service applications: `internal/service/AGENTS.md`.
 
 ## Lookups
 
