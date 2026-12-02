@@ -44,8 +44,8 @@ func accDeployTest(t *testing.T, c actionCase) {
 // accNoDeployTest runs a case against a real Coolify when the token lacks the deploy permission.
 func accNoDeployTest(t *testing.T, c actionCase) {
 	t.Helper()
-	if os.Getenv(acctest.EnvTestDeploy) != "" {
-		t.Skipf("the token has the deploy permission (%s is set)", acctest.EnvTestDeploy)
+	if acctest.CanDeploy(t) {
+		t.Skip("the token has the deploy permission")
 	}
 	tfresource.Test(t, c(t, nil))
 }

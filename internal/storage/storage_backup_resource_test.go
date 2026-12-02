@@ -2,7 +2,6 @@ package storage_test
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
@@ -240,7 +239,7 @@ func testStorageBackupValidation(t *testing.T, s storageType) tfresource.TestCas
 			ExpectError: regexp.MustCompile(`Only directory file storages can be backed up\.`),
 		},
 	}
-	if os.Getenv(acctest.EnvTestDeploy) == "" {
+	if !acctest.CanDeploy(t) {
 		steps = append(steps, fail("  frequency = \"0 3 1 1 *\"\n  stop_during_backup = true",
 			"HTTP 403: Missing required permissions: deploy. A backup that stops the containers needs a token with the deploy permission."))
 	}

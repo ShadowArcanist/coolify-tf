@@ -6,10 +6,15 @@ import (
 	"encoding/base64"
 	"encoding/pem"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/emulator"
 	"github.com/coollabsio/coolify-terraform/internal/provider"
 	"golang.org/x/crypto/ssh"
@@ -132,10 +137,69 @@ func LocalhostServerUUID(t *testing.T) string {
 // so the tests of changes that need it run. The CI token does not have it.
 const EnvTestDeploy = "COOLIFY_TEST_DEPLOY"
 
+var deployProbe struct {
+	once sync.Once
+	can  bool
+	err  error
+}
+
+// tokenCanDeploy tells if the token of the tests has the deploy permission. With EnvTestDeploy set
+// it has; in the emulator (which allows deploy only when a test asks) and without TF_ACC it has
+// not. Else one GET /deploy asks Coolify: the ability check runs before the handler, so the answer
+// is 403 "Missing required permissions" without the permission and 405 (POST only, no change)
+// with it.
+func tokenCanDeploy() (bool, error) {
+	if os.Getenv(EnvTestDeploy) != "" {
+		return true, nil
+	}
+	if os.Getenv(provider.EnvDevkitRun) == emulator.DevkitRun || os.Getenv("TF_ACC") == "" {
+		return false, nil
+	}
+	deployProbe.once.Do(func() { deployProbe.can, deployProbe.err = probeDeploy() })
+	return deployProbe.can, deployProbe.err
+}
+
+func probeDeploy() (bool, error) {
+	req, err := http.NewRequest(http.MethodGet, strings.TrimSuffix(os.Getenv(provider.EnvEndpoint), "/")+"/deploy", nil)
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Authorization", "Bearer "+os.Getenv(provider.EnvToken))
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "terraform-provider-coolify/test")
+	if run := os.Getenv(provider.EnvDevkitRun); run != "" {
+		req.Header.Set(client.DevkitRunHeader, run)
+	}
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		return false, fmt.Errorf("probing the deploy permission of the token: %w", err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	switch {
+	case resp.StatusCode == http.StatusMethodNotAllowed:
+		return true, nil
+	case resp.StatusCode == http.StatusForbidden && strings.Contains(string(body), "Missing required permissions"):
+		return false, nil
+	}
+	return false, fmt.Errorf("probing the deploy permission of the token: GET /deploy answered HTTP %d: %.200s", resp.StatusCode, body)
+}
+
+// CanDeploy tells if the token of the tests has the deploy permission (see tokenCanDeploy), so a
+// test leaves out the steps that prove a refusal without it.
+func CanDeploy(t *testing.T) bool {
+	t.Helper()
+	can, err := tokenCanDeploy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return can
+}
+
 // WithDeploy is the SkipFunc of a test step that proves a refusal for a token without the deploy
-// permission: with such a token (EnvTestDeploy set) the step is skipped.
+// permission: with such a token the step is skipped.
 func WithDeploy() (bool, error) {
-	return os.Getenv(EnvTestDeploy) != "", nil
+	return tokenCanDeploy()
 }
 
 // ServerConfig is the private key "test" and the server "test" at the test host (not validated,

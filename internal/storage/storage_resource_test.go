@@ -550,7 +550,7 @@ func testStorageValidation(t *testing.T, s storageType) tfresource.TestCase {
 	} else {
 		steps = append(steps, fail("  type       = \"persistent\"\n  name       = \"data\"\n  mount_path = \"/data\"", `value must be one of`))
 	}
-	if os.Getenv(acctest.EnvTestDeploy) == "" {
+	if !acctest.CanDeploy(t) {
 		steps = append(steps, tfresource.TestStep{
 			Config: s.config(prefix, s.storage("test", "  type       = \"file\"\n  mount_path = \"/tfacc.conf\"\n  content    = \"listen 80;\"")),
 			ExpectError: acctest.ErrorText("HTTP 403: Missing required permissions: deploy. Coolify writes the file content on the server " +

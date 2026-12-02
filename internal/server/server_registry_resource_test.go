@@ -260,7 +260,7 @@ func testServerRegistryValidation(t *testing.T) tfresource.TestCase {
 		step("ghcr.io", "tfacc", pw+"\n  password_wo = \"secret\"\n  password_wo_version = 1", `Invalid Attribute Combination`),
 		step("ghcr.io", "tfacc", `password_wo = "secret"`, `Attribute "password_wo_version" must be specified`),
 	}
-	if os.Getenv(acctest.EnvTestDeploy) == "" {
+	if !acctest.CanDeploy(t) {
 		steps = append(steps, tfresource.TestStep{
 			Config:      testServerRegistryConfig(serverUUID, "ghcr.io", "tfacc", pw),
 			ExpectError: acctest.ErrorText("HTTP 403: Missing required permissions: deploy"),

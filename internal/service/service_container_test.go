@@ -2,7 +2,6 @@ package service_test
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
@@ -395,7 +394,7 @@ func testContainerValidation(t *testing.T, k containerType) tfresource.TestCase 
 			fail(k.first, `  public_port = 70000`, `value must be between 1 and 65535`),
 			fail(k.first, `  public_port_timeout = 0`, `value must be at least 1`),
 		)
-		if os.Getenv("COOLIFY_TEST_DEPLOY") == "" {
+		if !acctest.CanDeploy(t) {
 			steps = append(steps, tfresource.TestStep{
 				Config:      k.config(project, k.first, "  is_public   = true\n  public_port = 54000"),
 				ExpectError: acctest.ErrorText("HTTP 403: Missing required permissions: deploy. Making a database public or private"),
