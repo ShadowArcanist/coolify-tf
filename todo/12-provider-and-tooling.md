@@ -40,6 +40,12 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
 
 ## Provider
 
+- Found by the devkit scenarios on the emulator (2026-12-02), confirm on a real Coolify: after an
+  import of `coolify_service`, the next plan updates `urls`, `docker_compose` and the container
+  lists (an import cannot read the configured compose and urls: document it in the import docs,
+  or read what Coolify returns). Env var values are never read back, also with `read:sensitive`
+  (by design, so a value changed in the UI shows no drift: say so in the docs).
+
 - `is_raw_compose_deployment_enabled = true` with a build pack other than dockercompose fails
   only at apply (422, ApplicationsController.php#L1713 and #L3842 at v4.7.10): add a plan-time
   check.
