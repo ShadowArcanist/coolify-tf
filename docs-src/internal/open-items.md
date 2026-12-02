@@ -8,8 +8,6 @@ is done, and keep the facts in the `AGENTS.md` of its package.
 
 | Item | Why it is open |
 |---|---|
-| `coolify_server`: `ssh_host_key` (create only, v4.7: the host key that Coolify trusts at the first connection) and `is_terminal_enabled` (update, every version; not in the spec, so it needs a `client.SpecMissingFields` entry) | Not managed (`internal/server/AGENTS.md`). `is_build_server` is deprecated: `server_role` replaces it. A change of `ssh_host_key` cannot be an update: decide between a replace and the host key reset. |
-| `coolify_server` destroy: `remove_ssh_key` (query of the delete, v4.7) | Removes Coolify's public key from `~/.ssh/authorized_keys` on the server before the delete. An opt-in destroy attribute, like the delete options of applications. |
 | DNS records: keep the Cloudflare record on destroy | Coolify's `delete_record` (v4.6) cannot do it in a Terraform run: the release answers 422 while the parent uses the hostname, and Coolify deletes the record itself on a domain removal or a parent delete (`internal/dns/AGENTS.md`). Needs a Coolify option on those paths. |
 | `coolify_application`: change an existing application to `dockercompose` | Coolify loads the compose file only on create or deploy. |
 | `coolify_database_backup`: a data source | Only when users ask: the resource reads its backup from the list of its database. |
