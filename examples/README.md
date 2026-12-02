@@ -9,3 +9,8 @@ The documentation tool (tfplugindocs) reads these files:
 * **resources/`resource name`/import.sh**: import example for the resource page
 
 Run `go generate ./...` after changing an example.
+
+The tests in `internal/examples` run every example against the Coolify emulator (`go test ./...`)
+and against a real Coolify (`TestAccExamples`, CI): a plan, or an apply for cheap objects. An
+example can refer to objects that it does not declare (for example `coolify_project.example`): add a
+fixture for each new one to `internal/examples/examples_test.go`.
