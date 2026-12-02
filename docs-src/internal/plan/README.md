@@ -32,7 +32,7 @@ deployments are left out on purpose. Next: the release candidate.
 
 1. **Production ready** (decided 2026-12-01): no new features; deeper tests (races, outside
    changes, every area against real Coolify, the services that tests now skip), the gaps of
-   `not-covered.txt` (secrets first), and the nightly random and fuzz runs. Nothing is published
+   `not-covered.txt` (secrets first), and the random and fuzz tests. Nothing is published
    before the move ([11](11-release.md)).
 2. **Move to the coollabsio organization**: the team reviews the AGENTS.md files and
    `not-covered.txt` instead of the whole diff, then publishes.

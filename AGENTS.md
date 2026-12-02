@@ -502,12 +502,6 @@ throwaway GPG key, and checks the files that the Terraform Registry reads
 (`.github/scripts/check-release-files.sh`), so a broken release configuration fails before a tag.
 The group `services` also runs with OpenTofu against Coolify v4.7.10 (OpenTofu has no `action`
 blocks, so the action tests skip there).
-`nightly.yaml` runs every night (and by hand): the acceptance groups against the newest Coolify
-release and, when there is a newer one, the newest pre-release (beta, rc), with
-`COOLIFY_TEST_RANDOM=15`, the emulator random tests with 100 cases, the fuzz
-targets for 4 minutes each, and govulncheck. It does not block a push or a release; a failure
-there means a new Coolify release changed something (a pre-release failure is the work list for
-the next Coolify version), or a new random or fuzz case or advisory.
 `release.yaml` runs on a version tag: the tests, then GoReleaser with GPG signing and build
 provenance attestations. Rules for every workflow change (`jactionlint` enforces most):
 
