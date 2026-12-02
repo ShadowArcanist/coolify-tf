@@ -6,6 +6,7 @@ workflows:
     '.github/workflows/ci.yaml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
+        - 'goreleaser/goreleaser-action@v7.3.0'
         - 'hashicorp/setup-terraform@v4.0.1'
         - 'jdx/jactionlint@v2.6.0'
         - 'opentofu/setup-opentofu@v2.0.2'

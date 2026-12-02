@@ -492,7 +492,10 @@ migration test in a job of its own (it runs a third-party provider). No test job
 so pull requests from forks get the same checks. A new Coolify version: new `api/openapi.json`
 and table, and a new line in the matrix.
 The `fuzz` job fuzzes every target for 30 s, and the workflows job runs jactionlint and
-shellcheck (`koalaman/shellcheck`, pinned by digest) on `.github/scripts/`.
+shellcheck (`koalaman/shellcheck`, pinned by digest) on `.github/scripts/`. The `release-build`
+job runs the GoReleaser of `release.yaml` with `--snapshot` (nothing is published), signs with a
+throwaway GPG key, and checks the files that the Terraform Registry reads
+(`.github/scripts/check-release-files.sh`), so a broken release configuration fails before a tag.
 The group `services` also runs with OpenTofu against Coolify v4.7.10 (OpenTofu has no `action`
 blocks, so the action tests skip there).
 `nightly.yaml` runs every night (and by hand): the acceptance groups against the newest Coolify
