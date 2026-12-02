@@ -20,6 +20,22 @@ run now).
   200 entries without a `deployment_uuid`. `GET /deployments/{uuid}` status: queued,
   in_progress, finished, failed, cancelled-by-user, skipped: `wait` polls it (applications only:
   services and databases start without a deployment).
+- `cancel_previous` of `POST /deploy` (from v4.7.0; v4.5 and v4.6 ignore the query): `none`
+  (default), `queued`, `building`; Coolify trims it and takes any case, other values (also an
+  empty one) get 400 "cancel_previous must be one of: none, queued, building."
+  ([DeployController.php#L395-L398](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DeployController.php#L395)).
+  The check comes first, before the uuid/tag checks. Only applications use it, by uuid and by
+  tag (#L467, #L513, then #L567); services and databases ignore it.
+  `cancel_superseded_deployments` ([applications.php#L191](https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/applications.php#L191))
+  sets `cancelled-by-user` on the older webhook, API and MCP deployments of the same application,
+  pull request and server: `queued` the queued ones, `building` also the in_progress ones without
+  `deploy_started_at`; never restart or rollback deployments. It runs after the "Deployment
+  already queued for this commit." check (applications.php#L66-L80, the commit of an API deploy is
+  the application's `git_commit_sha` or HEAD): without `force`, a second API deploy of the
+  same commit is skipped and cancels nothing. The provider takes only the lower case values
+  (OneOf), sends nothing when unset, and gates `queued`/`building` at 4.7.0 in ModifyPlan and
+  again in Invoke (a value unknown at plan time). The emulator records the mode in the operation
+  ("deploy applications/<uuid> cancel_previous=building") and cancels nothing.
 - Start/stop/restart: `POST /<kind>/{uuid}/start|stop|restart` (`deploy`); services and databases
   answer 400 "… is already running/stopped." (a warning in the action); databases 409 while
   another start runs. There is no "backup now" route: the action PATCHes the backup with
