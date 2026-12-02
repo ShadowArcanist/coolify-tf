@@ -8,8 +8,11 @@ is done, and keep the facts in the `AGENTS.md` of its package.
 
 | Item | Why it is open |
 |---|---|
-| `coolify_server`: `ssh_host_key` (create only: the host key that Coolify trusts at the first connection) and `is_terminal_enabled` (update; not in the spec) | Not managed (`internal/server/AGENTS.md`). `is_build_server` is deprecated: `server_role` replaces it. |
-| `coolify_service_application`: `url` and `noindex_domains` of `PATCH /services/{uuid}/applications/{app_uuid}` | Not sent. Check first whether the `urls` of `coolify_service` cover `url`. |
+| `coolify_server`: `ssh_host_key` (create only, v4.7: the host key that Coolify trusts at the first connection) and `is_terminal_enabled` (update, every version; not in the spec, so it needs a `client.SpecMissingFields` entry) | Not managed (`internal/server/AGENTS.md`). `is_build_server` is deprecated: `server_role` replaces it. A change of `ssh_host_key` cannot be an update: decide between a replace and the host key reset. |
+| `coolify_server` destroy: `remove_ssh_key` (query of the delete, v4.7) | Removes Coolify's public key from `~/.ssh/authorized_keys` on the server before the delete. An opt-in destroy attribute, like the delete options of applications. |
+| `coolify_service_application`: `noindex_domains` of `PATCH /services/{uuid}/applications/{app_uuid}` (every version) | Not sent. `url` stays out: `coolify_service.urls` owns it, and two owners would fight. |
+| `coolify_deploy`: `cancel_previous` (`none`, `queued`, `building`; v4.7) | Cancels older deployments of the same application before this one. |
+| DNS records: `delete_record = false` on destroy (v4.6) | Today a destroy always lets Coolify delete the record at Cloudflare (when Coolify created it and nothing else uses it). |
 | `coolify_application`: change an existing application to `dockercompose` | Coolify loads the compose file only on create or deploy. |
 | `coolify_database_backup`: `delete_s3` on destroy, and a data source | The destroy keeps the S3 copies (`internal/databasebackup/AGENTS.md`). |
 | A server and its destination in one apply | The destination create fails with 400 "Server is not functional." until the server validation ends. Today: the `coolify_validate_server` action with `wait`. A `wait_for_validation` attribute on `coolify_server` would make it one step. |
