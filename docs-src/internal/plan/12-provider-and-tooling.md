@@ -112,3 +112,10 @@ Done: strict 404 (`client.IsNotFound`), 32 MiB answer limit, the version warning
    links of the AGENTS.md files (they point to the tag).
 4. CI starts the new version automatically (it reads `api/README.md`).
 5. Update the "Coolify API of vX" lines in README.md, CHANGELOG NOTES and this folder.
+
+## Pulumi (decided 2026-12-02: no docs page yet)
+
+Pulumi can wrap the provider with `pulumi package add terraform-provider` (Pulumi 3.147 or newer;
+it reads the OpenTofu Registry by default). Actions do not work there. Nobody has tested it with
+this provider, so the Coolify docs have no Pulumi page. Add one only when a user asks, and only
+after a real test (a local build, `pulumi preview` and `pulumi up` against a Coolify).
