@@ -60,14 +60,14 @@ data "coolify_project_environment" "production" {
 }
 
 data "coolify_server" "localhost" {
-  name = "localhost"
+  name = %q
 }
 
 data "coolify_server_destination" "default" {
   server_uuid = data.coolify_server.localhost.uuid
   network     = "coolify"
 }
-`, project)
+`, project, TestServer())
 }
 
 // ApplicationConfig places an application with the given attributes (source block and more).

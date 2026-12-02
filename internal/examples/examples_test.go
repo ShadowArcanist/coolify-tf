@@ -177,10 +177,7 @@ resource "coolify_project_environment" "staging" {
   project_uuid = coolify_project.example.uuid
   name         = "staging"
 }`,
-	"data.coolify_server.localhost": `
-data "coolify_server" "localhost" {
-  name = "localhost"
-}`,
+	"data.coolify_server.localhost": acctest.TestServerData(),
 	"coolify_private_key.tfacc": `
 resource "coolify_private_key" "tfacc" {
   name        = "tfacc-examples"
@@ -590,7 +587,8 @@ func exampleCase(t *testing.T, file string, e example) tfresource.TestCase {
 	if err != nil {
 		t.Fatal(err)
 	}
-	example := string(text)
+	// The examples name the server that Coolify runs on; the tests use COOLIFY_TEST_SERVER.
+	example := strings.ReplaceAll(string(text), `name = "localhost"`, fmt.Sprintf("name = %q", acctest.TestServer()))
 	values := variableValues(t)
 
 	var steps []tfresource.TestStep

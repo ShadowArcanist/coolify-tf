@@ -81,8 +81,27 @@ func NewDestinationTestEmulator(t *testing.T) *emulator.Emulator {
 	return emu
 }
 
+// EnvTestServer names the server that the acceptance tests read, validate and deploy to. Default
+// "localhost": the server that Coolify runs on (ProductionSeeder names it so), as in CI. An
+// instance without such a server, or with one that is too small, names another (the devkit sets it
+// for each instance).
+const EnvTestServer = "COOLIFY_TEST_SERVER"
+
+// TestServer is the name of the server of EnvTestServer.
+func TestServer() string {
+	if name := os.Getenv(EnvTestServer); name != "" {
+		return name
+	}
+	return "localhost"
+}
+
+// TestServerData is the data source coolify_server.localhost for the server of EnvTestServer.
+func TestServerData() string {
+	return fmt.Sprintf("data \"coolify_server\" \"localhost\" {\n  name = %q\n}\n", TestServer())
+}
+
 // LocalhostServerUUID finds the server that Coolify runs on (ProductionSeeder names it
-// "localhost").
+// "localhost"), or the server of EnvTestServer.
 func LocalhostServerUUID(t *testing.T) string {
 	t.Helper()
 	if os.Getenv("TF_ACC") == "" && os.Getenv(provider.EnvDevkitRun) != emulator.DevkitRun {
@@ -93,6 +112,9 @@ func LocalhostServerUUID(t *testing.T) string {
 		t.Fatalf("listing servers to find localhost: %v", err)
 	}
 	for _, s := range servers {
+		if os.Getenv(EnvTestServer) != "" && s.Name == TestServer() {
+			return s.UUID
+		}
 		if s.Name == "localhost" && s.IP == "host.docker.internal" {
 			return s.UUID
 		}

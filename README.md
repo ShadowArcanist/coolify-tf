@@ -87,6 +87,7 @@ skip unless these optional variables are set (CI sets only the SSH pair):
 | Variables | Turn on |
 |---|---|
 | `COOLIFY_TEST_SSH_HOST`, `COOLIFY_TEST_SSH_KEY` (base64) | servers: a host Coolify can reach over SSH |
+| `COOLIFY_TEST_SERVER=<name>` | the server that the tests read, validate and deploy to, when the instance has no server named `localhost` (the server Coolify runs on) or it is too small |
 | `COOLIFY_TEST_DEPLOY=1` | tests whose token needs the `deploy` permission (deploys, file content, log drains, ...) |
 | `COOLIFY_TEST_PRIVILEGED=skip` or `only` | CI only: `skip` skips the tests that need more than read, write and delete; `only` runs nothing else (the CI group with every permission) |
 | `COOLIFY_TEST_SEED=<n>` | repeats a random-input run: every random test logs the seed it used |

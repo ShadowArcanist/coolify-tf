@@ -49,7 +49,7 @@ var (
 		parents: map[string]string{"project_uuid": "coolify_project.test.uuid",
 			"environment_uuid": "coolify_project_environment.test.uuid"}}
 	serverEnvType = envType{kind: env.KindOf("server_env"),
-		parent:  func(string) string { return `data "coolify_server" "localhost" { name = "localhost" }` + "\n" },
+		parent:  func(string) string { return acctest.TestServerData() },
 		parents: map[string]string{"server_uuid": "data.coolify_server.localhost.uuid"}}
 )
 

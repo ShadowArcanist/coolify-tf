@@ -64,11 +64,7 @@ func testValidateServerBasic(t *testing.T, emu *emulator.Emulator) tfresource.Te
 // validateServerConfig validates the localhost server after the create of a terraform_data
 // resource; extra goes into the action's config.
 func validateServerConfig(extra string) string {
-	return fmt.Sprintf(`
-data "coolify_server" "localhost" {
-  name = "localhost"
-}
-
+	return acctest.TestServerData() + fmt.Sprintf(`
 action "coolify_validate_server" "test" {
   config {
     server_uuid = data.coolify_server.localhost.uuid

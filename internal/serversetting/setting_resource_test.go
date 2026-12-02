@@ -163,11 +163,7 @@ var (
 		imported:     "  is_cloudflare_tunnel = true\n",
 		invalid:      map[string]string{"": `The argument "is_cloudflare_tunnel" is required`},
 		refusal: func(t *testing.T, s settingType) (string, string) {
-			return acctest.ServerConfig(t, "tfacc-key-"+s.name, "tfacc-server-"+s.name, "") + `
-data "coolify_server" "localhost" {
-  name = "localhost"
-}
-
+			return acctest.ServerConfig(t, "tfacc-key-"+s.name, "tfacc-server-"+s.name, "") + acctest.TestServerData() + `
 resource "coolify_server_cloudflare_tunnel" "test" {
   server_uuid          = data.coolify_server.localhost.uuid
   is_cloudflare_tunnel = true

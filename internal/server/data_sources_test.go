@@ -35,6 +35,12 @@ func TestServerDataSource_notFound(t *testing.T) {
 }
 
 func testServerDataSourceBasic(t *testing.T) tfresource.TestCase {
+	// The server that Coolify runs on has the address host.docker.internal; another test server
+	// (COOLIFY_TEST_SERVER) has its own.
+	var ip knownvalue.Check = knownvalue.NotNull()
+	if acctest.TestServer() == "localhost" {
+		ip = knownvalue.StringExact("host.docker.internal")
+	}
 	return acctest.DataSourceCase(t, tfresource.TestStep{
 		Config: testServerConfig(t, tfacctest.RandomWithPrefix("tfacc"), tfacctest.RandomWithPrefix("tfacc"), `description = "Found by Terraform tests"`) + `
 data "coolify_server" "by_uuid" {
@@ -45,15 +51,13 @@ data "coolify_server" "by_name" {
   name = coolify_server.test.name
 }
 
-# The server that Coolify runs on.
-data "coolify_server" "localhost" {
-  name = "localhost"
-}
-`,
+
+# The server that Coolify runs on (or COOLIFY_TEST_SERVER).
+` + acctest.TestServerData(),
 		ConfigStateChecks: append(append(
 			acctest.SameAs("data.coolify_server.by_uuid", serverAddr, "uuid", "name", "description", "ip", "port", "user", "proxy_type", "server_role"),
 			acctest.SameAs("data.coolify_server.by_name", serverAddr, "uuid", "name", "description", "ip", "port", "user", "proxy_type", "server_role")...),
-			statecheck.ExpectKnownValue("data.coolify_server.localhost", tfjsonpath.New("ip"), knownvalue.StringExact("host.docker.internal")),
+			statecheck.ExpectKnownValue("data.coolify_server.localhost", tfjsonpath.New("ip"), ip),
 			statecheck.ExpectKnownValue("data.coolify_server.localhost", tfjsonpath.New("is_usable"), knownvalue.Bool(true)),
 		),
 	})

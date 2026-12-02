@@ -67,11 +67,7 @@ func TestServerDomainsDataSource_notFound(t *testing.T) {
 // with the values of coolify_server_destination.
 func testDestinationsDataSourceBasic(t *testing.T) tfresource.TestCase {
 	return acctest.DataSourceCase(t, tfresource.TestStep{
-		Config: `
-data "coolify_server" "localhost" {
-  name = "localhost"
-}
-
+		Config: acctest.TestServerData() + `
 data "coolify_server_destination" "default" {
   server_uuid = data.coolify_server.localhost.uuid
   network     = "coolify"
