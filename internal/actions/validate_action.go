@@ -27,7 +27,8 @@ func NewValidateServerAction() action.Action {
 			"`coolify_server` can also validate on create with `instant_validate`. With `wait = true` the action waits for the " +
 			"result and fails with Coolify's reason when the validation fails (for example a wrong key, a closed port or no Docker)." +
 			usage("validate_server") +
-			"\n\nNeeds an API token with the **write** permission; with `install = true` also **deploy**; with `wait` also **read**.",
+			"\n\nNeeds an API token with the **write** permission; with `install = true` also **deploy**; with `wait` also **read** " +
+			"and **read:sensitive** (Coolify shows the validation logs only to such a token).",
 		attributes: map[string]schema.Attribute{
 			"server_uuid": uuidAttribute("UUID of the server."),
 			"install": schema.BoolAttribute{
@@ -39,7 +40,8 @@ func NewValidateServerAction() action.Action {
 				MarkdownDescription: "Wait until Coolify has validated the server: the action ends when the server is reachable over SSH " +
 					"and usable (Docker works), and fails with Coolify's validation logs when the validation fails. Default `false`: the " +
 					"action ends when the validation has started. A server that was reachable and usable before shows no change when " +
-					"the new validation works: for it the action waits up to a minute for a failure and then ends.",
+					"the new validation works: for it the action waits up to a minute for a failure and then ends. Needs a token with " +
+					"**read:sensitive**: without it the action fails before the validation starts.",
 				Optional: true,
 			},
 			"timeout": schema.Int64Attribute{
@@ -59,6 +61,15 @@ func NewValidateServerAction() action.Action {
 				var err error
 				if before, err = c.GetServer(ctx, uuid); err != nil {
 					resp.Diagnostics.AddError("Error validating server", errorDetail(err))
+					return
+				}
+				// Without the logs a failed validation looks like one that still runs: stop before
+				// the validation starts instead of waiting until the timeout.
+				if before.ValidationLogsHidden {
+					resp.Diagnostics.AddError("Cannot wait for the server validation",
+						"Coolify shows the validation logs of a server only to an API token with the read:sensitive "+
+							"permission, and without them the action cannot see a failed validation. Use a token with "+
+							"read:sensitive, or set wait = false. The validation of server "+uuid+" did not start.")
 					return
 				}
 			}

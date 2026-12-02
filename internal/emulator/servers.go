@@ -202,9 +202,9 @@ func (f *Emulator) serverJSON(srv *emulatedServer) map[string]any {
 		}
 		updatedAt = fmt.Sprintf("2026-01-01T00:%02d:%02d.000000Z", v.updates/60%60, v.updates%60)
 	}
-	return map[string]any{
+	out := map[string]any{
 		"uuid": srv.UUID, "name": srv.Name, "description": srv.Description, "ip": srv.IP, "port": srv.Port,
-		"user": srv.User, "private_key_id": privateKeyID, "team_id": 0, "validation_logs": logs,
+		"user": srv.User, "private_key_id": privateKeyID, "team_id": 0,
 		"created_at": "2026-01-01T00:00:00.000000Z", "updated_at": updatedAt,
 		"proxy": map[string]any{"type": srv.ProxyType, "status": "exited"},
 		"settings": map[string]any{
@@ -212,6 +212,12 @@ func (f *Emulator) serverJSON(srv *emulatedServer) map[string]any {
 			"is_reachable": srv.IsReachable, "is_usable": srv.IsUsable,
 		},
 	}
+	// Coolify leaves the validation logs out for a token without read:sensitive.
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/api.php#L171-L181
+	if f.readSensitiveAbility {
+		out["validation_logs"] = logs
+	}
+	return out
 }
 
 func (f *Emulator) updateServer(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {

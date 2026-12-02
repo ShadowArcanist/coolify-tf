@@ -20,12 +20,17 @@ import (
 // proxy and no Sentinel there (those would replace the localhost server's containers). The case
 // validates with the test key, rotates to a key that the host does not know, rotates back, and
 // moves the server to a port where nothing listens, so its delete runs nothing on the runner. Each
-// change replaces a terraform_data, whose create runs the action.
+// change replaces a terraform_data, whose create runs the action. The wait needs read:sensitive
+// (the validation logs), so these cases run in the CI group full.
 
-func TestAccValidateServer_wait(t *testing.T) { accTest(t, testValidateServerWait) }
+func TestAccValidateServer_wait(t *testing.T) {
+	acctest.Privileged(t)
+	accTest(t, testValidateServerWait)
+}
 
 func TestValidateServer_wait(t *testing.T) {
 	emu := acctest.NewServerTestEmulator(t)
+	emu.AllowReadSensitive()
 	host, goodKey := acctest.ServerTarget(t)
 	// Like sshd on the test host: only the test key logs in; nothing answers at 192.0.2.13.
 	emu.RefuseSSH(func(ip string, port int64, privateKey string) string {
@@ -43,10 +48,54 @@ func TestValidateServer_wait(t *testing.T) {
 
 // TestAccValidateServer_waitUsable: the localhost server is usable before, so a validation that
 // works changes nothing; the action waits a minute for a failure and ends.
-func TestAccValidateServer_waitUsable(t *testing.T) { accTest(t, testValidateServerWaitUsable) }
+func TestAccValidateServer_waitUsable(t *testing.T) {
+	acctest.Privileged(t)
+	accTest(t, testValidateServerWaitUsable)
+}
 
 func TestValidateServer_waitUsable(t *testing.T) {
-	emulatorTest(t, testValidateServerWaitUsable, false, false)
+	emu := acctest.NewDestinationTestEmulator(t)
+	emu.AllowReadSensitive()
+	actions.FastPolling(t)
+	tfresource.UnitTest(t, testValidateServerWaitUsable(t, emu))
+}
+
+// TestAccValidateServer_waitHiddenLogs: Coolify gives the validation logs only to a token with
+// read:sensitive. With the documented token the action cannot see a failure, so wait fails before
+// the validation starts (and does not wait until the timeout).
+func TestAccValidateServer_waitHiddenLogs(t *testing.T) {
+	if os.Getenv("TF_ACC") != "" {
+		c := acctest.Client(t)
+		servers, err := c.ListServers(t.Context())
+		if err != nil || len(servers) == 0 {
+			t.Fatalf("list the servers: %v (%d servers)", err, len(servers))
+		}
+		server, err := c.GetServer(t.Context(), servers[0].UUID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !server.ValidationLogsHidden {
+			t.Skip("the token has read:sensitive: it gets the validation logs")
+		}
+	}
+	accTest(t, testValidateServerWaitHiddenLogs)
+}
+
+func TestValidateServer_waitHiddenLogs(t *testing.T) {
+	emu := acctest.NewDestinationTestEmulator(t)
+	tfresource.UnitTest(t, testValidateServerWaitHiddenLogs(t, emu))
+	for _, op := range emu.Operations() {
+		if strings.HasPrefix(op, "validate ") {
+			t.Errorf("the validation started: %s", op)
+		}
+	}
+}
+
+func testValidateServerWaitHiddenLogs(t *testing.T, _ *emulator.Emulator) tfresource.TestCase {
+	return actionTestCase(t, tfresource.TestStep{
+		Config:      validateServerConfig("wait = true"),
+		ExpectError: regexp.MustCompile(`Cannot wait for the server validation[\s\S]*read:sensitive`),
+	})
 }
 
 func testValidateServerWaitUsable(t *testing.T, emu *emulator.Emulator) tfresource.TestCase {

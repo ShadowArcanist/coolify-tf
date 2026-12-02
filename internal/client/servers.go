@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 )
@@ -19,6 +20,10 @@ type Server struct {
 	Settings    ServerSettings `json:"settings"`
 	// ValidationLogs is why the last validation failed (HTML), null when it worked or never ran.
 	ValidationLogs *string `json:"validation_logs"`
+	// ValidationLogsHidden: the answer has no validation_logs. Coolify leaves them out for a token
+	// that cannot read the sensitive data of servers (read:sensitive), so a failure does not show.
+	// https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/api.php#L171-L181
+	ValidationLogsHidden bool `json:"-"`
 	// UpdatedAt changes with every save of the server (also of its validation logs).
 	UpdatedAt string `json:"updated_at"`
 }
@@ -89,10 +94,20 @@ func (c *Client) ListServers(ctx context.Context) ([]Server, error) {
 
 // GetServer returns the server. A missing server is an *APIError with status 404.
 func (c *Client) GetServer(ctx context.Context, uuid string) (*Server, error) {
-	var out Server
-	if err := c.do(ctx, http.MethodGet, "/servers/"+url.PathEscape(uuid), nil, &out); err != nil {
+	var raw json.RawMessage
+	if err := c.do(ctx, http.MethodGet, "/servers/"+url.PathEscape(uuid), nil, &raw); err != nil {
 		return nil, err
 	}
+	var out Server
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	_, ok := fields["validation_logs"]
+	out.ValidationLogsHidden = !ok
 	return &out, nil
 }
 
