@@ -86,6 +86,10 @@ func (f *Emulator) serverSettings(srv *emulatedServer) map[string]any {
 		"server_disk_usage_notification_threshold": int64(80), "server_disk_usage_check_frequency": "0 23 * * *",
 		"server_disk_usage_notification_interval_hours": int64(24), "connection_timeout": int64(10), "server_timezone": "UTC",
 		"backup_compression_cpu_percentage": int64(25), "wildcard_domain": nil, "public_ipv4": nil, "public_ipv6": nil,
+		"is_terminal_enabled": true,
+
+		// The pinned SSH host key: create_server or the first connection sets it (emulatorServerHostKeys).
+		"ssh_host_key": nil, "ssh_host_key_source": nil,
 	}
 	if srv.IP == "host.docker.internal" {
 		s["sentinel_custom_url"] = "http://coolify:8080" // ServerSetting::generateSentinelUrl()

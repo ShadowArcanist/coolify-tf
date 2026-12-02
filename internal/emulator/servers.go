@@ -1,11 +1,14 @@
 package emulator
 
 import (
+	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"html"
 	"maps"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -69,6 +72,7 @@ func validateServer(w http.ResponseWriter, input map[string]any, create bool) bo
 	allowed := []string{"name", "description", "ip", "port", "user", "private_key_uuid", "server_role", "is_build_server", "instant_validate", "proxy_type"}
 	if create {
 		allowed = append(allowed, "ssh_host_key")
+		errs.checkSSHHostKey(input)
 	} else {
 		allowed = append(allowed, "concurrent_builds", "dynamic_timeout", "deployment_queue_limit", "server_disk_usage_notification_threshold",
 			"server_disk_usage_check_frequency", "server_disk_usage_notification_interval_hours", "connection_timeout", "is_terminal_enabled",
@@ -82,10 +86,37 @@ func validateServer(w http.ResponseWriter, input map[string]any, create bool) bo
 }
 
 // emulatorServerUpdateSettings are the settings that only update_server takes, in the "settings" of
-// GET (ServersController.php#L930-L940 at v4.7.10).
+// GET (ServersController.php#L924-L940 at v4.7.10).
 var emulatorServerUpdateSettings = []string{"concurrent_builds", "dynamic_timeout", "deployment_queue_limit",
 	"server_disk_usage_notification_threshold", "server_disk_usage_check_frequency", "server_disk_usage_notification_interval_hours",
-	"connection_timeout", "server_timezone", "backup_compression_cpu_percentage", "wildcard_domain", "public_ipv4", "public_ipv6"}
+	"connection_timeout", "server_timezone", "backup_compression_cpu_percentage", "wildcard_domain", "public_ipv4", "public_ipv6",
+	"is_terminal_enabled"}
+
+// emulatorServerHostKeys are the host key fields of the "settings" of GET (v4.7).
+var emulatorServerHostKeys = []string{"ssh_host_key", "ssh_host_key_source"}
+
+// emulatorTOFUHostKey is the host key that every emulated server sends.
+var emulatorTOFUHostKey = func() string {
+	blob := binary.BigEndian.AppendUint32(nil, 11)
+	blob = binary.BigEndian.AppendUint32(append(blob, "ssh-ed25519"...), 32)
+	return "ssh-ed25519 " + base64.StdEncoding.EncodeToString(append(blob, make([]byte, 32)...))
+}()
+
+// checkSSHHostKey copies the ssh_host_key rule of create_server ('string|nullable|max:16384', then
+// ServerSetting::normalizeSshHostKeys() for a filled value; ServersController.php#L570-L583).
+func (errs validationErrors) checkSSHHostKey(input map[string]any) {
+	switch key := input["ssh_host_key"].(type) {
+	case nil:
+	case string:
+		if utf8.RuneCountInString(key) > common.SSHHostKeyMaxCharacters {
+			errs.add("ssh_host_key", fmt.Sprintf("The ssh host key field must not be greater than %d characters.", common.SSHHostKeyMaxCharacters))
+		} else if common.NormalizeSSHHostKeys(key) == "" {
+			errs.add("ssh_host_key", common.SSHHostKeyMessage)
+		}
+	default:
+		errs.add("ssh_host_key", "The ssh host key field must be a string.")
+	}
+}
 
 // checkServerSettings copies the rules of update_server for its settings (ServersController.php#L791-L807).
 func (errs validationErrors) checkServerSettings(input map[string]any) {
@@ -112,6 +143,11 @@ func (errs validationErrors) checkServerSettings(input map[string]any) {
 			errs.add(rule.field, fmt.Sprintf("The %s field must be at least %d.", attribute, rule.min))
 		case rule.max > 0 && n > rule.max:
 			errs.add(rule.field, fmt.Sprintf("The %s field must not be greater than %d.", attribute, rule.max))
+		}
+	}
+	if v := input["is_terminal_enabled"]; v != nil { // boolean|nullable
+		if _, ok := v.(bool); !ok {
+			errs.add("is_terminal_enabled", "The is terminal enabled field must be true or false.")
 		}
 	}
 	if v, sent := input["server_disk_usage_check_frequency"]; sent {
@@ -157,6 +193,8 @@ func (f *Emulator) saveServerSettings(srv *emulatedServer, input map[string]any)
 		case !sent:
 		case field == "wildcard_domain":
 			settings[field] = v
+		case field == "is_terminal_enabled":
+			settings[field] = v == true // $request->boolean(): null is false
 		case field == "public_ipv4" || field == "public_ipv6":
 			if srv.ID == 0 {
 				continue
@@ -259,6 +297,10 @@ func (f *Emulator) createServer(w http.ResponseWriter, r *http.Request, body []b
 		ProxyType: proxyType, ServerRole: role,
 	}
 	f.servers[srv.UUID] = srv
+	if key := common.NormalizeSSHHostKeys(stringOrEmpty(input["ssh_host_key"])); key != "" {
+		settings := f.serverSettings(srv) // ServersController.php#L666-L672
+		settings["ssh_host_key"], settings["ssh_host_key_source"] = key, "manual"
+	}
 	// The created hook (Server.php#L211-L238) adds the default destination of the server.
 	d := &emulatedDestination{UUID: emulatorUUID(), Name: "coolify", Network: "coolify", ServerUUID: srv.UUID}
 	f.destinations[d.UUID] = d
@@ -312,7 +354,7 @@ func (f *Emulator) serverJSON(srv *emulatedServer) map[string]any {
 		"server_role": srv.ServerRole, "is_build_server": srv.ServerRole == "build",
 		"is_reachable": srv.IsReachable, "is_usable": srv.IsUsable,
 	}
-	for _, field := range emulatorServerUpdateSettings {
+	for _, field := range append(slices.Clone(emulatorServerUpdateSettings), emulatorServerHostKeys...) {
 		settings[field] = f.serverSettings(srv)[field]
 	}
 	out["settings"] = settings
@@ -386,6 +428,12 @@ func (f *Emulator) updateServer(w http.ResponseWriter, r *http.Request, uuid str
 	if v, sent := input["user"]; sent {
 		srv.User = stringOrEmpty(v)
 	}
+	if normalizeServerIP(ip) != srv.IP || port != srv.Port {
+		// The saved hook forgets the host key of the old address (Server.php#L200-L203,
+		// ServerSetting::forgetSshHostKey()).
+		settings := f.serverSettings(srv)
+		settings["ssh_host_key"], settings["ssh_host_key_source"] = nil, nil
+	}
 	srv.IP, srv.Port, srv.PrivateKeyUUID = normalizeServerIP(ip), port, keyUUID
 	if role != "" {
 		srv.ServerRole = role
@@ -402,14 +450,21 @@ func (f *Emulator) updateServer(w http.ResponseWriter, r *http.Request, uuid str
 	writeJSON(w, http.StatusCreated, map[string]any{"uuid": srv.UUID})
 }
 
-// deleteServer copies delete_server (ServersController.php#L1044-L1092) without force: 400 while
+// deleteServer copies delete_server (ServersController.php#L1044-L1163) without force: 400 while
 // the server has resources (primaryResources: applications whose primary destination is on it,
 // databases; the emulator does not know the server of a service) and for the localhost server.
-// The forceDeleting hook (Server.php#L266) deletes its destinations.
-func (f *Emulator) deleteServer(w http.ResponseWriter, uuid string) {
+// The forceDeleting hook (Server.php#L266) deletes its destinations. remove_ssh_key removes the
+// key on the server first (RefuseSSH makes it fail), unless another server uses it on the same
+// host (sshKeyUsedOnSameHost); SSHKeyRemoval tells what it did.
+func (f *Emulator) deleteServer(w http.ResponseWriter, r *http.Request, uuid string) {
 	srv, ok := f.servers[uuid]
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Server not found."})
+		return
+	}
+	removeSSHKey, ok := phpFilterBoolean(r.URL.Query(), "remove_ssh_key")
+	if !ok {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "remove_ssh_key must be a boolean."})
 		return
 	}
 	hasDatabases := slices.ContainsFunc(slices.Collect(maps.Values(f.databases)), func(d *emulatedDatabase) bool { return d.ServerUUID == uuid })
@@ -421,6 +476,30 @@ func (f *Emulator) deleteServer(w http.ResponseWriter, uuid string) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Local server cannot be deleted."})
 		return
 	}
+	if removeSSHKey { // ServersController.php#L1115-L1128
+		if len(f.serverApplications(srv, true)) > 0 { // definedResources(): also additional destinations
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Delete the resources of the server first, then delete the server with remove_ssh_key."})
+			return
+		}
+		result := "kept_for_other_server"
+		if !f.sshKeyUsedOnSameHost(srv) {
+			if f.sshRefusal != nil {
+				key := ""
+				if k := f.privateKeys[srv.PrivateKeyUUID]; k != nil {
+					key = k.PrivateKey
+				}
+				if sshError := f.sshRefusal(srv.IP, srv.Port, key); sshError != "" {
+					writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "The SSH key was not removed from the server, so the server was not deleted: " + sshError})
+					return
+				}
+			}
+			result = "removed"
+		}
+		if f.sshKeyRemovals == nil {
+			f.sshKeyRemovals = map[string]string{}
+		}
+		f.sshKeyRemovals[uuid] = result
+	}
 	for id, d := range f.destinations {
 		if d.ServerUUID == uuid {
 			delete(f.destinations, id)
@@ -428,6 +507,57 @@ func (f *Emulator) deleteServer(w http.ResponseWriter, uuid string) {
 	}
 	delete(f.servers, uuid)
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Server deleted."})
+}
+
+// phpFilterBoolean copies filter_var($request->query(name, false), FILTER_VALIDATE_BOOLEAN,
+// FILTER_NULL_ON_FAILURE; ServersController.php#L1066-L1069): ok is false for a value that is not a boolean.
+func phpFilterBoolean(query url.Values, name string) (value, ok bool) {
+	if !query.Has(name) {
+		return false, true
+	}
+	switch strings.ToLower(phpTrim(query.Get(name))) {
+	case "1", "true", "on", "yes":
+		return true, true
+	case "0", "false", "off", "no", "":
+		return false, true
+	}
+	return false, false
+}
+
+// sshKeyUsedOnSameHost copies AuthorizedKeys::isUsedOnSameHost() (app/Actions/Server/AuthorizedKeys.php#L184-L224
+// at v4.7.10): another server of the same user with the same key (or one with its fingerprint)
+// on the same host, or on a host that is not known to be another machine: one of both has no
+// pinned host key, they share a host key, or an address is a host name (the emulator resolves
+// no names).
+func (f *Emulator) sshKeyUsedOnSameHost(srv *emulatedServer) bool {
+	key := f.privateKeys[srv.PrivateKeyUUID]
+	host := strings.ToLower(strings.TrimRight(srv.IP, "."))
+	for _, other := range f.servers {
+		otherKey := f.privateKeys[other.PrivateKeyUUID]
+		sameKey := other.PrivateKeyUUID == srv.PrivateKeyUUID || (key != nil && otherKey != nil && key.Fingerprint == otherKey.Fingerprint)
+		if other.UUID == srv.UUID || other.User != srv.User || !sameKey {
+			continue
+		}
+		otherHost := strings.ToLower(strings.TrimRight(other.IP, "."))
+		hostKeys := strings.Split(stringOrEmpty(f.serverSettings(srv)["ssh_host_key"]), "\n")
+		otherHostKeys := strings.Split(stringOrEmpty(f.serverSettings(other)["ssh_host_key"]), "\n")
+		addr, err := netip.ParseAddr(host)
+		otherAddr, otherErr := netip.ParseAddr(otherHost)
+		if host == otherHost || hostKeys[0] == "" || otherHostKeys[0] == "" ||
+			slices.ContainsFunc(hostKeys, func(k string) bool { return slices.Contains(otherHostKeys, k) }) ||
+			err != nil || otherErr != nil || addr == otherAddr {
+			return true
+		}
+	}
+	return false
+}
+
+// SSHKeyRemoval returns what the DELETE of the server did with remove_ssh_key: "removed",
+// "kept_for_other_server", or "" without remove_ssh_key.
+func (f *Emulator) SSHKeyRemoval(uuid string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.sshKeyRemovals[uuid]
 }
 
 // emulatedServerValidation is what the last validation of a server left: Coolify's
@@ -474,6 +604,10 @@ func (f *Emulator) validateServer(srv *emulatedServer) {
 		v.updates++
 		srv.IsReachable = false
 		return
+	}
+	// The first connection pins the host key that the server sends (SshMultiplexingHelper.php#L762-L768).
+	if settings := f.serverSettings(srv); settings["ssh_host_key"] == nil {
+		settings["ssh_host_key"], settings["ssh_host_key_source"] = emulatorTOFUHostKey, map[bool]string{false: "tofu", true: "upgrade"}[srv.IsUsable]
 	}
 	srv.IsReachable, srv.IsUsable = true, true
 }

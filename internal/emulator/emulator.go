@@ -119,6 +119,7 @@ type Emulator struct {
 
 	serverValidation map[string]*emulatedServerValidation // the result of the last validation, by server uuid
 	sshRefusal       func(ip string, port int64, privateKey string) string
+	sshKeyRemovals   map[string]string // what a DELETE with remove_ssh_key did, by server uuid
 }
 
 type emulatedProject struct {
@@ -443,7 +444,7 @@ func (f *Emulator) route(w http.ResponseWriter, r *http.Request, body []byte) {
 		}
 	}
 	if uuid, ok := strings.CutPrefix(path, "/servers/"); ok && !strings.Contains(uuid, "/") {
-		f.routeItem(w, r, uuid, body, f.getServer, f.updateServer, f.deleteServer)
+		f.routeItem(w, r, uuid, body, f.getServer, f.updateServer, func(w http.ResponseWriter, uuid string) { f.deleteServer(w, r, uuid) })
 		return
 	}
 	if uuid, ok := strings.CutPrefix(path, "/security/keys/"); ok && !strings.Contains(uuid, "/") {
