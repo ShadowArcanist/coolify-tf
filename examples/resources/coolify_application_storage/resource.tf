@@ -20,5 +20,10 @@ resource "coolify_application_storage" "nginx" {
   application_uuid = coolify_application.web.uuid
   type             = "file"
   mount_path       = "/etc/nginx/conf.d/default.conf"
-  content          = file("${path.module}/default.conf")
+  content          = <<-EOT
+    server {
+      listen 80;
+      root /usr/share/nginx/html;
+    }
+  EOT
 }
