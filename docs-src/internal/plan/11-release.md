@@ -48,6 +48,10 @@ State on 2026-11-30: no environments, no rulesets.
    the build provenance attestation.
 4. Add the provider in the Terraform Registry (first time only); later tags are picked up
    automatically.
+5. Submit the provider to the OpenTofu Registry (first time only): the "Submit new provider"
+   issue form of `github.com/opentofu/registry` **(verify the current process)**. OpenTofu reads
+   `coollabsio/coolify` only from there, and Pulumi's `pulumi package add terraform-provider` reads
+   from it by default. The Coolify docs page "OpenTofu" says it is not published until then.
 
 ## Before the first release, also check
 
