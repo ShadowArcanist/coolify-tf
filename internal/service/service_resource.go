@@ -128,7 +128,7 @@ func (r *serviceResource) Schema(ctx context.Context, req resource.SchemaRequest
 			Validators: common.DescriptionRules(),
 		},
 		"type": schema.StringAttribute{
-			MarkdownDescription: "One-click template of Coolify, e.g. `plausible` or `it-tools`. Set this or `docker_compose`. " +
+			MarkdownDescription: "One-click template of Coolify, e.g. `umami` or `it-tools`. Set this or `docker_compose`. " +
 				"Changing it creates a new service.",
 			Optional:      true,
 			Validators:    []validator.String{common.Trimmed()},
