@@ -1,5 +1,6 @@
 # Validate the server after each change of its connection settings and wait for the result: the
-# apply fails with Coolify's validation logs when it cannot log in or Docker is missing.
+# apply fails with Coolify's validation logs when it cannot log in or Docker is missing. The wait
+# needs an API token with read:sensitive: Coolify shows the validation logs only to such a token.
 resource "coolify_server" "worker" {
   name             = "worker"
   ip               = "203.0.113.10"
