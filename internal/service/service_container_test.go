@@ -2,6 +2,8 @@ package service_test
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
@@ -383,6 +385,13 @@ func testContainerValidation(t *testing.T, k containerType) tfresource.TestCase 
 			fail(k.first, `  redirect = "always"`, `value must be one of`),
 			fail(k.first, `  traefik_certificate_resolver = "lets encrypt"`, `may only contain letters, numbers, _ and -`),
 			fail(k.first, `  max_restart_count = -1`, `value must be at least 0`),
+			fail(k.first, `  noindex_domains = ["https://A.example.com"]`, `must be a lower-case http or https URL without a port`),
+			fail(k.first, `  noindex_domains = ["https://a.example.com:8080"]`, `must be a lower-case http or https URL without a port`),
+			tfresource.TestStep{
+				// The container has no URL, so Coolify drops the noindex domain.
+				Config:      k.config(project, k.first, `  noindex_domains = ["https://tfacc-missing.example.com"]`),
+				ExpectError: acctest.ErrorText(`Coolify keeps only noindex domains that are URLs of the container "web", and it dropped: https://tfacc-missing.example.com.`),
+			},
 			tfresource.TestStep{
 				// The container has no URL, so no www and non-www domains.
 				Config:      k.config(project, k.first, `  redirect = "www"`),
@@ -416,6 +425,91 @@ func (k containerType) checkMatchesAPI(t *testing.T) tfresource.TestCheckFunc {
 		}
 		if image != attrs["image"] {
 			return fmt.Errorf("state image = %q, API image = %q", attrs["image"], image)
+		}
+		return nil
+	}
+}
+
+func TestAccServiceApplication_noindex(t *testing.T) {
+	tfresource.Test(t, testServiceApplicationNoindex(t))
+}
+
+func TestServiceApplication_noindex(t *testing.T) {
+	acctest.NewDestinationTestEmulator(t)
+	tfresource.UnitTest(t, testServiceApplicationNoindex(t))
+}
+
+// testServiceApplicationNoindex: noindex_domains takes URLs of the container (urls of
+// coolify_service), [] removes them, they stay when they leave the config, and Coolify drops the
+// flag of a URL that coolify_service removes.
+func testServiceApplicationNoindex(t *testing.T) tfresource.TestCase {
+	project := tfacctest.RandomWithPrefix("tfacc")
+	first, second := fmt.Sprintf("https://%s.example.com", project), fmt.Sprintf("https://%s-b.example.com", project)
+	addr := serviceApplicationType.addr()
+	config := func(url, body string) string {
+		return acctest.ServiceConfig(project, containersCompose+fmt.Sprintf("  urls = {\n    web = %q\n  }\n", url)) + fmt.Sprintf(`
+resource "coolify_service_application" "test" {
+  service_uuid = coolify_service.test.uuid
+  name         = "web"
+%s
+}
+`, body)
+	}
+	sameUUID := statecheck.CompareValue(compare.ValuesSame())
+	step := func(url, body string, action plancheck.ResourceActionType, want ...string) tfresource.TestStep {
+		checks := []knownvalue.Check{}
+		for _, w := range want {
+			checks = append(checks, knownvalue.StringExact(w))
+		}
+		return tfresource.TestStep{
+			Config: config(url, body),
+			ConfigPlanChecks: tfresource.ConfigPlanChecks{
+				PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, action)},
+				PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+			},
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue(addr, tfjsonpath.New("noindex_domains"), knownvalue.SetExact(checks)),
+				sameUUID.AddStateValue(addr, tfjsonpath.New("uuid")),
+			},
+			Check: testCheckNoindexMatchesAPI(t, addr),
+		}
+	}
+	return serviceCase(t,
+		step(first, `  noindex_domains = [coolify_service.test.urls["web"]]`, plancheck.ResourceActionCreate, first),
+		step(first, `  noindex_domains = []`, plancheck.ResourceActionUpdate),
+		// Without noindex_domains in the config, Coolify keeps its value.
+		step(first, "", plancheck.ResourceActionNoop),
+		step(first, fmt.Sprintf("  noindex_domains = [%q]", first), plancheck.ResourceActionUpdate, first),
+		// coolify_service changes the URL: Coolify drops the flag of the old URL; the next refresh reads it.
+		tfresource.TestStep{
+			Config:           config(second, ""),
+			ConfigPlanChecks: tfresource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionNoop)}},
+		},
+		step(second, "", plancheck.ResourceActionNoop),
+	)
+}
+
+// testCheckNoindexMatchesAPI compares noindex_domains of the state with a GET from the API.
+func testCheckNoindexMatchesAPI(t *testing.T, addr string) tfresource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		attrs := s.RootModule().Resources[addr].Primary.Attributes
+		a, err := acctest.Client(t).GetServiceApplication(t.Context(), attrs["service_uuid"], attrs["uuid"])
+		if err != nil {
+			return err
+		}
+		if attrs["noindex_domains.#"] != fmt.Sprint(len(a.NoindexDomains)) {
+			return fmt.Errorf("state noindex_domains has %s items, API %q", attrs["noindex_domains.#"], a.NoindexDomains)
+		}
+		state := []string{}
+		for key, v := range attrs {
+			if strings.HasPrefix(key, "noindex_domains.") && key != "noindex_domains.#" {
+				state = append(state, v)
+			}
+		}
+		for i, d := range a.NoindexDomains {
+			if !slices.Contains(state, d) {
+				return fmt.Errorf("API noindex_domains[%d] = %q is not in the state", i, d)
+			}
 		}
 		return nil
 	}

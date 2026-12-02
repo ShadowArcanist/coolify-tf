@@ -9,4 +9,7 @@ resource "coolify_service_application" "web" {
   is_gzip_enabled     = true
   redirect            = "both"
   max_restart_count   = 5
+
+  # Search engines leave out the URL of the container.
+  noindex_domains = [coolify_service.app.urls["web"]]
 }

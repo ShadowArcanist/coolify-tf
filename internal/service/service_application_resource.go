@@ -2,14 +2,23 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
 	"github.com/coollabsio/coolify-terraform/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -44,6 +53,7 @@ type serviceApplicationModel struct {
 	Redirect                   types.String `tfsdk:"redirect"`
 	TraefikCertificateResolver types.String `tfsdk:"traefik_certificate_resolver"`
 	MaxRestartCount            types.Int64  `tfsdk:"max_restart_count"`
+	NoindexDomains             types.Set    `tfsdk:"noindex_domains"`
 }
 
 // ServerSetting::TRAEFIK_CERTIFICATE_RESOLVER_PATTERN.
@@ -69,6 +79,18 @@ func (r *serviceApplicationResource) Schema(ctx context.Context, req resource.Sc
 		stringvalidator.RegexMatches(certificateResolverPattern, "may only contain letters, numbers, _ and -"))
 	attrs["max_restart_count"] = computedInt64("How often Docker may restart the crashed container before Coolify stops it; `0` turns the limit off.",
 		int64validator.AtLeast(0))
+	attrs["noindex_domains"] = schema.SetAttribute{
+		MarkdownDescription: "URLs of the container (`urls` of `coolify_service`, without the port) that the proxy serves with " +
+			"`X-Robots-Tag: noindex, nofollow`, so search engines leave them out. `[]` removes them all. Coolify keeps only URLs " +
+			"that the container has: a URL that is not one fails the apply, and when `coolify_service` removes a URL, Coolify " +
+			"removes it here too. Refer to the URL, e.g. `[coolify_service.app.urls[\"web\"]]`, so that both stay the same.",
+		ElementType:   types.StringType,
+		Optional:      true,
+		Computed:      true,
+		PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
+		Validators: []validator.Set{setvalidator.ValueStringsAre(stringvalidator.RegexMatches(common.DomainPattern,
+			"must be a lower-case http or https URL without a port, as in urls of coolify_service"))},
+	}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "The settings of an application container of a `coolify_service` (a container that is not a database). " +
 			containerDescription + " Its URLs are set with `urls` of `coolify_service`.",
@@ -99,7 +121,65 @@ func serviceApplicationToModel(a *client.ServiceApplicationSettings, prior servi
 		Redirect:                   stringValue(a.Redirect),
 		TraefikCertificateResolver: stringValue(a.TraefikCertificateResolver),
 		MaxRestartCount:            types.Int64PointerValue(a.MaxRestartCount),
+		NoindexDomains:             noindexValue(a.NoindexDomains),
 	}
+}
+
+// noindexValue maps noindex_domains of the API to the state: null (never set) is null, [] is an
+// empty set.
+func noindexValue(domains []string) types.Set {
+	if domains == nil {
+		return types.SetNull(types.StringType)
+	}
+	elems := []attr.Value{}
+	for _, d := range domains {
+		elems = append(elems, types.StringValue(d))
+	}
+	return types.SetValueMust(types.StringType, elems)
+}
+
+// sendSet returns the strings of the plan value when it is known, not null and not the state value.
+func sendSet(plan, state types.Set) *[]string {
+	if plan.IsUnknown() || plan.IsNull() || plan.Equal(state) {
+		return nil
+	}
+	out := []string{}
+	for _, e := range plan.Elements() {
+		if s, ok := e.(types.String); ok {
+			out = append(out, s.ValueString())
+		}
+	}
+	return &out
+}
+
+// checkNoindex reports the planned noindex domains that Coolify dropped because the container
+// does not have them as URLs (setNoindexDomains keeps only current domains).
+func checkNoindex(plan serviceApplicationModel, a *client.ServiceApplicationSettings, diags *diag.Diagnostics) {
+	if plan.NoindexDomains.IsUnknown() || plan.NoindexDomains.IsNull() {
+		return
+	}
+	got := noindexValue(a.NoindexDomains).Elements()
+	var dropped []string
+	for _, e := range plan.NoindexDomains.Elements() {
+		if s, ok := e.(types.String); ok && !containsValue(got, s) {
+			dropped = append(dropped, s.ValueString())
+		}
+	}
+	if len(dropped) > 0 {
+		diags.AddAttributeError(path.Root("noindex_domains"), "Not a URL of the container",
+			fmt.Sprintf("Coolify keeps only noindex domains that are URLs of the container %q, and it dropped: %s. "+
+				"Set the URL in urls of coolify_service (without the port), or remove it from noindex_domains.",
+				plan.Name.ValueString(), strings.Join(dropped, ", ")))
+	}
+}
+
+func containsValue(values []attr.Value, v attr.Value) bool {
+	for _, x := range values {
+		if x.Equal(v) {
+			return true
+		}
+	}
+	return false
 }
 
 // find returns the container of the state: by uuid, or by name (or uuid) after an import.
@@ -132,6 +212,7 @@ func (r *serviceApplicationResource) apply(ctx context.Context, plan, prior serv
 		Redirect:                   sendString(plan.Redirect, prior.Redirect),
 		TraefikCertificateResolver: sendString(plan.TraefikCertificateResolver, prior.TraefikCertificateResolver),
 		MaxRestartCount:            sendInt64(plan.MaxRestartCount, prior.MaxRestartCount),
+		NoindexDomains:             sendSet(plan.NoindexDomains, prior.NoindexDomains),
 	}
 	serviceUUID, uuid := plan.ServiceUUID.ValueString(), prior.UUID.ValueString()
 	if req == (client.UpdateServiceApplicationRequest{}) {
@@ -162,6 +243,7 @@ func (r *serviceApplicationResource) Create(ctx context.Context, req resource.Cr
 		resp.Diagnostics.AddError("Error updating service application", err.Error())
 		return
 	}
+	checkNoindex(plan, a, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, serviceApplicationToModel(a, plan))...)
 }
 
@@ -195,6 +277,7 @@ func (r *serviceApplicationResource) Update(ctx context.Context, req resource.Up
 		resp.Diagnostics.AddError("Error updating service application", err.Error())
 		return
 	}
+	checkNoindex(plan, a, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, serviceApplicationToModel(a, plan))...)
 }
 

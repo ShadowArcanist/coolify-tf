@@ -23,12 +23,14 @@ type ServiceApplicationSettings struct {
 	Redirect                   *string `json:"redirect"`
 	TraefikCertificateResolver *string `json:"traefik_certificate_resolver"`
 	MaxRestartCount            *int64  `json:"max_restart_count"`
-	Status                     string  `json:"status"` // "<state>:<health>" or "exited"
+	// NoindexDomains is null until it is set once, then a list (maybe empty).
+	NoindexDomains []string `json:"noindex_domains"`
+	Status         string   `json:"status"` // "<state>:<health>" or "exited"
 }
 
 // UpdateServiceApplicationRequest is the body of PATCH /services/{uuid}/applications/{app_uuid}
-// (operationId patch-service-application-by-service-and-app-uuid). The provider leaves out url
-// and noindex_domains: coolify_service sets the URLs.
+// (operationId patch-service-application-by-service-and-app-uuid). The provider leaves out url:
+// coolify_service sets the URLs.
 type UpdateServiceApplicationRequest struct {
 	HumanName                  *string `json:"human_name,omitempty"`
 	Description                *string `json:"description,omitempty"`
@@ -42,6 +44,8 @@ type UpdateServiceApplicationRequest struct {
 	Redirect                   *string `json:"redirect,omitempty"`
 	TraefikCertificateResolver *string `json:"traefik_certificate_resolver,omitempty"`
 	MaxRestartCount            *int64  `json:"max_restart_count,omitempty"`
+	// NoindexDomains is a pointer, so that an empty list (no noindex domains) is sent.
+	NoindexDomains *[]string `json:"noindex_domains,omitempty"`
 }
 
 // ServiceDatabaseSettings is the answer of GET and PATCH /services/{uuid}/databases/{database_uuid}:

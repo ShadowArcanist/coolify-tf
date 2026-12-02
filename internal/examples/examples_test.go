@@ -301,6 +301,9 @@ resource "coolify_service" "app" {
       db:
         image: 'postgres:17-alpine'
   EOT
+  urls = {
+    web = "https://tfacc-examples-app.example.com"
+  }
 }`,
 	"coolify_service.tools": `
 resource "coolify_service" "tools" {

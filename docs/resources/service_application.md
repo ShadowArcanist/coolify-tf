@@ -24,6 +24,9 @@ resource "coolify_service_application" "web" {
   is_gzip_enabled     = true
   redirect            = "both"
   max_restart_count   = 5
+
+  # Search engines leave out the URL of the container.
+  noindex_domains = [coolify_service.app.urls["web"]]
 }
 ```
 
@@ -47,6 +50,7 @@ resource "coolify_service_application" "web" {
 - `is_permanent_redirect_enabled` (Boolean) Whether the HTTP to HTTPS and the www redirects are permanent (301/308) instead of temporary (302/307).
 - `is_stripprefix_enabled` (Boolean) Whether the proxy removes the path of a URL with a path before it passes the request on.
 - `max_restart_count` (Number) How often Docker may restart the crashed container before Coolify stops it; `0` turns the limit off.
+- `noindex_domains` (Set of String) URLs of the container (`urls` of `coolify_service`, without the port) that the proxy serves with `X-Robots-Tag: noindex, nofollow`, so search engines leave them out. `[]` removes them all. Coolify keeps only URLs that the container has: a URL that is not one fails the apply, and when `coolify_service` removes a URL, Coolify removes it here too. Refer to the URL, e.g. `[coolify_service.app.urls["web"]]`, so that both stay the same.
 - `redirect` (String) How the proxy handles www and non-www domains: `both` (no redirect), `www` (non-www to www) or `non-www` (www to non-www). Coolify refuses `www` and `non-www` (422) unless the URLs of the container have both a www and a non-www domain.
 - `traefik_certificate_resolver` (String) Traefik certificate resolver of the container: letters, numbers, `_` and `-`, up to 255 characters; `none` uses no resolver. Without it Coolify uses the setting of the server.
 
