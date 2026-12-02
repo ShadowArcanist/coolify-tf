@@ -26,8 +26,9 @@ func TestActionRequests(t *testing.T) {
 	}, "")
 	ctx := t.Context()
 	calls := []func() error{
-		func() error { _, err := c.DeployByUUIDs(ctx, []string{"a", "b"}, true); return err },
-		func() error { _, err := c.DeployByTags(ctx, []string{"web"}, false); return err },
+		func() error { _, err := c.DeployByUUIDs(ctx, []string{"a", "b"}, true, ""); return err },
+		func() error { _, err := c.DeployByTags(ctx, []string{"web"}, false, ""); return err },
+		func() error { _, err := c.DeployByTags(ctx, []string{"web"}, false, "building"); return err },
 		func() error { _, err := c.GetDeployment(ctx, "d"); return err },
 		func() error {
 			_, err := c.RunResourceOperation(ctx, "services", "s", "stop", url.Values{"docker_cleanup": {"false"}})
@@ -67,6 +68,7 @@ func TestActionRequests(t *testing.T) {
 	want := []string{
 		"POST /api/v1/deploy?force=true&uuid=a%2Cb",
 		"POST /api/v1/deploy?tag=web",
+		"POST /api/v1/deploy?cancel_previous=building&tag=web",
 		"GET /api/v1/deployments/d",
 		"POST /api/v1/services/s/stop?docker_cleanup=false",
 		"POST /api/v1/databases/db/start",
@@ -121,7 +123,7 @@ func TestActionQueryParamsMatchSpec(t *testing.T) {
 		}
 	}
 	for opID, sent := range map[string][]string{
-		"deploy-by-tag-or-uuid":                                    {"uuid", "tag", "force"},
+		"deploy-by-tag-or-uuid":                                    {"uuid", "tag", "force", "cancel_previous"},
 		"get-deployment-by-uuid":                                   nil,
 		"start-application-by-uuid":                                {"force"},
 		"stop-application-by-uuid":                                 {"docker_cleanup"},

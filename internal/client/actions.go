@@ -25,13 +25,23 @@ type DeployByTagsResult struct {
 	Details  []DeployResult `json:"details"`
 }
 
-// DeployByUUIDs deploys applications, services and databases. Coolify leaves out uuids it does not
-// find (404 "No resources found." only when it finds none).
-func (c *Client) DeployByUUIDs(ctx context.Context, uuids []string, force bool) ([]DeployResult, error) {
-	q := url.Values{"uuid": {strings.Join(uuids, ",")}}
+// deployQuery is the query of POST /deploy. key is uuid or tag. cancelPrevious ("" for none sent)
+// is none, queued or building (Coolify v4.7 and newer).
+func deployQuery(key string, values []string, force bool, cancelPrevious string) url.Values {
+	q := url.Values{key: {strings.Join(values, ",")}}
 	if force {
 		q.Set("force", "true")
 	}
+	if cancelPrevious != "" {
+		q.Set("cancel_previous", cancelPrevious)
+	}
+	return q
+}
+
+// DeployByUUIDs deploys applications, services and databases. Coolify leaves out uuids it does not
+// find (404 "No resources found." only when it finds none).
+func (c *Client) DeployByUUIDs(ctx context.Context, uuids []string, force bool, cancelPrevious string) ([]DeployResult, error) {
+	q := deployQuery("uuid", uuids, force, cancelPrevious)
 	var out struct {
 		Deployments []DeployResult `json:"deployments"`
 	}
@@ -44,11 +54,8 @@ func (c *Client) DeployByUUIDs(ctx context.Context, uuids []string, force bool) 
 // DeployByTags deploys the applications and services with one of the tags (not databases).
 // Coolify leaves out tags it does not find (404 "No resources found with this tag." when it finds
 // none).
-func (c *Client) DeployByTags(ctx context.Context, tags []string, force bool) (*DeployByTagsResult, error) {
-	q := url.Values{"tag": {strings.Join(tags, ",")}}
-	if force {
-		q.Set("force", "true")
-	}
+func (c *Client) DeployByTags(ctx context.Context, tags []string, force bool, cancelPrevious string) (*DeployByTagsResult, error) {
+	q := deployQuery("tag", tags, force, cancelPrevious)
 	var out DeployByTagsResult
 	if err := c.do(ctx, http.MethodPost, "/deploy?"+q.Encode(), nil, &out); err != nil {
 		return nil, err

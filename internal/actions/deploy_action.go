@@ -129,7 +129,7 @@ func (a *deployAction) Invoke(ctx context.Context, req action.InvokeRequest, res
 
 // deployUUIDs deploys by uuid and returns the deployments of the applications.
 func (a *deployAction) deployUUIDs(ctx context.Context, uuids []string, force bool, resp *action.InvokeResponse) []string {
-	results, err := a.client.DeployByUUIDs(ctx, uuids, force)
+	results, err := a.client.DeployByUUIDs(ctx, uuids, force, "")
 	if err != nil {
 		resp.Diagnostics.AddError("Error deploying", errorDetail(err))
 		return nil
@@ -171,7 +171,7 @@ func deployStarted(r client.DeployResult) bool {
 
 // deployTags deploys by tag and returns the deployments of the applications.
 func (a *deployAction) deployTags(ctx context.Context, tags []string, force bool, resp *action.InvokeResponse) []string {
-	result, err := a.client.DeployByTags(ctx, tags, force)
+	result, err := a.client.DeployByTags(ctx, tags, force, "")
 	if err != nil {
 		resp.Diagnostics.AddError("Error deploying", errorDetail(err))
 		return nil
