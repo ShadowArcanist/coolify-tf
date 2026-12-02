@@ -72,9 +72,10 @@ func TestServer_validate(t *testing.T) {
 	tfresource.UnitTest(t, testServerValidate(t))
 }
 
-// TestServer_replace: every change to a server is an update in place.
+// TestServer_replace: only a change of the host key replaces a server (and of ip and port while it
+// has one: TestServer_sshHostKey); every other change is an update in place.
 func TestServer_replace(t *testing.T) {
-	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, server.NewServerResource()))
+	acctest.CheckRequiresReplace(t, acctest.ResourceSchema(t, server.NewServerResource()), "ssh_host_key")
 }
 
 func TestServer_schema(t *testing.T) {
@@ -314,6 +315,11 @@ resource "coolify_server" "test" {
 				ExpectError: regexp.MustCompile(`value must be between 1 and 300`),
 			},
 			{
+				// Data that is no key blob of the type (Coolify: ServerSetting::normalizeSshHostKeys()).
+				Config:      testServerConfig(t, key, name, `ssh_host_key = "ssh-ed25519 AAAAC3NzaC1yc2E= root@host"`),
+				ExpectError: acctest.ErrorText(`The SSH host key must contain public key lines ("type base64") or known_hosts lines.`),
+			},
+			{
 				// Two servers at the same address and port: Coolify stores the first and refuses the second
 				// (before v4.7 without "and SSH port": it refuses the same address on any port).
 				Config: testServerConfig(t, key, name, "") + `
@@ -455,6 +461,7 @@ func testCheckServerMatchesAPI(t *testing.T) tfresource.TestCheckFunc {
 			"connection_timeout":                            fmt.Sprint(server.Settings.ConnectionTimeout),
 			"server_timezone":                               server.Settings.ServerTimezone,
 			"backup_compression_cpu_percentage":             fmt.Sprint(server.Settings.BackupCompressionCPUPercentage),
+			"is_terminal_enabled":                           fmt.Sprint(server.Settings.IsTerminalEnabled),
 		}
 		if server.Description != nil {
 			want["description"] = *server.Description

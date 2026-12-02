@@ -13,16 +13,20 @@ import (
 	"github.com/coollabsio/coolify-terraform/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -68,6 +72,10 @@ type serverResourceModel struct {
 	WildcardDomain                           types.String `tfsdk:"wildcard_domain"`
 	PublicIPv4                               types.String `tfsdk:"public_ipv4"`
 	PublicIPv6                               types.String `tfsdk:"public_ipv6"`
+	IsTerminalEnabled                        types.Bool   `tfsdk:"is_terminal_enabled"`
+
+	SSHHostKey   types.String `tfsdk:"ssh_host_key"`
+	RemoveSSHKey types.Bool   `tfsdk:"remove_ssh_key"`
 }
 
 // ValidationPatterns::SERVER_USERNAME_PATTERN. Coolify removes other characters from the user.
@@ -108,6 +116,10 @@ func (r *serverResource) Schema(ctx context.Context, req resource.SchemaRequest,
 					"(e.g. `2a01:4f8::1`), as Coolify stores it. No other server may use the same address and port.",
 				Required:   true,
 				Validators: []validator.String{common.Trimmed(), common.CanonicalIPv6{}},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIf(func(ctx context.Context, req planmodifier.StringRequest,
+					resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+					resp.RequiresReplace = hasHostKey(ctx, req.Plan, &resp.Diagnostics)
+				}, hostKeyAddressDescription, hostKeyAddressDescription)},
 			},
 			"port": schema.Int64Attribute{
 				MarkdownDescription: "SSH port. Default: `22`.",
@@ -115,6 +127,10 @@ func (r *serverResource) Schema(ctx context.Context, req resource.SchemaRequest,
 				Computed:            true,
 				Default:             int64default.StaticInt64(22),
 				Validators:          []validator.Int64{int64validator.Between(1, 65535)},
+				PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplaceIf(func(ctx context.Context, req planmodifier.Int64Request,
+					resp *int64planmodifier.RequiresReplaceIfFuncResponse) {
+					resp.RequiresReplace = hasHostKey(ctx, req.Plan, &resp.Diagnostics)
+				}, hostKeyAddressDescription, hostKeyAddressDescription)},
 			},
 			"user": schema.StringAttribute{
 				MarkdownDescription: "SSH user: letters, numbers and `. _ -`. Default: `root`. Another user needs passwordless sudo on the server.",
@@ -214,8 +230,50 @@ func (r *serverResource) Schema(ctx context.Context, req resource.SchemaRequest,
 				Optional:   true,
 				Validators: []validator.String{publicIP{v6: true}},
 			},
+			"is_terminal_enabled": schema.BoolAttribute{
+				MarkdownDescription: "Whether the Coolify UI may open a terminal on the server and in its containers. Coolify's default: `true`.",
+				Optional:            true,
+				Computed:            true,
+				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			},
+			"ssh_host_key": schema.StringAttribute{
+				MarkdownDescription: "SSH host key(s) of the server that Coolify trusts: public key lines (e.g. the content of " +
+					"`/etc/ssh/ssh_host_ed25519_key.pub`) or `known_hosts` lines. Coolify keeps only the `type base64` part of each key. " +
+					"Omit it to let Coolify trust the key that the server sends on the first connection. Coolify takes the key only when it " +
+					"creates the server: a change of the keys (not of the comments or the form) makes Terraform destroy and recreate the server, " +
+					"and so does a change of `ip` or `port` while it is set, because Coolify then forgets the key. When you remove it from the " +
+					"configuration, Coolify keeps the key. Needs Coolify v4.7 or newer.",
+				Optional:   true,
+				Validators: []validator.String{common.SSHHostKeys()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIf(func(ctx context.Context, req planmodifier.StringRequest,
+					resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+					resp.RequiresReplace = req.PlanValue.IsUnknown() || (!req.PlanValue.IsNull() &&
+						common.NormalizeSSHHostKeys(req.PlanValue.ValueString()) != common.NormalizeSSHHostKeys(req.StateValue.ValueString()))
+				}, "A change of the keys makes Terraform destroy and recreate the server.",
+					"A change of the keys makes Terraform destroy and recreate the server.")},
+			},
+			"remove_ssh_key": schema.BoolAttribute{
+				MarkdownDescription: "Whether a destroy (also a replace) first removes the public key of `private_key_uuid` from " +
+					"`~/.ssh/authorized_keys` of the SSH user on the server. Coolify keeps the key when another server of the same user uses it " +
+					"on the same host. When Coolify cannot remove the key, it does not delete the server. Default: `false`. " +
+					"Changing it changes only the state; the value in the state at the destroy counts. `true` needs Coolify v4.7 or newer.",
+				Optional: true,
+				Computed: true,
+				Default:  booldefault.StaticBool(false),
+			},
 		},
 	}
+}
+
+// hostKeyAddressDescription explains the replace of ip and port: Coolify forgets the pinned host key
+// when the address or the port changes (Server.php#L200-L203), and only the create takes a key.
+const hostKeyAddressDescription = "With an ssh_host_key, a change replaces the server: Coolify forgets the host key of the old address."
+
+// hasHostKey reports whether the plan has an ssh_host_key (unknown counts).
+func hasHostKey(ctx context.Context, plan tfsdk.Plan, diags *diag.Diagnostics) bool {
+	var key types.String
+	diags.Append(plan.GetAttribute(ctx, path.Root("ssh_host_key"), &key)...)
+	return !key.IsNull()
 }
 
 // settingInt64 is a setting that Coolify gives a default: Optional + Computed, and it keeps its
@@ -257,10 +315,15 @@ func (v publicIP) ValidateString(ctx context.Context, req validator.StringReques
 	}
 }
 
-// ModifyPlan refuses the public IPs before Coolify v4.7, which does not know them.
+// ModifyPlan refuses the public IPs, the host key and remove_ssh_key = true before Coolify v4.7,
+// which does not know them (it ignores remove_ssh_key).
 func (r *serverResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	common.RequireAttributeVersions(ctx, r.client, "coolify_server", req.Config, []common.VersionedAttribute{
-		{Name: "public_ipv4", Minimum: "4.7.0"}, {Name: "public_ipv6", Minimum: "4.7.0"},
+		{Name: "public_ipv4", Minimum: "4.7.0"}, {Name: "public_ipv6", Minimum: "4.7.0"}, {Name: "ssh_host_key", Minimum: "4.7.0"},
+		{Name: "remove_ssh_key", Minimum: "4.7.0", Needs: func(v attr.Value) bool {
+			b, ok := v.(types.Bool)
+			return ok && b.ValueBool()
+		}},
 	}, &resp.Diagnostics)
 }
 
@@ -279,6 +342,9 @@ func (m serverResourceModel) settings(prior *serverResourceModel) map[string]any
 		if p := common.KnownInt64Pointer(v); p != nil {
 			out[name] = *p
 		}
+	}
+	if !m.IsTerminalEnabled.IsNull() && !m.IsTerminalEnabled.IsUnknown() {
+		out["is_terminal_enabled"] = m.IsTerminalEnabled.ValueBool()
 	}
 	for name, v := range map[string]types.String{
 		"server_disk_usage_check_frequency": m.ServerDiskUsageCheckFrequency, "server_timezone": m.ServerTimezone,
@@ -331,6 +397,7 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 		ServerRole:      common.KnownStringPointer(plan.ServerRole),
 		InstantValidate: plan.InstantValidate.ValueBool(),
 		ProxyType:       common.KnownStringPointer(plan.ProxyType),
+		SSHHostKey:      plan.SSHHostKey.ValueStringPointer(),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating server", err.Error())
@@ -359,6 +426,9 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 		}
 	}
 	saved.IsReachable, saved.IsUsable = types.BoolNull(), types.BoolNull()
+	if saved.IsTerminalEnabled.IsUnknown() {
+		saved.IsTerminalEnabled = types.BoolNull()
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, saved)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -378,7 +448,7 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 		return
 	}
 	checkPublicIPs(server, plan, &resp.Diagnostics)
-	resp.Diagnostics.Append(resp.State.Set(ctx, serverToModel(server, plan))...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, serverToModel(server, plan, false))...)
 }
 
 func (r *serverResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -397,7 +467,11 @@ func (r *serverResource) Read(ctx context.Context, req resource.ReadRequest, res
 		resp.Diagnostics.AddError("Error reading server", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, serverToModel(server, state))...)
+	// After an import, the state takes the host key that Coolify got with the create.
+	imported, diags := req.Private.GetKey(ctx, importedKey)
+	resp.Diagnostics.Append(diags...)
+	resp.Diagnostics.Append(resp.Private.SetKey(ctx, importedKey, nil)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, serverToModel(server, state, imported != nil))...)
 }
 
 func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -432,7 +506,7 @@ func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest,
 		return
 	}
 	checkPublicIPs(server, plan, &resp.Diagnostics)
-	resp.Diagnostics.Append(resp.State.Set(ctx, serverToModel(server, plan))...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, serverToModel(server, plan, false))...)
 }
 
 // checkPublicIPs explains a public IP that Coolify did not save: it ignores them for the server it
@@ -457,7 +531,7 @@ func (r *serverResource) Delete(ctx context.Context, req resource.DeleteRequest,
 		return
 	}
 
-	err := r.client.DeleteServer(ctx, state.UUID.ValueString(), false)
+	err := r.client.DeleteServer(ctx, state.UUID.ValueString(), state.RemoveSSHKey.ValueBool())
 	if err != nil && !client.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting server", err.Error()+deleteHint(err))
 	}
@@ -471,11 +545,18 @@ func deleteHint(err error) string {
 		return "\n\nThe provider never deletes the applications, databases and services of a server together with it. Delete them " +
 			"first (in Terraform or in Coolify); the coolify_server_resources data source lists them."
 	}
+	if errors.As(err, &apiErr) && strings.HasPrefix(apiErr.Message, "The SSH key was not removed from the server") {
+		return "\n\nTo delete the server and keep the key on it, set remove_ssh_key = false and apply before the destroy."
+	}
 	return ""
 }
 
+// importedKey marks a state that an import made, in the private state, until the first Read.
+const importedKey = "imported"
+
 func (r *serverResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("uuid"), req, resp)
+	resp.Diagnostics.Append(resp.Private.SetKey(ctx, importedKey, []byte("true"))...)
 }
 
 var _ resource.ResourceWithMoveState = &serverResource{}
@@ -492,8 +573,8 @@ func (r *serverResource) MoveState(ctx context.Context) []resource.StateMover {
 
 // serverToModel maps the API answer to the Terraform model. Coolify does not return the private
 // key uuid or instant_validate, so they come from prior (the plan or the state). An empty
-// description is null, as for projects.
-func serverToModel(s *client.Server, prior serverResourceModel) serverResourceModel {
+// description is null, as for projects. imported: prior is the state of an import.
+func serverToModel(s *client.Server, prior serverResourceModel, imported bool) serverResourceModel {
 	description := types.StringNull()
 	if s.Description != nil && *s.Description != "" {
 		description = types.StringValue(*s.Description)
@@ -524,5 +605,28 @@ func serverToModel(s *client.Server, prior serverResourceModel) serverResourceMo
 		WildcardDomain:                           types.StringPointerValue(s.Settings.WildcardDomain),
 		PublicIPv4:                               types.StringPointerValue(s.Settings.PublicIPv4),
 		PublicIPv6:                               types.StringPointerValue(s.Settings.PublicIPv6),
+		IsTerminalEnabled:                        types.BoolValue(s.Settings.IsTerminalEnabled),
+
+		SSHHostKey:   sshHostKeyState(s, prior.SSHHostKey, imported),
+		RemoveSSHKey: types.BoolValue(prior.RemoveSSHKey.ValueBool()), // null after an import: the default
 	}
+}
+
+// sshHostKeyState returns the host key of the state. prior (the configured form) stays while it has
+// the keys that Coolify pinned. Otherwise the state shows the key that Coolify got with the create
+// or the host key reset (source "manual"), or null: a key that Coolify trusted at the first
+// connection (source "tofu" or "upgrade") is not one that Terraform set. Without prior, the state
+// shows a key only after an import.
+func sshHostKeyState(s *client.Server, prior types.String, imported bool) types.String {
+	pinned := ""
+	if s.Settings.SSHHostKey != nil {
+		pinned = *s.Settings.SSHHostKey
+	}
+	if !prior.IsNull() && !prior.IsUnknown() && common.NormalizeSSHHostKeys(prior.ValueString()) == pinned {
+		return prior
+	}
+	if pinned != "" && (!prior.IsNull() || imported) && s.Settings.SSHHostKeySource != nil && *s.Settings.SSHHostKeySource == "manual" {
+		return types.StringValue(pinned)
+	}
+	return types.StringNull()
 }

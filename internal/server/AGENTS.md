@@ -27,8 +27,28 @@ their data sources and the lookups `coolify_destinations`, `coolify_server_domai
   `public_ipv4`/`public_ipv6` only since v4.7 (422 "This field is not allowed." before, so the
   provider sends them only when they are set or were set): Laravel `ipv4`/`ipv6`, stored in
   normalized form, and **ignored for the localhost server** (no error; the provider reports it).
-  Same rules at v4.5.3 and v4.6.0. Not managed: `is_build_server` (deprecated, `server_role`),
-  `is_terminal_enabled` (not in the spec), `ssh_host_key` (create only).
+  Same rules at v4.5.3 and v4.6.0. `is_terminal_enabled` (every version: [v4.5.3 #L777](https://github.com/coollabsio/coolify/blob/v4.5.3/app/Http/Controllers/Api/ServersController.php#L777),
+  [v4.6.0 #L777](https://github.com/coollabsio/coolify/blob/v4.6.0/app/Http/Controllers/Api/ServersController.php#L777),
+  [v4.7.10 #L798](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L798)): `boolean|nullable`, saved with
+  `$request->boolean()` (null is false, [#L924-L928](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L924-L928)),
+  default `true` (migration `2025_05_29_100258_add_terminal_enabled_to_server_settings`), in `settings` of GET in
+  every version. The spec lacks it: `client.SpecMissingFields`. Not managed: `is_build_server` (deprecated,
+  `server_role`).
+- `ssh_host_key` (v4.7, create only; older versions answer 422 "This field is not allowed."):
+  `string|nullable|max:16384`, then `ServerSetting::normalizeSshHostKeys()` keeps the `type base64` part of
+  each public key or `known_hosts` line (comments, hosts, `#` and `@` lines and repeated keys go; the blob
+  must decode to the same key type), else 422 "The SSH host key must contain public key lines ..."
+  ([ServersController.php#L570-L583](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L570-L583),
+  [ServerSetting.php#L609-L668](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/ServerSetting.php#L609-L668)); `common.NormalizeSSHHostKeys`
+  copies it. Saved with source `manual` ([#L666-L672](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L666-L672)).
+  GET returns `settings.ssh_host_key` (normalized), `ssh_host_key_source` and the fingerprints to every token.
+  Without a key, the first connection pins the key that the server sends (source `tofu`, or `upgrade` for a
+  usable server; [SshMultiplexingHelper.php#L762-L768](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Helpers/SshMultiplexingHelper.php#L762-L768)).
+  A change of `ip` or `port` forgets the key ([Server.php#L200-L203](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/Server.php#L200-L203)).
+  The provider: the state keeps the configured form while its keys equal Coolify's; a change of the keys,
+  and of `ip`/`port` while the key is set, replaces the server (the host key reset endpoint is not used);
+  a removed key is an update of the state only (Coolify keeps it); Read shows only a `manual` key, and
+  without a key in the state only after an import (private state `imported`), so a `tofu` key is no drift.
 - The model rewrites values on save ([Server.php#L2042-L2098](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Models/Server.php#L2042-L2098)):
   `ip` loses unsafe characters and IPv6 gets its short lower-case form, `user` loses characters
   outside `[A-Za-z0-9._-]`. The provider refuses such values at plan time.
@@ -42,7 +62,15 @@ their data sources and the lookups `coolify_destinations`, `coolify_server_domai
 - Delete: 400 "Server has resources. Use ?force=true ..." while the server has applications (primary
   destination), databases or services (unless `force`, which needs `deploy`; [ServersController.php#L1086-L1089](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L1086-L1089))
   and always for the localhost server (id 0). The provider never sends `force` and adds a hint to
-  the error. The delete job runs `docker rm -f coolify-sentinel` on the server when it is
+  the error. `remove_ssh_key` (v4.7; older versions ignore the query, so `true` is gated) removes the public
+  key of the server's private key from `~/.ssh/authorized_keys` over SSH before the delete; 422 "remove_ssh_key
+  must be a boolean.", 422 "Delete the resources of the server first, then delete the server with
+  remove_ssh_key." (also additional destinations), 422 "The SSH key was not removed from the server, so the
+  server was not deleted: ..." ([ServersController.php#L1066-L1069](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L1066-L1069),
+  [#L1115-L1128](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ServersController.php#L1115-L1128)). The key stays (no SSH) when
+  another server of the same user with that key is on the same host, or one of both has no pinned host key
+  ([AuthorizedKeys.php#L184-L224](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Actions/Server/AuthorizedKeys.php#L184-L224)): `TestAccServer_removeSSHKey`
+  uses that, so it never removes the CI key from the runner. The delete job runs `docker rm -f coolify-sentinel` on the server when it is
   functional and Sentinel is on (the default since 2025): on the CI runner that is the localhost
   server's Sentinel, so the tests leave a validated second server unreachable before they delete it.
 - Every new server gets the destination `coolify` (network `coolify`) from the model's created hook

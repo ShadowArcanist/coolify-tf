@@ -34,8 +34,8 @@ func TestServer_publicIPs(t *testing.T) {
 	tfresource.UnitTest(t, testServerPublicIPs(t))
 }
 
-// TestServer_olderCoolify: before v4.7 Coolify does not know the public IPs, so they fail at plan
-// time; the other settings plan.
+// TestServer_olderCoolify: before v4.7 Coolify does not know the public IPs and the host key, and
+// ignores remove_ssh_key, so they fail at plan time; the other settings plan.
 func TestServer_olderCoolify(t *testing.T) {
 	acctest.NewServerTestEmulator(t).SetVersion("4.6.0")
 	key, name := tfacctest.RandomWithPrefix("tfacc"), tfacctest.RandomWithPrefix("tfacc")
@@ -52,7 +52,16 @@ func TestServer_olderCoolify(t *testing.T) {
 				ExpectError: acctest.ErrorText("coolify_server.public_ipv6 needs Coolify v4.7.0 or newer; the instance runs v4.6.0"),
 			},
 			{
-				Config:   testServerConfig(t, key, name, "concurrent_builds = 4\n  wildcard_domain = \"https://example.com\""),
+				Config:      testServerConfig(t, key, name, "ssh_host_key = "+acctest.HCLString(acctest.NewTestKey(t).Public)),
+				ExpectError: acctest.ErrorText("coolify_server.ssh_host_key needs Coolify v4.7.0 or newer; the instance runs v4.6.0"),
+			},
+			{
+				Config:      testServerConfig(t, key, name, "remove_ssh_key = true"),
+				ExpectError: acctest.ErrorText("coolify_server.remove_ssh_key needs Coolify v4.7.0 or newer; the instance runs v4.6.0"),
+			},
+			{
+				Config: testServerConfig(t, key, name, "concurrent_builds = 4\n  wildcard_domain = \"https://example.com\""+
+					"\n  is_terminal_enabled = false\n  remove_ssh_key = false"),
 				PlanOnly: true, ExpectNonEmptyPlan: true,
 			},
 		},
@@ -151,6 +160,7 @@ func testServerSettings(t *testing.T) tfresource.TestCase {
 		"connection_timeout":                            knownvalue.Int64Exact(300),
 		"server_timezone":                               knownvalue.StringExact("America/New_York"),
 		"backup_compression_cpu_percentage":             knownvalue.Int64Exact(100),
+		"is_terminal_enabled":                           knownvalue.Bool(true),
 	}
 	kept := map[string]knownvalue.Check{"wildcard_domain": knownvalue.Null()}
 	for attr, check := range updated {
@@ -173,6 +183,7 @@ func testServerSettings(t *testing.T) tfresource.TestCase {
   server_timezone                               = "Europe/Berlin"
   backup_compression_cpu_percentage             = 50
   wildcard_domain                               = "https://tfacc.example.com"
+  is_terminal_enabled                           = false
 `, plancheck.ResourceActionCreate, map[string]knownvalue.Check{
 				"concurrent_builds":                             knownvalue.Int64Exact(4),
 				"dynamic_timeout":                               knownvalue.Int64Exact(1800),
@@ -184,6 +195,7 @@ func testServerSettings(t *testing.T) tfresource.TestCase {
 				"server_timezone":                               knownvalue.StringExact("Europe/Berlin"),
 				"backup_compression_cpu_percentage":             knownvalue.Int64Exact(50),
 				"wildcard_domain":                               knownvalue.StringExact("https://tfacc.example.com"),
+				"is_terminal_enabled":                           knownvalue.Bool(false),
 				"public_ipv4":                                   knownvalue.Null(),
 			}),
 			step(`
@@ -197,6 +209,7 @@ func testServerSettings(t *testing.T) tfresource.TestCase {
   server_timezone                               = "America/New_York"
   backup_compression_cpu_percentage             = 100
   wildcard_domain                               = "http://apps.example.com:8080"
+  is_terminal_enabled                           = true
 `, plancheck.ResourceActionUpdate, updated),
 			step("", plancheck.ResourceActionUpdate, kept),
 		},

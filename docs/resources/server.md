@@ -37,8 +37,17 @@ resource "coolify_server" "web" {
   wildcard_domain = "https://apps.example.com"
   server_timezone = "Europe/Berlin"
 
+  # No terminal to the server in the Coolify UI.
+  is_terminal_enabled = false
+
   # Coolify connects over SSH and checks Docker in the background after the apply.
   instant_validate = true
+
+  # With Coolify v4.7 or newer: trust only this host key of the server (the content of
+  # /etc/ssh/ssh_host_ed25519_key.pub), and remove the public key of coolify_private_key.server
+  # from the server when Terraform destroys it.
+  # ssh_host_key   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA... root@web-1"
+  # remove_ssh_key = true
 }
 ```
 
@@ -60,15 +69,18 @@ resource "coolify_server" "web" {
 - `description` (String) Description of the server, up to 255 characters: letters, numbers, spaces and `- _ . , ! ? ( ) ' " + = * / @ &`. Omit it for no description (`""` is not allowed).
 - `dynamic_timeout` (Number) Deployment timeout in seconds. Coolify's default: `3600`.
 - `instant_validate` (Boolean) Validate the server after create, and after every update while it is `true`: Coolify connects over SSH and checks Docker. The validation runs in the background; `is_reachable` and `is_usable` show the result on a later refresh.
+- `is_terminal_enabled` (Boolean) Whether the Coolify UI may open a terminal on the server and in its containers. Coolify's default: `true`.
 - `port` (Number) SSH port. Default: `22`.
 - `proxy_type` (String) Proxy that Coolify runs on the server: `TRAEFIK` (Coolify's default), `CADDY`, `NGINX` or `NONE`. Changing it later starts the new proxy, so the API token then needs the `deploy` permission.
 - `public_ipv4` (String) Public IPv4 address that DNS checks and DNS records use instead of `ip`, for a server that Coolify reaches over a private network. Omit it to use `ip`. Coolify ignores it for the server it runs on (`localhost`). Needs Coolify v4.7 or newer.
 - `public_ipv6` (String) Public IPv6 address, like `public_ipv4`, in its short lower-case form (e.g. `2a01:4f8::1`). Needs Coolify v4.7 or newer.
+- `remove_ssh_key` (Boolean) Whether a destroy (also a replace) first removes the public key of `private_key_uuid` from `~/.ssh/authorized_keys` of the SSH user on the server. Coolify keeps the key when another server of the same user uses it on the same host. When Coolify cannot remove the key, it does not delete the server. Default: `false`. Changing it changes only the state; the value in the state at the destroy counts. `true` needs Coolify v4.7 or newer.
 - `server_disk_usage_check_frequency` (String) When Coolify checks the disk usage: a cron expression (e.g. `0 23 * * *`, Coolify's default) or `every_minute`, `hourly`, `daily`, `weekly`, `monthly`, `yearly`. Coolify stores it as written.
 - `server_disk_usage_notification_interval_hours` (Number) Minimum hours between two notifications about high disk usage. Coolify's default: `24`.
 - `server_disk_usage_notification_threshold` (Number) Disk usage in percent from which Coolify sends a notification. Coolify's default: `80`.
 - `server_role` (String) What the server is for: `both` (Coolify's default: build and run), `build` (builds only; a server with resources cannot become one) or `deployment` (runs only; needs a build server in the team that Coolify has validated: reachable and usable).
 - `server_timezone` (String) Timezone of the server, e.g. `Europe/Berlin`. Scheduled tasks and backups on the server use it. Coolify's default: `UTC`.
+- `ssh_host_key` (String) SSH host key(s) of the server that Coolify trusts: public key lines (e.g. the content of `/etc/ssh/ssh_host_ed25519_key.pub`) or `known_hosts` lines. Coolify keeps only the `type base64` part of each key. Omit it to let Coolify trust the key that the server sends on the first connection. Coolify takes the key only when it creates the server: a change of the keys (not of the comments or the form) makes Terraform destroy and recreate the server, and so does a change of `ip` or `port` while it is set, because Coolify then forgets the key. When you remove it from the configuration, Coolify keeps the key. Needs Coolify v4.7 or newer.
 - `user` (String) SSH user: letters, numbers and `. _ -`. Default: `root`. Another user needs passwordless sudo on the server.
 - `wildcard_domain` (String) URL from which Coolify makes the domains of new applications on the server, e.g. `https://example.com` gives `https://<random>.example.com`. Omit it for none.
 
