@@ -39,7 +39,29 @@ provider "coolify" {
 | `allow_insecure` | `COOLIFY_ALLOW_INSECURE` | Allow an `http` endpoint on another machine (refused without it). |
 
 See [`docs/`](docs/) for every resource, data source and action (`docs/actions/`: deploy, start,
-stop, restart, validations and run-now operations, for Terraform >= 1.14).
+stop, restart, validations and run-now operations, for Terraform >= 1.14), and the guides:
+[Getting started](docs/guides/getting-started.md), [Troubleshooting](docs/guides/troubleshooting.md)
+and [Migrate from the community providers](docs/guides/migrate-from-community-providers.md).
+
+## Documentation
+
+| Where | What |
+|---|---|
+| [`docs/`](docs/) | The generated reference and guides, as the Terraform Registry shows them (do not edit by hand). |
+| [`docs-src/public/`](docs-src/README.md) | The sources of the guides. |
+| [`docs-src/internal/`](docs-src/internal/README.md) | Team docs: the work plan, the release process, decisions. |
+| [`AGENTS.md`](AGENTS.md) and `internal/<package>/AGENTS.md` | Rules, tests and the Coolify API facts, for the team and its agents. |
+
+## Report a bug
+
+Use the [bug report form](../../issues/new/choose) of this repository, with the provider, Coolify
+and Terraform versions, the smallest configuration that shows the bug, and the debug log
+(`TF_LOG=DEBUG`), without secrets. Report a vulnerability privately: see [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Only the Coolify team changes this repository; pull requests from outside the team are closed
+without a review. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Developing the provider
 

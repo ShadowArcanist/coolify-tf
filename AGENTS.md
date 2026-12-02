@@ -72,7 +72,10 @@ internal/emulator/           Coolify emulator: in-memory Coolify API for tests (
 internal/fakeapis/           fake cloud (Hetzner, DigitalOcean, Vultr, Hostinger) and Cloudflare APIs for
                              the acceptance tests in CI (not the emulator: it copies Coolify)
 examples/                    examples used by the docs
-docs/                        generated, do not edit by hand
+docs/                        generated, do not edit by hand (the Registry's layout)
+docs-src/public/guides/      guide templates for users (become docs/guides/ and the Coolify docs)
+docs-src/internal/           team docs: plan/ (work plan, release, decisions)
+.github/ISSUE_TEMPLATE/      bug report and feature request forms (outside PRs are not accepted)
 tools/                       pinned tools (tfplugindocs, golangci-lint)
 ```
 
