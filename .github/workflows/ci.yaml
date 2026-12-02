@@ -1,7 +1,7 @@
 name: CI
 
 # Every check of the repository, as jobs of one workflow, on every pull request and every push
-# to main: build, lint, generated files, known vulnerabilities, the workflows and scripts, the
+# to main or a version branch (vN.M.x, vN.x; docs-src/internal/releasing.md): build, lint, generated files, known vulnerabilities, the workflows and scripts, the
 # fuzz tests, the emulator tests on each supported Terraform
 # version, and the acceptance tests against a throwaway Coolify that the job starts on its own
 # runner, for every supported Coolify minor version (the newest patch of each). No job uses a secret, so pull requests from forks run
@@ -9,8 +9,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches:
-      - main
+    branches: [main, 'v[0-9]+.x', 'v[0-9]+.[0-9]+.x']
   workflow_dispatch:
   workflow_call:
 

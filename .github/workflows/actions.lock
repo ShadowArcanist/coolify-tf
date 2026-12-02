@@ -10,6 +10,8 @@ workflows:
         - 'hashicorp/setup-terraform@v4.0.1'
         - 'jdx/jactionlint@v2.6.0'
         - 'opentofu/setup-opentofu@v2.0.2'
+    '.github/workflows/merge-forward.yaml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/release.yaml':
         - 'actions/attest-build-provenance@v4.2.2'
         - 'actions/checkout@v7.0.1'
