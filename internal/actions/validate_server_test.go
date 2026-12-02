@@ -27,11 +27,11 @@ func TestAccValidateServer_wait(t *testing.T) { accTest(t, testValidateServerWai
 func TestValidateServer_wait(t *testing.T) {
 	emu := acctest.NewServerTestEmulator(t)
 	host, goodKey := acctest.ServerTarget(t)
-	// Like sshd on the test host: only the test key logs in, and nothing listens on port 1.
+	// Like sshd on the test host: only the test key logs in; nothing answers at 192.0.2.13.
 	emu.RefuseSSH(func(ip string, port int64, privateKey string) string {
 		switch {
-		case port == 1:
-			return fmt.Sprintf("ssh: connect to host %s port 1: Connection refused", ip)
+		case ip == unreachableHost:
+			return fmt.Sprintf("ssh: connect to host %s port %d: Connection timed out", ip, port)
 		case strings.TrimSpace(privateKey) != strings.TrimSpace(goodKey):
 			return fmt.Sprintf("root@%s: Permission denied (publickey).", host)
 		}
@@ -149,9 +149,45 @@ resource "terraform_data" "validate" {
 			Check:  usable,
 		},
 		tfresource.TestStep{
-			// Nothing listens on port 1: the validation fails within the timeout.
-			Config:      config("good", 1),
+			// A server at an address where nothing answers: the validation fails within the timeout.
+			// A new server, not a changed one: Coolify reuses its SSH connection to a server it
+			// reached before, also after a change of the port or the address.
+			Config:      config("good", 22) + unreachableConfig(name),
 			ExpectError: regexp.MustCompile(`Server validation failed[\s\S]*Server\s+is\s+not\s+reachable`),
 		},
 	)
+}
+
+// unreachableHost is a documentation address (TEST-NET-1): nothing answers there.
+const unreachableHost = "192.0.2.13"
+
+// unreachableConfig is a second server at unreachableHost, validated after its create.
+func unreachableConfig(name string) string {
+	return fmt.Sprintf(`
+resource "coolify_server" "unreachable" {
+  name             = "%[1]s-unreachable"
+  ip               = %[2]q
+  private_key_uuid = coolify_private_key.good.uuid
+  proxy_type       = "NONE"
+  server_role      = "build"
+}
+
+action "coolify_validate_server" "unreachable" {
+  config {
+    server_uuid = coolify_server.unreachable.uuid
+    wait        = true
+    timeout     = 180
+  }
+}
+
+resource "terraform_data" "validate_unreachable" {
+  triggers_replace = [coolify_server.unreachable.uuid]
+  lifecycle {
+    action_trigger {
+      events  = [after_create]
+      actions = [action.coolify_validate_server.unreachable]
+    }
+  }
+}
+`, name, unreachableHost)
 }

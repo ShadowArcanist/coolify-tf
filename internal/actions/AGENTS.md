@@ -57,8 +57,10 @@ run now).
 
 Coolify keeps its SSH connection to a server open for a while and reuses it. So a validation right
 after a key rotation to a key that the server does not know still works; the new key is used when
-that connection closes. `TestAccValidateServer_wait` proves the wrong-key failure only on the
-emulator; the unreachable port fails on a real Coolify too.
+that connection closes; the same for a change of the port (seen in CI 2026-12-02: a validation
+after the move to port 1 still worked). `TestAccValidateServer_wait` proves the wrong-key failure
+only on the emulator, and the "not reachable" failure with a new server at a documentation
+address, which Coolify never reached.
 
 ## Import secret manager keys
 
