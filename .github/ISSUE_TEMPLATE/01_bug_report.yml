@@ -1,0 +1,95 @@
+name: 🐞 Bug Report
+description: "Report a bug in the Coolify Terraform provider."
+title: "[Bug]: "
+labels: ["🔍 Triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!IMPORTANT]
+        > Use the newest provider version before you report a bug: it can be fixed already.
+        > Remove tokens, passwords and other secrets from everything you paste here.
+        >
+        > Only the Coolify team changes this repository: please do not open a pull request. A bug in Coolify itself belongs in the [Coolify repository](https://github.com/coollabsio/coolify/issues).
+
+  - type: textarea
+    attributes:
+      label: Description and Error Message
+      description: What happened, and the full error message of Terraform.
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Expected Behavior
+      description: What you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Terraform Configuration
+      description: The smallest configuration that shows the bug, without secrets.
+      render: hcl
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Steps to Reproduce
+      description: The commands you ran (`terraform plan`, `apply`, `import`, ...) and what you changed in between.
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: input
+    attributes:
+      label: Provider Version
+      description: The version of `coollabsio/coolify` in `terraform version` or `.terraform.lock.hcl`.
+      placeholder: "v0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    attributes:
+      label: Coolify Version
+      description: The version in the top left corner of your Coolify dashboard.
+      placeholder: "v4.7.10"
+    validations:
+      required: true
+
+  - type: dropdown
+    attributes:
+      label: Terraform or OpenTofu
+      options:
+        - "Terraform"
+        - "OpenTofu"
+    validations:
+      required: true
+
+  - type: input
+    attributes:
+      label: Terraform or OpenTofu Version
+      description: The output of `terraform version` or `tofu version`.
+      placeholder: "1.17.2"
+    validations:
+      required: true
+
+  - type: dropdown
+    attributes:
+      label: Are you using Coolify Cloud?
+      options:
+        - "No (self-hosted)"
+        - "Yes (Coolify Cloud)"
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Debug Log
+      description: |
+        Run the command again with `TF_LOG=DEBUG` and paste the lines of the provider (they show each request to Coolify: method, path, status). The provider never logs the token, but check the log for other secrets before you paste it.
+      render: shell

@@ -1,0 +1,28 @@
+name: 💡 Feature Request
+description: "Ask for a resource, attribute or behaviour that the provider does not have."
+title: "[Feature]: "
+labels: ["🔍 Triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!NOTE]
+        > The provider follows the Coolify API: what the API cannot do, the provider cannot do. Ask for an API change in the [Coolify repository](https://github.com/coollabsio/coolify/discussions).
+
+  - type: textarea
+    attributes:
+      label: What do you want to do?
+      description: The task you want to do with Terraform, and why.
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Example Configuration
+      description: How you would like to write it.
+      render: hcl
+
+  - type: input
+    attributes:
+      label: Coolify Version
+      placeholder: "v4.7.10"
