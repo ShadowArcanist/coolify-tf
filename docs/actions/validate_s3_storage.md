@@ -27,7 +27,9 @@ resource "coolify_s3_storage" "backups" {
   bucket   = "my-coolify-backups"
   region   = "eu-central-1"
   key      = var.s3_access_key_id
-  secret   = var.s3_secret_key
+
+  secret_wo         = var.s3_secret_key
+  secret_wo_version = 1
 
   lifecycle {
     action_trigger {
