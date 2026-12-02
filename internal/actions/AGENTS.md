@@ -25,6 +25,19 @@ run now).
   another start runs. There is no "backup now" route: the action PATCHes the backup with
   `backup_now: true`. Server, S3 and cloud token validation need only `write`; S3 and cloud token
   validation answer at once `{valid, message}` (S3 saves `is_usable`).
+- One container of a service: `service_uuid` plus `service_application_uuid` or
+  `service_database_uuid` (`AlsoRequires`/`ConflictsWith`) send
+  `POST /services/{uuid}/<applications|databases>/{container_uuid}/start|stop|restart`
+  ([routes/api.php#L465](https://github.com/coollabsio/coolify/blob/v4.7.10/routes/api.php#L465),
+  #L476, `deploy`; the same routes and controllers from v4.5.1, no version gate). Only start reads
+  options: `force` (`compose up --build`) and `latest` (`pull_latest`); stop has no
+  `docker_cleanup`, restart no `latest` (ValidateConfig refuses them). The answer is only
+  `{message}` ("Service application deploy request queued."), no deployment and no "already
+  running"; 400 "Server is not functional." on an unusable server. Jobs:
+  `DeployServiceApplication` (`docker compose up -d --no-deps <name>`), `RestartServiceApplication`
+  (`docker restart`), `StopServiceApplication` (`docker stop`, then `status = exited`).
+  `TestAccResourceOperation_serviceContainers` proves it with the container `status` of the API:
+  `exited` after a stop, `running:*` from the server's status check (up to a minute) after a start.
 - CI sets `API_FAILED_REQUEST_RATE_LIMIT=1000`: the refusal tests send many 403s on purpose, and
   Coolify blocks a token after 30 failed requests a minute (1, 5, then 15 minutes).
 - `coolify_validate_server` with `wait`: reads the server before the POST, then polls GET until
