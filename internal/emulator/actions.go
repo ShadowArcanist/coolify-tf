@@ -145,30 +145,38 @@ func (f *Emulator) operation(name, kind, uuid string, options ...string) {
 }
 
 // deploy copies DeployController::deploy (#L381), by_uuids (#L427), by_tags (#L488) and
-// deploy_resource (#L540). Coolify reads uuid, tag and force from the query or the body; the
-// provider sends the query.
+// deploy_resource (#L540). Coolify reads uuid, tag, force and cancel_previous from the query or the
+// body; the provider sends the query. cancel_previous (none, queued or building; trimmed, lower
+// case, default none: #L395-L398) goes only to the deployments of applications (#L567): services
+// and databases ignore it. The emulator records it and cancels nothing.
 func (f *Emulator) deploy(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	uuids, tags, force := q.Get("uuid"), q.Get("tag"), q.Get("force") == "true"
+	cancelPrevious := "none"
+	if q.Has("cancel_previous") {
+		cancelPrevious = strings.ToLower(laravelTrim(q.Get("cancel_previous")))
+	}
 	switch {
+	case !slices.Contains([]string{"none", "queued", "building"}, cancelPrevious):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "cancel_previous must be one of: none, queued, building."})
 	case uuids != "" && tags != "":
 		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "You can only use uuid or tag, not both."})
 	case tags != "":
-		f.deployByTags(w, strings.Split(tags, ","), force)
+		f.deployByTags(w, strings.Split(tags, ","), force, cancelPrevious)
 	case uuids != "":
-		f.deployByUUIDs(w, strings.Split(uuids, ","), force)
+		f.deployByUUIDs(w, strings.Split(uuids, ","), force, cancelPrevious)
 	default:
 		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "You must provide uuid or tag."})
 	}
 }
 
-func (f *Emulator) deployByUUIDs(w http.ResponseWriter, uuids []string, force bool) {
+func (f *Emulator) deployByUUIDs(w http.ResponseWriter, uuids []string, force bool, cancelPrevious string) {
 	deployments := []map[string]any{}
 	for _, uuid := range uuids {
 		if uuid == "" {
 			continue
 		}
-		if result := f.deployResource(uuid, force); result != nil {
+		if result := f.deployResource(uuid, force, cancelPrevious); result != nil {
 			deployments = append(deployments, result)
 		}
 	}
@@ -180,14 +188,17 @@ func (f *Emulator) deployByUUIDs(w http.ResponseWriter, uuids []string, force bo
 }
 
 // deployResource deploys an application, service or database, and returns nil when there is none
-// with the uuid.
-func (f *Emulator) deployResource(uuid string, force bool) map[string]any {
+// with the uuid. The operation of an application shows cancel_previous when it is not none.
+func (f *Emulator) deployResource(uuid string, force bool, cancelPrevious string) map[string]any {
 	options := []string{}
 	if force {
 		options = append(options, "force")
 	}
 	if a, ok := f.applications[uuid]; ok {
 		d := f.queueDeployment(uuid, force, false)
+		if cancelPrevious != "none" {
+			options = append(options, "cancel_previous="+cancelPrevious)
+		}
 		f.operation("deploy", "applications", uuid, options...)
 		return map[string]any{"message": fmt.Sprintf("Application %s deployment queued.", a.Fields["name"]), "resource_uuid": uuid, "deployment_uuid": d.UUID}
 	}
@@ -206,7 +217,7 @@ func (f *Emulator) deployResource(uuid string, force bool) map[string]any {
 
 // deployByTags deploys the applications and services with each tag; databases are not deployed by
 // tag, and a tag that does not exist is skipped.
-func (f *Emulator) deployByTags(w http.ResponseWriter, tags []string, force bool) {
+func (f *Emulator) deployByTags(w http.ResponseWriter, tags []string, force bool, cancelPrevious string) {
 	messages, details := []string{}, []map[string]any{}
 	for _, name := range tags {
 		var tagUUID string
@@ -226,7 +237,7 @@ func (f *Emulator) deployByTags(w http.ResponseWriter, tags []string, force bool
 				continue
 			}
 			found = true
-			result := f.deployResource(uuid, force)
+			result := f.deployResource(uuid, force, cancelPrevious)
 			messages = append(messages, stringOrEmpty(result["message"]))
 			if d, ok := result["deployment_uuid"]; ok {
 				details = append(details, map[string]any{"resource_uuid": uuid, "deployment_uuid": d})
