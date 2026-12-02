@@ -32,7 +32,8 @@ for zip in "${zips[@]}"; do
 	[[ "$platform" =~ ^[a-z0-9]+_[a-z0-9]+$ ]] || fail "$zip: the name is not ${name}_${version}_<os>_<arch>.zip"
 	binary="${name}_v${version}"
 	[[ "$platform" == windows_* ]] && binary="$binary.exe"
-	[ "$(unzip -Z1 "$zip")" = "$binary" ] || fail "$zip: holds $(unzip -Z1 "$zip" | tr '\n' ' '), not only $binary"
+	# Next to README.md, LICENSE and CHANGELOG.md (GoReleaser's default files), at the top level.
+	unzip -Z1 "$zip" | grep -qxF "$binary" || fail "$zip: no $binary at the top level"
 	grep -q "  $zip\$" "$sums" || fail "$sums: no line for $zip"
 done
 for platform in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64 windows_amd64; do
