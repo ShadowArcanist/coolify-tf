@@ -35,7 +35,7 @@ you work there. This file has the rules for all areas. Put the facts of a new re
 
 | What | Version | Where |
 |---|---|---|
-| Go | 1.26 (`go.mod`) | `toolchain` in `go.mod` names the newest 1.26 patch: CI and releases build with it (security fixes); raise it when govulncheck reports the standard library |
+| Go | 1.26 (`go.mod`) | `toolchain` in `go.mod` names the newest Go patch: CI and releases build with it (security fixes, and the fuzz deadline fix of Go 1.27, go.dev/issue/75804); raise it when govulncheck reports the standard library |
 | terraform-plugin-framework | v1.19 | provider, resources |
 | terraform-plugin-framework-validators | v0.19 | plan-time validation |
 | terraform-plugin-testing | v1.16 | acceptance and emulator tests |
