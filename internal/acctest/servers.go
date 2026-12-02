@@ -67,6 +67,11 @@ func ServerTarget(t *testing.T) (host, privateKey string) {
 		t.Skip("Acceptance tests skipped unless env 'TF_ACC' set") // the TestAcc* functions build their config first
 	}
 	if host == "" || err != nil || len(key) == 0 {
+		// In CI a missing host is a broken setup; on another instance (the devkit) there is often
+		// no host that Coolify may log in to, so the server tests skip.
+		if os.Getenv("CI") == "" {
+			t.Skipf("set %s and %s (base64) to run the server tests: a host that Coolify reaches over SSH with that key", EnvTestSSHHost, EnvTestSSHKey)
+		}
 		t.Fatalf("%s and %s (base64) must be set for server tests; .github/scripts/coolify-up.sh prints them", EnvTestSSHHost, EnvTestSSHKey)
 	}
 	return host, string(key)

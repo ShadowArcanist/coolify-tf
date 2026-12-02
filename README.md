@@ -82,7 +82,8 @@ make testacc
 ```
 
 Some acceptance tests need more than a `read`/`write`/`delete` token or an outside account. They
-skip unless these optional variables are set (CI sets only the SSH pair):
+skip unless these optional variables are set (CI sets only the SSH pair; outside CI, the server tests
+skip without it):
 
 | Variables | Turn on |
 |---|---|
