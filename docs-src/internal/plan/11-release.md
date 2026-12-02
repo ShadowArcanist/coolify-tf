@@ -41,14 +41,11 @@ State on 2026-11-30: no environments, no rulesets.
 
 ## Release steps
 
-1. Change `## 0.1.0 (Unreleased)` in CHANGELOG.md to `## 0.1.0 (<date>)` and commit.
-2. Tag the commit on `main`: `git tag -s v0.1.0` (signed), push the tag.
-3. `release.yaml` checks that the tag is on `main` and the changelog section is dated, runs
-   all tests, builds with GoReleaser, signs the checksums, publishes the GitHub release and
-   the build provenance attestation.
-4. Add the provider in the Terraform Registry (first time only); later tags are picked up
+1. `scripts/release.sh 0.1.0` and the `Release` workflow: see
+   [`../releasing.md`](../releasing.md).
+2. Add the provider in the Terraform Registry (first time only); later tags are picked up
    automatically.
-5. Submit the provider to the OpenTofu Registry (first time only): the "Submit new provider"
+3. Submit the provider to the OpenTofu Registry (first time only): the "Submit new provider"
    issue form of `github.com/opentofu/registry` **(verify the current process)**. OpenTofu reads
    `coollabsio/coolify` only from there, and Pulumi's `pulumi package add terraform-provider` reads
    from it by default. The Coolify docs page "OpenTofu" says it is not published until then.
@@ -58,8 +55,6 @@ State on 2026-11-30: no environments, no rulesets.
 - The examples and docs use the final Registry address.
 - `docs/index.md` explains the token abilities (`read`, `write`, `delete`; `deploy` only for
   deploy features).
-- A version policy (0.x: breaking changes allowed with a note in CHANGELOG `BREAKING
-  CHANGES:`).
 
 ## Pre-releases for coming Coolify versions (proposed 2026-12-01, decide at the first release)
 
@@ -75,9 +70,9 @@ The user's idea, like Coolify's own branches, with one change recommended:
   v4.8.0-rc.1). CHANGELOG.md says which Coolify versions each provider version supports.
 - Terraform installs a pre-release only when the configuration pins that exact version, so
   users of `~> 0.2` never get one.
-- `release.yaml` today accepts only tags on `main` and a dated CHANGELOG section: it must also
-  accept a pre-release tag (`v*-alpha.*`, `v*-rc.*`) on a `release/*` branch, and GoReleaser
-  must mark it as a pre-release (`prerelease: auto`).
+- `release.yaml` today accepts only tags on `main`: it must also accept a pre-release tag
+  (`v*-alpha.*`, `v*-rc.*`) on a `release/*` branch. GoReleaser marks pre-releases already
+  (`prerelease: auto`, never "latest").
 
 ## At the move to coollabsio (added 2026-12-02)
 

@@ -27,7 +27,7 @@ you work there. This file has the rules for all areas. Put the facts of a new re
   (`feat(server): add the coolify_server resource`), no body, no trailers. Scope: the resource
   without `coolify_` in kebab case (`project`, `private-key`, `project-environment`, `server`,
   `server-destination`) or the area (`client`, `provider`, `data-sources`, `emulator`, `api`, `acceptance`,
-  `workflows`, `agents`, `todo`, `readme`, `changelog`, `deps`, `tools`, `repo`). Every commit
+  `workflows`, `agents`, `todo`, `readme`, `changelog`, `release`, `deps`, `tools`, `repo`). Every commit
   must pass `go build ./...`.
 
 ## Stack
@@ -127,7 +127,9 @@ The client sends `Authorization: Bearer <token>`, `Accept: application/json`,
 6. Tests (`<name>_resource_test.go`, `package <domain>_test`), see below.
 7. Example `examples/resources/coolify_<name>/resource.tf`, `import.sh` and `import-by-string-id.tf`
    (an `import` block), then `go generate ./...`.
-8. Run the checks in "Before you commit".
+8. A change file: `scripts/change.sh feature <name> "**New Resource:** \`coolify_<name>\`"`
+   (every change that a user notices gets one; never edit `CHANGELOG.md` by hand).
+9. Run the checks in "Before you commit".
 
 ## Resource contract
 
@@ -515,8 +517,11 @@ provenance attestations. Rules for every workflow change (`jactionlint` enforces
 - The only secrets are in the `release` environment (`GPG_PRIVATE_KEY`, `PASSPHRASE`);
   restrict it to version tags and require a reviewer.
 
-Release: add a `## X.Y.Z (date)` section to `CHANGELOG.md`, then push the tag `vX.Y.Z` on a
-commit of main. The workflow refuses tags that are not on main or have no changelog section.
+Release: `scripts/release.sh X.Y.Z` writes the change files (`.changes/`) into a dated section
+of `CHANGELOG.md`, makes a signed commit and tag, and asks to push them
+([docs-src/internal/releasing.md](docs-src/internal/releasing.md)). The workflow refuses tags
+that are not release versions, not on main or have no dated changelog section, reuses the CI
+run of the commit on main, and publishes the changelog section as the release text.
 
 ## Check your work with the devkit
 
