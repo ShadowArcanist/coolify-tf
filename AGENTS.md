@@ -268,7 +268,9 @@ Every resource must pass these checks. The devkit shows them per resource.
   validators accept must apply, give an empty plan and come back unchanged in the state and
   from the API; a text that they refuse must fail at plan time. Emulator: all strange texts and
   20 random ones; real Coolify: 8 strange and 3 random. `COOLIFY_TEST_RANDOM=<n>` sets the
-  random count (and uses all strange texts). A new free-text attribute gets a field there.
+  random count (and uses all strange texts). `COOLIFY_TEST_RANDOM_QUICK=1` gives the emulator
+  the size of a real Coolify run; the CI emulator jobs use it except on the newest Terraform. A
+  new free-text attribute gets a field there.
 - Repeat a failure: copy `COOLIFY_TEST_SEED=<n>` from the log and run
   `COOLIFY_TEST_SEED=<n> go test ./internal/<pkg>/ -run '^Test<Name>_random$' -v` (add `TF_ACC=1`
   and `TestAcc` for a real Coolify).

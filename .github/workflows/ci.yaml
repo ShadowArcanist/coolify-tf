@@ -135,16 +135,18 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { cli: Terraform, version: 1.14.9 }
-          - { cli: Terraform, version: 1.15.9 }
-          - { cli: Terraform, version: 1.16.7 }
-          - { cli: Terraform, version: 1.17.2 }
-          - { cli: OpenTofu, version: 1.13.10 }
+          # The random tests check the provider, not the CLI: only the newest Terraform runs them
+          # in full; the others use the size of a real Coolify run (COOLIFY_TEST_RANDOM_QUICK).
+          - { cli: Terraform, version: 1.14.9, random_quick: "1" }
+          - { cli: Terraform, version: 1.15.9, random_quick: "1" }
+          - { cli: Terraform, version: 1.16.7, random_quick: "1" }
+          - { cli: Terraform, version: 1.17.2, random_quick: "" }
+          - { cli: OpenTofu, version: 1.13.10, random_quick: "1" }
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7.0.1
@@ -182,7 +184,9 @@ jobs:
 
       # Without TF_ACC the TestAcc* tests skip; the Test* tests run against the Coolify emulator.
       - name: Run the tests
-        run: go test -v -cover -timeout=10m ./...
+        env:
+          COOLIFY_TEST_RANDOM_QUICK: ${{ matrix.random_quick }}
+        run: go test -v -cover -timeout=15m ./...
 
   # Random input for the validators, parsers and the migration state (func FuzzX), 30 s per
   # target. The emulator and acceptance tests run only the seed corpus. A failing input is

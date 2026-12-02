@@ -38,7 +38,20 @@ const (
 	// against the emulator, 3 against a real Coolify), besides StrangeTexts (all of them when it is
 	// set; else 8 against a real Coolify).
 	EnvTestRandom = "COOLIFY_TEST_RANDOM"
+	// EnvTestRandomQuick=1 gives the emulator the size of a real Coolify run (a sample of 8
+	// StrangeTexts and 3 random texts), for the CI jobs that test other Terraform versions: the
+	// random tests check the provider, not the Terraform version, so one job runs them in full.
+	EnvTestRandomQuick = "COOLIFY_TEST_RANDOM_QUICK"
 )
+
+// quickRandom reports whether the random tests use the small size: against a real Coolify, or
+// with EnvTestRandomQuick, unless EnvTestRandom asks for a size.
+func quickRandom() bool {
+	if os.Getenv(EnvTestRandom) != "" {
+		return false
+	}
+	return os.Getenv(provider.EnvDevkitRun) != emulator.DevkitRun || os.Getenv(EnvTestRandomQuick) == "1"
+}
 
 // Rand returns the random source of one test. The seed comes from COOLIFY_TEST_SEED or the clock;
 // the test logs it (go test shows it when the test fails), so a failed run can be repeated.
@@ -72,10 +85,10 @@ func RandomCount(t *testing.T) int {
 		}
 		return n
 	}
-	if os.Getenv(provider.EnvDevkitRun) == emulator.DevkitRun {
-		return 20
+	if quickRandom() {
+		return 3
 	}
-	return 3
+	return 20
 }
 
 // StrangeTexts break careless code: quotes, template syntax, line breaks, whitespace that Coolify
@@ -247,7 +260,7 @@ const strangeSample = 8
 func RandomTexts(t *testing.T, r *rand.Rand, kind TextKind, maxRunes int) []string {
 	t.Helper()
 	texts := append([]string{}, StrangeTexts...)
-	if os.Getenv(EnvTestRandom) == "" && os.Getenv(provider.EnvDevkitRun) != emulator.DevkitRun {
+	if quickRandom() {
 		r.Shuffle(len(texts), func(i, j int) { texts[i], texts[j] = texts[j], texts[i] })
 		texts = texts[:strangeSample]
 	}
