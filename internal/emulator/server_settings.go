@@ -1,12 +1,14 @@
 package emulator
 
 import (
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/coollabsio/coolify-terraform/internal/common"
 )
@@ -17,7 +19,7 @@ import (
 // ServerCloudflareTunnelController.php, ServerProxyController.php) and the routes of
 // routes/api.php#L178-L217. Every server has every setting. Nothing runs on a server (no log drain,
 // Sentinel, scanner or proxy), and secrets are never returned (the emulator token has no
-// read:sensitive ability).
+// read:sensitive ability), except the proxy configuration after AllowReadSensitive.
 
 var emulatorServerSettingRoute = regexp.MustCompile(`^/servers/([^/]+)/(docker-cleanup|log-drains|sentinel|image-scanning|cloudflare-tunnel|proxy)$`)
 
@@ -81,6 +83,8 @@ func (f *Emulator) serverSettings(srv *emulatedServer) map[string]any {
 	}
 	if srv.IP == "host.docker.internal" {
 		s["sentinel_custom_url"] = "http://coolify:8080" // ServerSetting::generateSentinelUrl()
+		// The proxy of the localhost server ran once, so Coolify has its configuration.
+		s["configuration"] = emulatorDefaultTraefikConfiguration
 	}
 	f.serverSettingValues[srv.UUID] = s
 	return s
@@ -110,12 +114,24 @@ func (f *Emulator) serverSettingJSON(srv *emulatedServer, setting string) map[st
 			out["traefik_certificate_resolver"] = nil
 		}
 		out["proxy_type"], out["status"] = srv.ProxyType, "exited"
+		// ServerProxyController.php#L52-L72: the stored configuration only with read:sensitive.
+		if f.readSensitiveAbility {
+			out["configuration"] = s["configuration"]
+		}
 	}
 	return out
 }
 
 // routeServerSetting handles the server setting routes and reports false for other paths.
 func (f *Emulator) routeServerSetting(w http.ResponseWriter, r *http.Request, path string, body []byte) bool {
+	if m := emulatorProxyConfigurationRoute.FindStringSubmatch(path); m != nil {
+		if r.Method != http.MethodPut {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"message": "Method not allowed."})
+			return true
+		}
+		f.saveProxyConfiguration(w, r, m[1], body)
+		return true
+	}
 	m := emulatorServerSettingRoute.FindStringSubmatch(path)
 	if m == nil {
 		return false
@@ -465,4 +481,133 @@ func fluentBitConfigError(value string, parsersOnly bool) string {
 		return `it has no [INPUT] section with "Name forward". Containers send their logs to this input on port 24224.`
 	}
 	return ""
+}
+
+var emulatorProxyConfigurationRoute = regexp.MustCompile(`^/servers/([^/]+)/proxy/configuration$`)
+
+// emulatorDefaultTraefikConfiguration is a short form of generateDefaultProxyConfiguration()
+// (bootstrap/helpers/proxy.php#L719) for Traefik.
+const emulatorDefaultTraefikConfiguration = `name: coolify-proxy
+networks:
+  coolify:
+    external: true
+services:
+  traefik:
+    container_name: coolify-proxy
+    image: 'traefik:v3.8'
+    restart: unless-stopped
+    networks:
+      - coolify
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+      - '8080:8080'
+    volumes:
+      - '/var/run/docker.sock:/var/run/docker.sock:ro'
+      - '/data/coolify/proxy/:/traefik'
+    command:
+      - '--ping=true'
+      - '--providers.docker=true'
+      - '--providers.docker.exposedbydefault=false'
+`
+
+// saveProxyConfiguration copies ServerProxyController::saveConfiguration (#L339-L419) and the
+// checks of SaveProxyConfiguration::handle (app/Actions/Proxy/SaveProxyConfiguration.php#L19-L30).
+// The emulator has no YAML parser: it refuses tab indentation as invalid YAML, finds the
+// container_name of the traefik and caddy services line by line and does not check the ports.
+func (f *Emulator) saveProxyConfiguration(w http.ResponseWriter, r *http.Request, uuid string, body []byte) {
+	if !f.deployAbility {
+		writeJSON(w, http.StatusForbidden, map[string]any{"message": "Missing required permissions: deploy. " +
+			"Coolify applies the proxy configuration on the server, so it needs a token with the deploy permission."})
+		return
+	}
+	input, ok := readInput(w, r, body)
+	if !ok {
+		return
+	}
+	errs := validationErrors{}
+	configuration, isString := input["configuration"].(string)
+	switch {
+	case input["configuration"] == nil:
+		errs.add("configuration", "The configuration field is required.")
+	case !isString:
+		errs.add("configuration", "The configuration field must be a string.")
+	}
+	errs.checkAllowed(input, "configuration")
+	if errs.reject(w) {
+		return
+	}
+	srv, found := f.servers[uuid]
+	if !found {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Server not found."})
+		return
+	}
+	reject := func(message string) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": message, "errors": map[string][]string{"configuration": {message}}})
+	}
+	// isBase64Encoded(): base64_encode(base64_decode($value, true)) === $value.
+	if decoded, err := base64.StdEncoding.DecodeString(configuration); err == nil && base64.StdEncoding.EncodeToString(decoded) == configuration {
+		if !utf8.Valid(decoded) {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+				"errors": map[string][]string{"configuration": {"The configuration should be valid base64-encoded UTF-8 text."}}})
+			return
+		}
+		configuration = string(decoded)
+	}
+	if strings.Trim(configuration, " \t\n\r\x00\x0B") == "" { // PHP trim()
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation failed.",
+			"errors": map[string][]string{"configuration": {"The configuration field is required."}}})
+		return
+	}
+	if !srv.IsReachable || !srv.IsUsable {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "Server is not functional."})
+		return
+	}
+	// A ValidationException of the action: Laravel answers its first message.
+	if emulatorTabIndent.MatchString(configuration) {
+		reject("The proxy configuration must contain valid YAML.")
+		return
+	}
+	names := emulatorProxyContainerNames(configuration)
+	for _, service := range []string{"traefik", "caddy"} {
+		if name, ok := names[service]; ok && name != "coolify-proxy" {
+			reject("The " + service + " container_name must be coolify-proxy. Coolify uses this name to manage the proxy.")
+			return
+		}
+	}
+	f.serverSettings(srv)["configuration"] = configuration
+	out := f.serverSettingJSON(srv, "proxy")
+	out["message"] = "Proxy configuration saved."
+	writeJSON(w, http.StatusOK, out)
+}
+
+// emulatorProxyContainerNames returns the container_name of the traefik and caddy services of the
+// top-level services mapping ("" for a service without one). It reads block-style YAML line by line.
+func emulatorProxyContainerNames(configuration string) map[string]string {
+	names := map[string]string{}
+	inServices, serviceIndent, service := false, -1, ""
+	for line := range strings.SplitSeq(configuration, "\n") {
+		line = strings.TrimRight(line, " \r")
+		text := strings.TrimLeft(line, " ")
+		if text == "" || strings.HasPrefix(text, "#") {
+			continue
+		}
+		indent := len(line) - len(text)
+		switch {
+		case indent == 0:
+			inServices, serviceIndent, service = text == "services:", -1, ""
+		case !inServices:
+		case serviceIndent == -1 || indent <= serviceIndent:
+			serviceIndent, service = indent, strings.TrimSuffix(text, ":")
+			if service == "traefik" || service == "caddy" {
+				names[service] = ""
+			}
+		default:
+			if value, ok := strings.CutPrefix(text, "container_name:"); ok && names[service] == "" && (service == "traefik" || service == "caddy") {
+				names[service] = strings.Trim(strings.TrimSpace(value), `'"`)
+			}
+		}
+	}
+	return names
 }

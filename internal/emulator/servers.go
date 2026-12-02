@@ -277,6 +277,8 @@ func (f *Emulator) updateServer(w http.ResponseWriter, r *http.Request, uuid str
 	}
 	if proxyChanged {
 		srv.ProxyType = strings.ToUpper(proxyType)
+		// Server::changeProxy() (Server.php#L2906) drops the saved proxy configuration.
+		f.serverSettings(srv)["configuration"] = nil
 	}
 	if validate, _ := input["instant_validate"].(bool); validate {
 		f.validateServer(srv)
