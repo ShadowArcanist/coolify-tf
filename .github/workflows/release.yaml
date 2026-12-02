@@ -1,12 +1,13 @@
 name: Release
 
-# A version tag on a commit of main releases the provider (docs-src/internal/releasing.md;
-# scripts/release.sh pushes it): the tag is checked, then every check of the CI workflow runs
-# (unless CI passed for the commit on main), then GoReleaser builds the archives, signs the
-# checksums with the GPG key of the "release" environment and publishes the GitHub release that
-# the Terraform Registry reads, with the CHANGELOG.md section as its text. A pre-release
-# (-alpha.N, -beta.N, -rc.N) is marked so and never becomes "latest". The archives and the
-# checksum file get a build provenance attestation.
+# A version tag releases the provider (docs-src/internal/releasing.md; scripts/release.sh pushes
+# it): a release or pre-release on a commit of main, with its CHANGELOG.md section as the text,
+# or a pre-release on a commit of a version branch (v4.8.x, v5.x), with the change files of the
+# branch as the text. The tag is checked, then every check of the CI workflow runs (unless CI
+# passed for the commit on its branch), then GoReleaser builds the archives, signs the checksums
+# with the GPG key of the "release" environment and publishes the GitHub release that the
+# Terraform Registry reads. A pre-release (-alpha.N, -beta.N, -rc.N) is marked so and never
+# becomes "latest". The archives and the checksum file get a build provenance attestation.
 on:
   push:
     tags:
@@ -46,6 +47,7 @@ jobs:
           persist-credentials: false
 
       - name: Check the tag
+        id: tag
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -54,11 +56,28 @@ jobs:
             echo "::error::$TAG is not a release tag (v0.1.0, v0.1.0-alpha.1, v0.1.0-beta.1, v0.1.0-rc.1)"
             exit 1
           fi
-          # Only commits of main are released.
+          # A commit of main, or a pre-release of a commit of a version branch.
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::$TAG is not on main"
-            exit 1
+            branch="$(git for-each-ref --contains "$GITHUB_SHA" --format='%(refname:lstrip=3)' 'refs/remotes/origin/v*.x' |
+              grep -E '^v[0-9]+(\.[0-9]+)?\.x$' | head -n 1)"
+            if [ -z "$branch" ]; then
+              echo "::error::$TAG is not on main or on a version branch"
+              exit 1
+            fi
+            if [[ "$version" != *-* ]]; then
+              echo "::error::$TAG is on $branch: a version branch makes only pre-releases (v$version-beta.1)"
+              exit 1
+            fi
+            echo "branch=$branch" >> "$GITHUB_OUTPUT"
+            # The change files of the branch are the text; they stay for the release of main.
+            {
+              echo "A pre-release of the \`$branch\` branch, for the coming Coolify ${branch%.x}. Use it only to test."
+              echo
+              scripts/change.sh --notes
+            } > release-notes.md
+            exit 0
           fi
+          echo "branch=main" >> "$GITHUB_OUTPUT"
           # CHANGELOG.md has a dated section for the version (not "(Unreleased)").
           heading="$(awk -v h="## $version (" 'index($0, h) == 1 { print; exit }' CHANGELOG.md)"
           if [ -z "$heading" ] || [ "$heading" = "## $version (Unreleased)" ]; then
@@ -73,25 +92,27 @@ jobs:
           ' CHANGELOG.md > release-notes.md
           test -s release-notes.md
 
-      # The CI workflow of this commit, from its push to main, passes every check: the same
-      # workflow file on the same code, so the release does not run it a second time.
+      # The CI workflow of this commit on its branch (from a push, or started by the merge
+      # forward) passes every check: the same workflow file on the same code, so the release
+      # does not run it a second time.
       # scripts/release.sh pushes the commit and the tag together, so that run can still be
       # starting or running: wait for it.
       - name: Wait for the CI run of the commit
         id: tested
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.tag.outputs.branch }}
         run: |
           run=""
           for _ in 1 2 3 4 5 6; do
-            run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?head_sha=$GITHUB_SHA&branch=main&event=push" \
+            run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?head_sha=$GITHUB_SHA&branch=$BRANCH" \
               --jq '[.workflow_runs[] | select(.conclusion != "cancelled")][0].id // empty')"
             [ -z "$run" ] || break
             sleep 10
           done
           if [ -n "$run" ] && gh run watch "$run" --repo "$GITHUB_REPOSITORY" --exit-status --interval 30 > /dev/null; then
             echo "tested=true" >> "$GITHUB_OUTPUT"
-            echo "CI passed on main for $GITHUB_SHA, so the release does not run it again." >> "$GITHUB_STEP_SUMMARY"
+            echo "CI passed on $BRANCH for $GITHUB_SHA, so the release does not run it again." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Keep the release notes
