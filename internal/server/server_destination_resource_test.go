@@ -119,7 +119,7 @@ func testServerDestinationBasic(t *testing.T) tfresource.TestCase {
 					statecheck.ExpectKnownValue(serverDestinationAddr, tfjsonpath.New("uuid"), knownvalue.NotNull()),
 					statecheck.ExpectKnownValue(serverDestinationAddr, tfjsonpath.New("server_uuid"), knownvalue.StringExact(server)),
 					statecheck.ExpectKnownValue(serverDestinationAddr, tfjsonpath.New("network"), knownvalue.StringExact(network)),
-					statecheck.ExpectKnownValue(serverDestinationAddr, tfjsonpath.New("name"), knownvalue.StringExact("localhost-"+network)),
+					statecheck.ExpectKnownValue(serverDestinationAddr, tfjsonpath.New("name"), knownvalue.StringExact(acctest.TestServer()+"-"+network)),
 					statecheck.ExpectKnownValue(serverDestinationAddr, tfjsonpath.New("type"), knownvalue.StringExact("standalone")),
 				},
 				Check: testCheckServerDestinationMatchesAPI(t),

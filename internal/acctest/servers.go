@@ -92,9 +92,9 @@ func NewDestinationTestEmulator(t *testing.T) *emulator.Emulator {
 // for each instance).
 const EnvTestServer = "COOLIFY_TEST_SERVER"
 
-// TestServer is the name of the server of EnvTestServer.
+// TestServer is the name of the server of EnvTestServer; in the emulator always "localhost".
 func TestServer() string {
-	if name := os.Getenv(EnvTestServer); name != "" {
+	if name := os.Getenv(EnvTestServer); name != "" && os.Getenv(provider.EnvDevkitRun) != emulator.DevkitRun {
 		return name
 	}
 	return "localhost"
