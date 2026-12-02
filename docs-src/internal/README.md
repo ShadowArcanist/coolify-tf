@@ -11,6 +11,7 @@ Docs for the Coolify team that works on the provider. Users never see them: thei
 | [`testing.md`](testing.md) | What the tests prove, the kinds of tests, and what they do not cover. |
 | [`releasing.md`](releasing.md) | Version numbers, change files, how to release, and the one-time setup before the first release. |
 | [`coolify-versions.md`](coolify-versions.md) | The supported Coolify versions, what each one has, and how to move to a new one. |
+| [`api-coverage.md`](api-coverage.md) | Which API operations the provider leaves out on purpose, and why. |
 | [`open-items.md`](open-items.md) | What is still open: provider gaps, Coolify bugs we reported, decisions to make. |
 | [`migration.md`](migration.md) | The move from the community providers (`moved {}`): their types and ours. |
 | The devkit | A web UI and command line that runs the checks of a resource, the tests and Terraform scenarios against a real Coolify, records every API call, and compares Coolify versions. It becomes open source as `github.com/coollabsio/coolify-terraform-devkit`; clone it next to this repository as `terraform-devkit`. AGENTS.md ("Check your work with the devkit") lists its commands. |
