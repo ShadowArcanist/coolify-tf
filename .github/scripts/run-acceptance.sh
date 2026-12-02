@@ -16,6 +16,16 @@ trap 'rm -rf "$log_dir"' EXIT
 
 mapfile -t packages < <("$(dirname "$0")/acceptance-packages.sh" "$group")
 
+# The tests of the group. The cloud server groups split cloudserver by cloud; the last one runs
+# what the others do not, so a new cloud is never left out.
+case "$group" in
+full-cloud-hetzner) tests=(-run '^TestAcc(Hetzner|Hostinger)') ;;
+full-cloud-digitalocean) tests=(-run '^TestAccDigitalOcean') ;;
+full-cloud-vultr) tests=(-run '^TestAcc' -skip '^TestAcc(Hetzner|Hostinger|DigitalOcean)') ;;
+full-cloud-*) echo "unknown group: $group" >&2; exit 1 ;;
+*) tests=(-run '^TestAcc') ;;
+esac
+
 {
 	echo "### Acceptance tests: group $group"
 	echo
@@ -31,7 +41,7 @@ for pkg in "${packages[@]}"; do
 	log="$log_dir/${name//\//_}.log" # fakeapis/cmd/fakeapis: no directories
 	echo "::group::$name"
 	status=0
-	go test -v -cover -run '^TestAcc' "$@" "$pkg" 2>&1 | tee "$log" || status=$?
+	go test -v -cover "${tests[@]}" "$@" "$pkg" 2>&1 | tee "$log" || status=$?
 	echo "::endgroup::"
 	pass="$(grep -c -- '^--- PASS' "$log" || true)"
 	fail="$(grep -c -- '^--- FAIL' "$log" || true)"

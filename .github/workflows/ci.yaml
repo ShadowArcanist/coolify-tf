@@ -262,7 +262,7 @@ jobs:
   # commit: the tags of Coolify releases are not signed) and in groups of packages
   # (.github/scripts/acceptance-packages.sh). Each job has its own throwaway Coolify, so the groups
   # run at the same time and one failure does not hide the others. The groups run with the token
-  # the provider documents (read, write, delete); the "full" group runs the packages with tests
+  # the provider documents (read, write, delete); the "full" groups run the packages with tests
   # that need more (deploy, read:sensitive, write:sensitive) with a token that has every
   # permission, so deploys, starts and stops really run. client.MinimumVersion is the oldest
   # supported version and api/README.md the newest (the migration job uses it). Coolify calls fake
@@ -278,7 +278,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [databases, apps, env, services, rest, full]
+        # The full groups have a token with every permission; full-cloud-* split the cloud server
+        # tests by cloud (each one waits for a server validation), so no job takes much longer.
+        group: [databases, apps, env, services, rest, full, full-cloud-hetzner, full-cloud-digitalocean, full-cloud-vultr]
         coolify:
           - { version: v4.5.3, commit: 70c1bcb1381de7d42fd290e6cd50bf9a5bcf714d }
           - { version: v4.6.0, commit: 0becfba9113063336b09860579627fd218cb3fc4 }
@@ -329,7 +331,7 @@ jobs:
           GROUP: ${{ matrix.group }}
         run: |
           mode=""
-          if [ "$GROUP" = full ]; then mode=full; fi
+          if [[ "$GROUP" == full* ]]; then mode=full; fi
           output="$(.github/scripts/coolify-up.sh "$VERSION" "$COMMIT" $mode)"
           for secret in COOLIFY_TOKEN COOLIFY_TEST_SSH_KEY; do
             echo "::add-mask::$(sed -n "s/^$secret=//p" <<< "$output")"

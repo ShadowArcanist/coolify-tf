@@ -5,12 +5,14 @@
 #
 #   .github/scripts/acceptance-packages.sh <group>
 #
-# Groups: databases, apps, env, services, rest; "full" (the job whose token has every
-# permission) runs every package, and there only the tests that call acctest.Privileged
-# (COOLIFY_TEST_PRIVILEGED=only; the other groups skip them with "skip"), so each test runs once.
+# Groups: databases, apps, env, services, rest; the "full" groups (jobs whose token has every
+# permission) run only the tests that call acctest.Privileged (COOLIFY_TEST_PRIVILEGED=only; the
+# other groups skip them with "skip"), so each test runs once. "full" runs every package except
+# cloudserver; the "full-cloud-*" groups run cloudserver, one cloud each, because a cloud server
+# test waits for its server validation (run-acceptance.sh picks the tests).
 set -euo pipefail
 
-group="${1:?group: databases, apps, env, services, rest or full}"
+group="${1:?group: databases, apps, env, services, rest, full or full-cloud-*}"
 
 packages() {
 	case "$1" in
@@ -24,7 +26,9 @@ packages() {
 
 all="$(go list ./internal/... | sed 's|.*/internal/||')"
 if [ "$group" = full ]; then
-	for pkg in $all; do echo "./internal/$pkg/"; done
+	for pkg in $all; do [ "$pkg" = cloudserver ] || echo "./internal/$pkg/"; done
+elif [[ "$group" == full-cloud-* ]]; then
+	echo "./internal/cloudserver/"
 elif [ "$group" = rest ]; then
 	named=" $(packages databases) $(packages apps) $(packages env) $(packages services) "
 	for pkg in $all; do

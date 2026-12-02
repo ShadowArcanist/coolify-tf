@@ -210,7 +210,7 @@ Every resource must pass these checks. The devkit shows them per resource.
   `delete_volumes = true`).
 - They run only with `COOLIFY_TEST_PROOFS=1` (`acctest.RequireProofs`): every permission,
   Coolify's localhost server is the test machine (ports at the endpoint's host,
-  `acctest.ServerHost`) and `docker` works for the test user. CI sets it in the group `full`.
+  `acctest.ServerHost`) and `docker` works for the test user. CI sets it in the `full` groups.
   On the emulator the steps run and the proof checks do nothing.
 - Wait with `acctest.WaitFor` (bounded, 3 s interval), never with a sleep without a limit;
   `acctest.UsableLocalhost` validates a new instance's localhost server before a deploy.
@@ -459,10 +459,14 @@ release's commit, a token with `read`, `write` and `delete`; on v4.5 `read`, `wr
 and `COOLIFY_TEST_DEPLOY=1`), once for each supported Coolify minor version (the matrix in
 `ci.yaml`: the newest patch and its full commit) and each group of packages
 (`.github/scripts/acceptance-packages.sh`; a new package goes into the group `rest` by itself).
-The group `full` has a token with every permission (`COOLIFY_TEST_DEPLOY`, `_READ_SENSITIVE`,
-`_WRITE_SENSITIVE`, `_PROOFS` set) and runs every package, but there only the tests that call
-`acctest.Privileged(t)` before `tfresource.Test` (`COOLIFY_TEST_PRIVILEGED=only`); the other
-groups skip those tests (`=skip`), so each test runs once per Coolify version. A test that needs
+The `full` groups have a token with every permission (`COOLIFY_TEST_DEPLOY`, `_READ_SENSITIVE`,
+`_WRITE_SENSITIVE`, `_PROOFS` set) and run only the tests that call `acctest.Privileged(t)`
+before `tfresource.Test` (`COOLIFY_TEST_PRIVILEGED=only`); the other groups skip those tests
+(`=skip`), so each test runs once per Coolify version. `full` runs every package except
+`cloudserver`; `full-cloud-hetzner` (Hetzner and Hostinger), `full-cloud-digitalocean` and
+`full-cloud-vultr` (every other cloud, so a new cloud is never left out) split `cloudserver`,
+because each cloud server test waits about 30 s for a server validation
+(`.github/scripts/run-acceptance.sh` picks the tests). A test that needs
 more than the documented token (read, write, delete) calls `acctest.Privileged` (the deploy,
 sensitive, proof and cloud server helpers do it); a test step that proves a refusal without
 `deploy` takes `SkipFunc: acctest.WithDeploy` and stays a normal test.
@@ -481,7 +485,7 @@ Coolify calls fake cloud and Cloudflare APIs (`internal/fakeapis`) in every acce
 `developers.hostinger.com` and `api.cloudflare.com` to it, and a CA made in the job is trusted
 only by the throwaway Coolify (the runner's bundle plus that CA, mounted read-only over
 `/etc/ssl/certs/ca-certificates.crt`). Tokens are fixed and not secret (`fake-cloud-token`,
-`fake-cloudflare-token`, zone `example.com`). In `full` the fake has a pool of 10 real servers
+`fake-cloudflare-token`, zone `example.com`). In the `full` groups the fake has a pool of 10 real servers
 (Coolify's `docker/testing-host` image at the release commit: sshd and the Docker CLI on the
 runner's Docker): a machine that a test buys becomes a free pool server with the SSH keys that
 Coolify sent, so Coolify validates it over SSH. The step "Check the fake clouds" fails when a
