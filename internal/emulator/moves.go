@@ -31,6 +31,16 @@ func (f *Emulator) DeleteOptions(uuid string) map[string]bool {
 	return f.deleteOptions[uuid]
 }
 
+// queryBoolean copies Laravel's $request->boolean(name, def) for a query option: def when it is
+// missing, else "1", "true", "on" and "yes" are true.
+func queryBoolean(r *http.Request, name string, def bool) bool {
+	v := r.URL.Query().Get(name)
+	if v == "" {
+		return def
+	}
+	return v == "1" || v == "true" || v == "on" || v == "yes"
+}
+
 func (f *Emulator) routeMoveAndDelete(w http.ResponseWriter, r *http.Request, path string, body []byte) bool {
 	m := emulatorMoveOrDelete.FindStringSubmatch(path)
 	if m == nil {
@@ -43,11 +53,7 @@ func (f *Emulator) routeMoveAndDelete(w http.ResponseWriter, r *http.Request, pa
 	case !move && r.Method == http.MethodDelete:
 		options := map[string]bool{}
 		for name, def := range emulatorDeleteDefaults {
-			options[name] = def
-			if v := r.URL.Query().Get(name); v != "" {
-				// Laravel's boolean(): "1", "true", "on" and "yes" are true.
-				options[name] = v == "1" || v == "true" || v == "on" || v == "yes"
-			}
+			options[name] = queryBoolean(r, name, def)
 		}
 		if f.deleteOptions == nil {
 			f.deleteOptions = map[string]map[string]bool{}
