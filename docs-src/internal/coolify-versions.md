@@ -46,6 +46,9 @@ Other differences:
 
 ## Move to a new Coolify version
 
+Work for a Coolify version that is not released yet goes to its version branch (`v4.8.x`), not
+to `main` ([releasing.md](releasing.md#branches)). Do these steps on `main` when it is released.
+
 1. Compare the specs: the devkit (`aube run devkit versions`, `aube run devkit spec-diff --from
    v4.7.10 --to <new>`), or a diff of the two `openapi.json` files.
 2. Update `api/openapi.json` and the table in `api/README.md` (tag, commit, sha).

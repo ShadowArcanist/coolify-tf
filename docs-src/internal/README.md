@@ -39,7 +39,7 @@ Docs for the Coolify team that works on the provider. Users never see them: thei
 | `.changes/` | The change files of the next release (`scripts/change.sh`). |
 | `CHANGELOG.md` | The release notes; `scripts/release.sh` writes it. |
 | `scripts/` | `change.sh` (add a change file) and `release.sh` (make a release). |
-| `.github/workflows/` | `ci.yaml` (every check, on every push) and `release.yaml` (on a version tag). `actions.lock` pins the actions. |
+| `.github/workflows/` | `ci.yaml` (every check, on every push), `merge-forward.yaml` (main into the version branches) and `release.yaml` (on a version tag). `actions.lock` pins the actions. |
 | `.github/scripts/` | The CI scripts: start a throwaway Coolify, the test services and fakes, the acceptance groups, the release file check. |
 | `tools/` | Pinned tools: tfplugindocs, golangci-lint, govulncheck. |
 | `.goreleaser.yml`, `terraform-registry-manifest.json` | The release build: platforms, archives, checksums, signature. |
