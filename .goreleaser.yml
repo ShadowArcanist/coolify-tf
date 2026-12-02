@@ -64,7 +64,9 @@ release:
   extra_files:
     - glob: 'terraform-registry-manifest.json'
       name_template: '{{ .ProjectName }}_{{ .Version }}_manifest.json'
-  # If you want to manually examine the release before its live, uncomment this line:
-  # draft: true
+  # v1.0.0-rc.1 is a pre-release and never becomes "latest".
+  prerelease: auto
+  make_latest: '{{ if .Prerelease }}false{{ else }}true{{ end }}'
+# The text of a release is its CHANGELOG.md section (release.yaml: --release-notes).
 changelog:
   disable: true

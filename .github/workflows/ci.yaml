@@ -131,12 +131,20 @@ jobs:
           fingerprint="$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')"
           echo "GPG_FINGERPRINT=$fingerprint" >> "$GITHUB_ENV"
 
+      # The release notes from the change files of the next release (scripts/change.sh), so a
+      # broken change file fails here, not at the release.
+      - name: Write the release notes
+        run: |
+          notes="$(scripts/change.sh --notes)"
+          echo "${notes:-No changes.}" > "$RUNNER_TEMP/release-notes.md"
+          cat "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
+
       # The same GoReleaser and configuration as release.yaml; --snapshot publishes nothing.
       - name: Build and sign a snapshot release
         uses: goreleaser/goreleaser-action@v7.3.0
         with:
           version: v2.20.3
-          args: release --snapshot --clean
+          args: release --snapshot --clean --release-notes=${{ runner.temp }}/release-notes.md
 
       # The files that the Terraform Registry reads from a release.
       - name: Check the release files
@@ -166,6 +174,7 @@ jobs:
           koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d
           --severity=style .github/scripts/coolify-up.sh .github/scripts/acceptance-packages.sh .github/scripts/run-acceptance.sh
           .github/scripts/ci-services.sh .github/scripts/fake-apis.sh .github/scripts/check-release-files.sh
+          scripts/change.sh scripts/release.sh
 
   unit:
     name: Emulator tests (${{ matrix.cli }} ${{ matrix.version }})
