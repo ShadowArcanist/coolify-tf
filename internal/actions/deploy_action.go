@@ -9,19 +9,24 @@ import (
 	"strings"
 
 	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/coollabsio/coolify-terraform/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/actionvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/action"
 	"github.com/hashicorp/terraform-plugin-framework/action/schema"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 var (
 	_ action.ActionWithConfigure        = &deployAction{}
 	_ action.ActionWithConfigValidators = &deployAction{}
+	_ action.ActionWithModifyPlan       = &deployAction{}
 )
 
 // NewDeployAction returns the coolify_deploy action.
@@ -34,11 +39,12 @@ type deployAction struct {
 }
 
 type deployActionModel struct {
-	UUIDs   types.List  `tfsdk:"uuids"`
-	Tags    types.List  `tfsdk:"tags"`
-	Force   types.Bool  `tfsdk:"force"`
-	Wait    types.Bool  `tfsdk:"wait"`
-	Timeout types.Int64 `tfsdk:"timeout"`
+	UUIDs          types.List   `tfsdk:"uuids"`
+	Tags           types.List   `tfsdk:"tags"`
+	Force          types.Bool   `tfsdk:"force"`
+	CancelPrevious types.String `tfsdk:"cancel_previous"`
+	Wait           types.Bool   `tfsdk:"wait"`
+	Timeout        types.Int64  `tfsdk:"timeout"`
 }
 
 func (a *deployAction) Metadata(ctx context.Context, req action.MetadataRequest, resp *action.MetadataResponse) {
@@ -72,6 +78,17 @@ func (a *deployAction) Schema(ctx context.Context, req action.SchemaRequest, res
 			MarkdownDescription: "Build applications again without the Docker build cache. Default `false`.",
 			Optional:            true,
 		},
+		"cancel_previous": schema.StringAttribute{
+			MarkdownDescription: "Cancel older deployments of each application when Coolify queues the new one: " +
+				"`none` (the Coolify default) cancels nothing, `queued` cancels the deployments that wait in the queue, " +
+				"`building` also stops the deployments that still build. A deployment that started to replace containers always finishes. " +
+				"Coolify cancels only the webhook, API and MCP deployments of the same application, pull request and server, " +
+				"never manual, restart or rollback deployments. Services and databases have no deployments: Coolify ignores it for them. " +
+				"Coolify first looks for a deployment of the same commit: when one is queued or in progress and `force` is not set, " +
+				"Coolify skips the new deploy and cancels nothing. `queued` and `building` need Coolify v4.7 or newer.",
+			Optional:   true,
+			Validators: []validator.String{stringvalidator.OneOf("none", "queued", "building")},
+		},
 	}
 	maps.Copy(attributes, waitAttributes("each application"))
 	resp.Schema = schema.Schema{
@@ -97,12 +114,31 @@ func (a *deployAction) Configure(ctx context.Context, req action.ConfigureReques
 	a.client = clientFrom(req, resp)
 }
 
+func (a *deployAction) ModifyPlan(ctx context.Context, req action.ModifyPlanRequest, resp *action.ModifyPlanResponse) {
+	a.requireVersions(ctx, req.Config, &resp.Diagnostics)
+}
+
+// requireVersions refuses the inputs that the Coolify instance does not take. cancel_previous came
+// with Coolify v4.7.0 (DeployController.php#L395); older versions ignore the query, so the deploy
+// would cancel nothing. Invoke checks again: the value can be unknown at plan time.
+func (a *deployAction) requireVersions(ctx context.Context, config tfsdk.Config, diags *diag.Diagnostics) {
+	common.RequireAttributeVersions(ctx, a.client, "coolify_deploy", config, []common.VersionedAttribute{{
+		Name: "cancel_previous", Minimum: "4.7.0",
+		Needs: func(v attr.Value) bool {
+			s, ok := v.(types.String)
+			return ok && s.ValueString() != "none"
+		},
+	}}, diags)
+}
+
 func (a *deployAction) Invoke(ctx context.Context, req action.InvokeRequest, resp *action.InvokeResponse) {
 	var config deployActionModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	a.requireVersions(ctx, req.Config, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	cancelPrevious := config.CancelPrevious.ValueString()
 	var deployments []string
 	if !config.UUIDs.IsNull() {
 		var uuids []string
@@ -110,14 +146,14 @@ func (a *deployAction) Invoke(ctx context.Context, req action.InvokeRequest, res
 		if resp.Diagnostics.HasError() {
 			return
 		}
-		deployments = a.deployUUIDs(ctx, uuids, config.Force.ValueBool(), resp)
+		deployments = a.deployUUIDs(ctx, uuids, config.Force.ValueBool(), cancelPrevious, resp)
 	} else {
 		var tags []string
 		resp.Diagnostics.Append(config.Tags.ElementsAs(ctx, &tags, false)...)
 		if resp.Diagnostics.HasError() {
 			return
 		}
-		deployments = a.deployTags(ctx, tags, config.Force.ValueBool(), resp)
+		deployments = a.deployTags(ctx, tags, config.Force.ValueBool(), cancelPrevious, resp)
 	}
 	if resp.Diagnostics.HasError() || !config.Wait.ValueBool() {
 		return
@@ -128,8 +164,8 @@ func (a *deployAction) Invoke(ctx context.Context, req action.InvokeRequest, res
 }
 
 // deployUUIDs deploys by uuid and returns the deployments of the applications.
-func (a *deployAction) deployUUIDs(ctx context.Context, uuids []string, force bool, resp *action.InvokeResponse) []string {
-	results, err := a.client.DeployByUUIDs(ctx, uuids, force, "")
+func (a *deployAction) deployUUIDs(ctx context.Context, uuids []string, force bool, cancelPrevious string, resp *action.InvokeResponse) []string {
+	results, err := a.client.DeployByUUIDs(ctx, uuids, force, cancelPrevious)
 	if err != nil {
 		resp.Diagnostics.AddError("Error deploying", errorDetail(err))
 		return nil
@@ -170,8 +206,8 @@ func deployStarted(r client.DeployResult) bool {
 }
 
 // deployTags deploys by tag and returns the deployments of the applications.
-func (a *deployAction) deployTags(ctx context.Context, tags []string, force bool, resp *action.InvokeResponse) []string {
-	result, err := a.client.DeployByTags(ctx, tags, force, "")
+func (a *deployAction) deployTags(ctx context.Context, tags []string, force bool, cancelPrevious string, resp *action.InvokeResponse) []string {
+	result, err := a.client.DeployByTags(ctx, tags, force, cancelPrevious)
 	if err != nil {
 		resp.Diagnostics.AddError("Error deploying", errorDetail(err))
 		return nil

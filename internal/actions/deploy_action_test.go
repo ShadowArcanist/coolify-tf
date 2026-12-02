@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/coollabsio/coolify-terraform/internal/acctest"
@@ -19,12 +20,19 @@ func TestAccDeploy_tags(t *testing.T)       { accDeployTest(t, testDeployTags) }
 func TestAccDeploy_notFound(t *testing.T)   { accDeployTest(t, testDeployNotFound) }
 func TestAccDeploy_noDeploy(t *testing.T)   { accNoDeployTest(t, testDeployNoDeploy) }
 func TestAccDeploy_validation(t *testing.T) { accTest(t, testDeployValidation) }
+func TestAccDeploy_cancelPrevious(t *testing.T) {
+	acctest.SkipBelow(t, "4.7.0")
+	accDeployTest(t, testDeployCancelPrevious)
+}
 
 func TestDeploy_uuids(t *testing.T)      { emulatorTest(t, testDeployUUIDs, true, false) }
 func TestDeploy_tags(t *testing.T)       { emulatorTest(t, testDeployTags, true, false) }
 func TestDeploy_notFound(t *testing.T)   { emulatorTest(t, testDeployNotFound, true, false) }
 func TestDeploy_noDeploy(t *testing.T)   { emulatorTest(t, testDeployNoDeploy, false, true) }
 func TestDeploy_validation(t *testing.T) { emulatorTest(t, testDeployValidation, false, false) }
+func TestDeploy_cancelPrevious(t *testing.T) {
+	emulatorTest(t, testDeployCancelPrevious, true, false)
+}
 
 func TestDeploy_failed(t *testing.T) {
 	emu := acctest.NewDestinationTestEmulator(t)
@@ -204,9 +212,84 @@ func testDeployValidation(t *testing.T, emu *emulator.Emulator) tfresource.TestC
 		step(`uuids = ["a", "a"]`, "This attribute contains duplicate values"),
 		step(`tags = ["a,b"]`, "must not contain a comma"),
 		step("uuids = [\"a\"]\n    wait = true\n    timeout = 0", "value must be at least 1"),
+		// Coolify takes any case and spaces; the provider takes only the values themselves.
+		step("uuids = [\"a\"]\n    cancel_previous = \"Queued\"", `value must be one of: \["none" "queued" "building"\]`),
 		// A valid configuration plans (and configures the provider, which reads the version).
 		tfresource.TestStep{Config: validationConfig("coolify_deploy", `uuids = ["a"]`), PlanOnly: true, ExpectNonEmptyPlan: true},
 	)
+}
+
+// testDeployCancelPrevious: cancel_previous goes to the deploy; Coolify uses it only for the
+// application (DeployController.php#L567): the database starts as before.
+func testDeployCancelPrevious(t *testing.T, emu *emulator.Emulator) tfresource.TestCase {
+	return actionTestCase(t, tfresource.TestStep{
+		Config: appAndDatabaseConfig(tfacctest.RandomWithPrefix("tfacc"), `
+action "coolify_deploy" "test" {
+  config {
+    uuids           = [coolify_application.test.uuid, coolify_postgresql.test.uuid]
+    cancel_previous = "building"
+    wait            = true
+  }
+}
+
+resource "terraform_data" "deploy" {
+  input = [coolify_application.test.uuid, coolify_postgresql.test.uuid]
+  lifecycle {
+    action_trigger {
+      events  = [after_create]
+      actions = [action.coolify_deploy.test]
+    }
+  }
+}
+`),
+		Check: checkOperations(emu,
+			op("deploy applications/%s cancel_previous=building", "coolify_application.test.uuid"),
+			op("deploy databases/%s", "coolify_postgresql.test.uuid")),
+	})
+}
+
+// TestDeploy_cancelPreviousOlderCoolify: Coolify before v4.7 ignores cancel_previous, so queued
+// and building fail at plan time (or at apply when the value is unknown at plan time); none is
+// what every version does and plans.
+func TestDeploy_cancelPreviousOlderCoolify(t *testing.T) {
+	acctest.NewDestinationTestEmulator(t).SetVersion("4.6.0")
+	step := func(value string) tfresource.TestStep {
+		return tfresource.TestStep{
+			Config:      validationConfig("coolify_deploy", "uuids = [\"a\"]\n    cancel_previous = \""+value+"\""),
+			PlanOnly:    true,
+			ExpectError: acctest.ErrorText("coolify_deploy.cancel_previous needs Coolify v4.7.0 or newer; the instance runs v4.6.0"),
+		}
+	}
+	none := step("none")
+	none.ExpectError, none.ExpectNonEmptyPlan = nil, true
+	// A value that is unknown at plan time fails when the action runs.
+	unknown := step("")
+	unknown.PlanOnly = false
+	unknown.Config = validationConfig("coolify_deploy", "uuids = [\"a\"]\n    cancel_previous = terraform_data.mode.output") + `
+resource "terraform_data" "mode" {
+  input = "queued"
+}
+`
+	tfresource.UnitTest(t, actionTestCase(t, step("queued"), step("building"), none, unknown))
+}
+
+// TestDeploy_cancelPreviousEmulator: the emulator reads cancel_previous like Coolify: trimmed, in
+// any case, and refuses other values (DeployController.php#L395-L398).
+func TestDeploy_cancelPreviousEmulator(t *testing.T) {
+	emu := acctest.NewDestinationTestEmulator(t)
+	emu.AllowDeploy()
+	emu.ExpectRejections = true
+	c := acctest.Client(t)
+	for value, want := range map[string]string{
+		" Building ": "No resources found.", // accepted: the uuid is not found
+		"all":        "cancel_previous must be one of: none, queued, building.",
+		" ":          "cancel_previous must be one of: none, queued, building.",
+	} {
+		_, err := c.DeployByUUIDs(t.Context(), []string{"tfacc-missing"}, false, value)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("cancel_previous %q: error %v, want %q", value, err, want)
+		}
+	}
 }
 
 // TestUnsavedDeployment: before v4.7, Coolify answers a skipped deploy with a deployment uuid that

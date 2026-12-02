@@ -60,6 +60,9 @@ action "coolify_deploy" "production" {
   config {
     tags  = ["production"]
     force = true # build without the Docker build cache
+    # Cancel the older deployments of these applications that still wait in the queue
+    # (Coolify v4.7 and newer).
+    cancel_previous = "queued"
   }
 }
 ```
@@ -69,6 +72,7 @@ action "coolify_deploy" "production" {
 
 ### Optional
 
+- `cancel_previous` (String) Cancel older deployments of each application when Coolify queues the new one: `none` (the Coolify default) cancels nothing, `queued` cancels the deployments that wait in the queue, `building` also stops the deployments that still build. A deployment that started to replace containers always finishes. Coolify cancels only the webhook, API and MCP deployments of the same application, pull request and server, never manual, restart or rollback deployments. Services and databases have no deployments: Coolify ignores it for them. Coolify first looks for a deployment of the same commit: when one is queued or in progress and `force` is not set, Coolify skips the new deploy and cancels nothing. `queued` and `building` need Coolify v4.7 or newer.
 - `force` (Boolean) Build applications again without the Docker build cache. Default `false`.
 - `tags` (List of String) Deploy the applications and services that have one of these tags (Coolify does not deploy databases by tag). Coolify skips a tag that does not exist; the action fails only when none of the tags exists.
 - `timeout` (Number) How long `wait` waits, in seconds. Default `1800` (30 minutes). When the time is over, the action fails, but the deployment goes on in Coolify.

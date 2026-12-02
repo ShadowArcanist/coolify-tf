@@ -39,5 +39,8 @@ action "coolify_deploy" "production" {
   config {
     tags  = ["production"]
     force = true # build without the Docker build cache
+    # Cancel the older deployments of these applications that still wait in the queue
+    # (Coolify v4.7 and newer).
+    cancel_previous = "queued"
   }
 }
