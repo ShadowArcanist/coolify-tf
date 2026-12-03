@@ -8,6 +8,9 @@ Before the first release, do the one-time setup at the end of this page.
 - The provider has its own [semantic version](https://semver.org), not the version of Coolify.
   `CHANGELOG.md` says which Coolify versions each provider version supports.
 - **The first release is 0.1.0** (decided 2026-12-02).
+- The README, `examples/provider/provider.tf` and the guides show `version = "~> 0.1.0"`. Before
+  1.0.0 a minor release can break, so change them at each new minor release
+  (`git grep -n '~> 0\.'`).
 - Before 1.0.0 a release can break a configuration. Each such change has a line under
   `BREAKING CHANGES:` in `CHANGELOG.md`. From 1.0.0 on, only a new major version can.
 - **Pre-releases:** `-alpha.N` for test releases, `-beta.N` before the first release of a
@@ -123,10 +126,11 @@ is already `registry.terraform.io/coollabsio/coolify` (`main.go`), and the Go mo
 the move.
 
 1. **The repository.** The Terraform Registry publishes a provider from a public GitHub
-   repository named `terraform-provider-<name>`, under the namespace of its owner: move the code
-   to `coollabsio/terraform-provider-coolify`. Then change the links that name the old
-   repository (`git grep coolify-tf`, for example the security link in
-   `.github/ISSUE_TEMPLATE/config.yml`).
+   repository named `terraform-provider-<name>`, under the namespace of its owner: push `main`
+   and the version branches to a new `coollabsio/terraform-provider-coolify`. Do not transfer the
+   test repository: a transfer also brings its issues, pull requests and Actions logs, which
+   nobody reviewed for the public. Then change the links that name the old repository
+   (`git grep coolify-tf`, for example the security link in `.github/ISSUE_TEMPLATE/config.yml`).
 2. **The `release` environment** (Settings > Environments) with the secrets `GPG_PRIVATE_KEY`
    (the private key, ASCII-armored) and `PASSPHRASE`. Allow only the tags `v*`, and add required
    reviewers. Secrets do not move with a repository: add them in the new one.
@@ -142,12 +146,19 @@ the move.
    gpg --armor --export <KEY_ID>                 # the public key for the Registry
    ```
 
-4. **Rulesets:** for `main` and the version branches (`v*.x`), block force pushes and deletion; for the tags `v*`, only admins
-   create them, and nobody updates or deletes them.
+4. **Rulesets:** for `main` and the version branches (`v*.x`), block force pushes and deletion;
+   for the tags `v*`, only admins create them, and nobody updates or deletes them.
 5. **Repository settings:** turn on private vulnerability reporting (`SECURITY.md` relies on it),
-   and stop pull requests from outside the team (`CONTRIBUTING.md`).
-6. **The first release:** `scripts/release.sh 0.1.0`. Then add the provider in the Terraform Registry; it reads every
-   later release on its own.
+   stop pull requests from outside the team (`CONTRIBUTING.md`), and create the label
+   `🔍 Triage` (the issue forms set it; labels do not move with the code).
+6. **The first release.** Before it:
+   - remove "not published yet" from README.md (`git grep -n 'not published'`);
+   - check that the link to the Terraform docs on coolify.io in README.md works (step 8);
+   - check the guides in the Registry's doc preview: their links to other guides are relative
+     (`troubleshooting.md#token-permissions`).
+
+   Then run `scripts/release.sh 0.1.0`, and add the provider in the Terraform Registry; it reads
+   every later release on its own.
 7. **The OpenTofu Registry:** submit the provider once with the "Submit new provider" issue form
    of `github.com/opentofu/registry` (check the current process). OpenTofu reads
    `coollabsio/coolify` only from there, and Pulumi reads from it by default.
