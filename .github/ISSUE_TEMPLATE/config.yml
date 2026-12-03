@@ -6,5 +6,5 @@ contact_links:
     about: Ask questions about the Terraform provider on Discord, in the "#support" channel.
 
   - name: 🔒 Security Vulnerability
-    url: https://github.com/ShadowArcanist/terraform-provider-coolify/security/advisories/new
+    url: https://github.com/coollabsio/terraform-provider-coolify/security/advisories/new
     about: Report a vulnerability privately, not in a public issue (see SECURITY.md).
