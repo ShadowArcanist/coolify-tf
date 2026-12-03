@@ -131,7 +131,7 @@ the move.
    and the version branches to a new `coollabsio/terraform-provider-coolify`. Do not transfer the
    test repository: a transfer also brings its issues, pull requests and Actions logs, which
    nobody reviewed for the public. Then change the links that name the old repository
-   (`git grep coolify-tf`, for example the security link in `.github/ISSUE_TEMPLATE/config.yml`),
+   (`git grep ShadowArcanist`, for example the security link in `.github/ISSUE_TEMPLATE/config.yml`),
    and the remote of each clone
    (`git remote set-url origin git@github.com:coollabsio/terraform-provider-coolify.git`;
    `scripts/release.sh` pushes to `origin`).
