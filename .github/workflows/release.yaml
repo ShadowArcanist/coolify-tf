@@ -56,41 +56,35 @@ jobs:
             echo "::error::$TAG is not a release tag (v0.1.0, v0.1.0-alpha.1, v0.1.0-beta.1, v0.1.0-rc.1)"
             exit 1
           fi
-          # A commit of main, or a pre-release of a commit of a version branch.
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            branch="$(git for-each-ref --contains "$GITHUB_SHA" --format='%(refname:lstrip=3)' 'refs/remotes/origin/v*.x' |
-              grep -E '^v[0-9]+(\.[0-9]+)?\.x$' | head -n 1)"
-            if [ -z "$branch" ]; then
-              echo "::error::$TAG is not on main or on a version branch"
-              exit 1
-            fi
-            if [[ "$version" != *-* ]]; then
-              echo "::error::$TAG is on $branch: a version branch makes only pre-releases (v$version-beta.1)"
-              exit 1
-            fi
-            echo "branch=$branch" >> "$GITHUB_OUTPUT"
-            # The change files of the branch are the text; they stay for the release of main.
-            {
-              echo "A pre-release of the \`$branch\` branch, for the coming Coolify ${branch%.x}. Use it only to test."
-              echo
-              scripts/change.sh --notes
-            } > release-notes.md
+          # A release of main: the commit is on main and CHANGELOG.md has a dated section for
+          # the version (scripts/release.sh writes it). Else a pre-release of a version branch:
+          # after a merge forward, its commit can be on main too.
+          heading="$(awk -v h="## $version (" 'index($0, h) == 1 { print; exit }' CHANGELOG.md)"
+          if git merge-base --is-ancestor "$GITHUB_SHA" origin/main &&
+            [ -n "$heading" ] && [ "$heading" != "## $version (Unreleased)" ]; then
+            echo "branch=main" >> "$GITHUB_OUTPUT"
+            # That section is the text of the release.
+            awk -v h="## $version (" '
+              index($0, h) == 1 { found = 1; next }
+              found && /^## / { exit }
+              found { print }
+            ' CHANGELOG.md > release-notes.md
+            test -s release-notes.md
             exit 0
           fi
-          echo "branch=main" >> "$GITHUB_OUTPUT"
-          # CHANGELOG.md has a dated section for the version (not "(Unreleased)").
-          heading="$(awk -v h="## $version (" 'index($0, h) == 1 { print; exit }' CHANGELOG.md)"
-          if [ -z "$heading" ] || [ "$heading" = "## $version (Unreleased)" ]; then
-            echo "::error::CHANGELOG.md has no dated \"## $version (date)\" section"
+          branch="$(git for-each-ref --contains "$GITHUB_SHA" --format='%(refname:lstrip=3)' 'refs/remotes/origin/v*.x' |
+            grep -E '^v[0-9]+(\.[0-9]+)?\.x$' | head -n 1 || true)"
+          if [[ "$version" != *-* ]] || [ -z "$branch" ]; then
+            echo "::error::$TAG is neither a release of main with a dated \"## $version (date)\" section in CHANGELOG.md, nor a pre-release (-alpha.N, -beta.N, -rc.N) of a version branch"
             exit 1
           fi
-          # That section is the text of the release.
-          awk -v h="## $version (" '
-            index($0, h) == 1 { found = 1; next }
-            found && /^## / { exit }
-            found { print }
-          ' CHANGELOG.md > release-notes.md
-          test -s release-notes.md
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          # The change files of the branch are the text; they stay for the release of main.
+          {
+            echo "A pre-release of the \`$branch\` branch, for the coming Coolify ${branch%.x}. Use it only to test."
+            echo
+            scripts/change.sh --notes
+          } > release-notes.md
 
       # The CI workflow of this commit on its branch (from a push, or started by the merge
       # forward) passes every check: the same workflow file on the same code, so the release
