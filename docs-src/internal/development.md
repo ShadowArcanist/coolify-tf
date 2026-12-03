@@ -61,7 +61,7 @@ skip unless these optional variables are set. CI sets them for the jobs that nee
 
 ## CI
 
-Every push to `main` (and every pull request) runs `.github/workflows/ci.yaml`: 39 jobs in about
+Every push to `main` or a version branch (`v4.8.x`) runs `.github/workflows/ci.yaml`: 39 jobs in about
 **30-35 minutes**. That is normal. The jobs run in three stages:
 
 | Stage | Jobs | Time of a job |
