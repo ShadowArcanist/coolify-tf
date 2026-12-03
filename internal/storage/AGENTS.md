@@ -11,7 +11,7 @@ schedules.
   The list answers `{persistent_storages, file_storages}`; no GET of one storage. Create answers
   201 with the storage; PATCH has no id in the path and finds the storage by `uuid` in the body
   ([ApplicationsController.php#L5749](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L5749)). The spec lacks
-  `is_host_file` (`specMissingFields`).
+  `is_host_file` (`client.SpecMissingFields`).
 - Create stores a persistent volume as `<parent uuid>-<name>`, update stores the name as sent: the
   provider removes the prefix on Read and adds it on update. A relative `fs_path` is resolved in
   the resource directory (`LocalFileVolume::resolveHostPath`); the state keeps the relative form.

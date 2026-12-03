@@ -38,7 +38,7 @@ Also for this package:
 - Per type ([#L2297-L2775](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/DatabasesController.php#L2297)):
   MySQL and MariaDB have two passwords (root and user); MongoDB's create also takes
   `mongo_initdb_root_password` and `mongo_initdb_database`, which the spec lacks
-  (`specMissingFields` in client_test.go); SQLite has no public port and no password, and
+  (`client.SpecMissingFields`); SQLite has no public port and no password, and
   `sqlite_databases` is a comma-separated list of file names. Every password is random (64
   characters) when it is not set ([databases.php](https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/databases.php)).
 

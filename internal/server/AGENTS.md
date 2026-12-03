@@ -96,7 +96,7 @@ their data sources and the lookups `coolify_destinations`, `coolify_server_domai
   Coolify then keeps the key in its database and removes that file.
   CI's `coolify-up.sh` makes that key and lets it log in on the runner, plus a second key for
   `coolify_server` tests (`COOLIFY_TEST_SSH_HOST`, `COOLIFY_TEST_SSH_KEY`). Tests that need a
-  validated server use the localhost server (`testLocalhostServerUUID`).
+  validated server use the localhost server (`acctest.LocalhostServerUUID`).
 
 ## Destinations
 

@@ -24,4 +24,4 @@ the shared variables of teams, projects, environments and servers.
   tokens without `read:sensitive` (and never after `is_shown_once`, which cannot be undone), so
   the provider keeps `value` from the state and offers `value_wo`.
 - Key: trimmed, `^[A-Za-z_][A-Za-z0-9_.]*$`, max 255. The spec lacks `comment` (and
-  `is_runtime`, `is_buildtime` for applications): `specMissingFields`.
+  `is_runtime`, `is_buildtime` for applications): `client.SpecMissingFields`.
