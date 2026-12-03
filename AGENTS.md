@@ -481,8 +481,9 @@ shellcheck --severity=style .github/scripts/*.sh scripts/*.sh   # only when a sc
 jactionlint           # only when .github/ changed (profile in .github/jactionlint.yaml)
 ```
 
-CI runs all of them. Install jactionlint from [github.com/jdx/jactionlint](https://github.com/jdx/jactionlint)
-and shellcheck from your package manager (CI uses `koalaman/shellcheck` v0.11.0).
+CI runs all of them. Install jactionlint from
+[github.com/jdx/jactionlint](https://github.com/jdx/jactionlint) and shellcheck from your package
+manager (CI uses `koalaman/shellcheck` v0.11.0).
 
 ## CI and releases
 
