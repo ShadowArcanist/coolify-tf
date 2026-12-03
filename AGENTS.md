@@ -363,7 +363,7 @@ The quirks of one area (routes, fields, answers, test needs) are in the `AGENTS.
    ([ApplicationsController.php#L1659-L1672](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L1659-L1672)),
    and `custom_labels` is stored base64 again ([#L5514](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Controllers/Api/ApplicationsController.php#L5514)).
    Let users write plain text in HCL, encode in the provider, and check per field what GET
-   returns before you compare it with state. Not verified against a real instance yet.
+   returns before you compare it with state.
    Field errors of these checks are a single string, not a list; `APIError` handles both.
 6. **Sensitive fields are hidden unless the token may read them.** The token needs `root` or
    `read:sensitive`, and the user must be admin/owner of the team (all secrets) or have the
@@ -414,18 +414,20 @@ The quirks of one area (routes, fields, answers, test needs) are in the `AGENTS.
     ([ThrottleFailedApiRequests.php](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Http/Middleware/ThrottleFailedApiRequests.php)).
     The client sends a request again (5 tries) after `Retry-After`, but at least 1, 2, 4, 8
     seconds: at the end of a window Coolify sends `Retry-After: 0` and an at-once retry gets 429
-    again. A `Retry-After` over 60 seconds is returned as an error. The acceptance suite passes
-    200 requests per minute, so CI depends on this. A 404 of the web routes is JSON too, so the client refuses an endpoint
+    again. A `Retry-After` over 60 seconds is returned as an error. The acceptance suite sends
+    more than 200 requests per minute, so CI sets `API_RATE_LIMIT=2000` and
+    `API_FAILED_REQUEST_RATE_LIMIT=1000` (`coolify-up.sh`); with the defaults the retries make a
+    run slower. A 404 of the web routes is JSON too, so the client refuses an endpoint
     without `/api/v1` and never follows redirects. `client.IsNotFound` (404 = deleted) is true
     only for Coolify's own answer, a JSON `message` such as "Project not found.": not for a
     proxy's HTML page or Laravel's "The route ... could not be found." (a Coolify without the
     route). The client reads at most 32 MiB of an answer.
-13. **Versions.** The provider supports Coolify v4.5.1 (`client.MinimumVersion`) to the newest
-    release (`client.TestedVersion`, the tag of `api/README.md`; a test keeps them equal). See
-    "Coolify versions" below.
 12. **The spec is not exact.** It references `#/components/responses/403` without defining
     it, most fields are optional and untyped beyond `string`, and response schemas list
     fewer fields than the API returns. Trust the controller.
+13. **Versions.** The provider supports Coolify v4.5.1 (`client.MinimumVersion`) to the newest
+    release (`client.TestedVersion`, the tag of `api/README.md`; a test keeps them equal). See
+    "Coolify versions" below.
 
 ### Coolify versions
 
