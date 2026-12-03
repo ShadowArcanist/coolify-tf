@@ -1,6 +1,7 @@
 # Versions and releases (team only)
 
-How the provider gets a version and a release. It follows the release process of the Coolify CLI.
+How the provider gets a version and a release. It follows the release process of the
+[Coolify CLI](https://github.com/coollabsio/coolify-cli).
 Before the first release, do the one-time setup at the end of this page.
 
 ## Version numbers
@@ -77,7 +78,7 @@ So a broken release configuration fails on `main`, not at a tag. The `release` j
 ## Branches
 
 The branches follow [Coolify's](https://github.com/coollabsio/coolify/blob/main/RELEASE.md) and
-the CLI's.
+the [Coolify CLI's](https://github.com/coollabsio/coolify-cli).
 
 | Branch | Takes | Releases |
 |---|---|---|
