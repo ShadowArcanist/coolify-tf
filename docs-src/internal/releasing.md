@@ -131,10 +131,13 @@ the move.
    and the version branches to a new `coollabsio/terraform-provider-coolify`. Do not transfer the
    test repository: a transfer also brings its issues, pull requests and Actions logs, which
    nobody reviewed for the public. Then change the links that name the old repository
-   (`git grep coolify-tf`, for example the security link in `.github/ISSUE_TEMPLATE/config.yml`).
+   (`git grep coolify-tf`, for example the security link in `.github/ISSUE_TEMPLATE/config.yml`),
+   and the remote of each clone
+   (`git remote set-url origin git@github.com:coollabsio/terraform-provider-coolify.git`;
+   `scripts/release.sh` pushes to `origin`).
 2. **The `release` environment** (Settings > Environments) with the secrets `GPG_PRIVATE_KEY`
-   (the private key, ASCII-armored) and `PASSPHRASE`. Allow only the tags `v*`, and add required
-   reviewers. Secrets do not move with a repository: add them in the new one.
+   (the private key, ASCII-armored) and `PASSPHRASE`. Allow only the tags `v*` (no branch), and
+   add required reviewers. Secrets do not move with a repository: add them in the new one.
 3. **The GPG key: RSA, 4096 bits.** The Terraform Registry requires a GPG signature of every
    release and takes RSA or DSA keys, not ECC (ed25519). Keyless signing (Sigstore) is not
    accepted there, because `terraform init` checks only GPG; the release has keyless build
@@ -148,20 +151,33 @@ the move.
    ```
 
 4. **Rulesets:** for `main` and the version branches (`v*.x`), block force pushes and deletion;
-   for the tags `v*`, only admins create them, and nobody updates or deletes them.
-5. **Repository settings:** turn on private vulnerability reporting (`SECURITY.md` relies on it),
-   stop pull requests from outside the team (`CONTRIBUTING.md`), and create the label
-   `🔍 Triage` (the issue forms set it; labels do not move with the code).
+   for the tags `v*`, only admins create them, and nobody updates or deletes them. Do not
+   require pull requests or signed commits on the branches: the team and `scripts/release.sh`
+   push to `main`, and the merge forward pushes merge commits of `github-actions[bot]`.
+5. **Repository settings:**
+   - turn on private vulnerability reporting (`SECURITY.md` relies on it);
+   - stop pull requests from outside the team (`CONTRIBUTING.md`), and under Actions > General
+     require approval for the workflows of all outside contributors (a fork pull request runs
+     the acceptance jobs);
+   - under Actions > General, allow GitHub Actions to create pull requests: the merge forward
+     opens one on a conflict. The organization must allow this setting, and its list of allowed
+     actions must have every action in `.github/workflows/actions.lock`;
+   - create the label `🔍 Triage` (the issue forms set it; labels do not move with the code);
+   - turn off the wiki and projects; allow merge commits (the conflict pull requests of the
+     merge forward need them); set the description, the website and the topics (`terraform`,
+     `terraform-provider`, `coolify`, `opentofu`).
 6. **The first release.** Before it:
    - remove "not published yet" from README.md (`git grep -n 'not published'`);
    - check that the link to the Terraform docs on coolify.io in README.md works (step 8);
    - check the guides in the Registry's doc preview: their links to other guides are relative
      (`troubleshooting.md#token-permissions`).
 
-   Then run `scripts/release.sh 0.1.0`, and add the provider in the Terraform Registry; it reads
-   every later release on its own.
+   Then run `scripts/release.sh 0.1.0`, and add the provider in the Terraform Registry (Publish >
+   Provider; an owner of the coollabsio organization must first give the Registry's GitHub app
+   access to the organization). The Registry reads every later release on its own.
 7. **The OpenTofu Registry:** submit the provider once with the "Submit new provider" issue form
-   of `github.com/opentofu/registry` (check the current process). OpenTofu reads
-   `coollabsio/coolify` only from there, and Pulumi reads from it by default.
+   of `github.com/opentofu/registry`, and the GPG public key with its provider key form (check
+   the current process). OpenTofu reads `coollabsio/coolify` only from there, and checks the
+   signature only with a submitted key. Pulumi reads from it by default.
 8. **The Coolify docs:** merge the Terraform section (generated from `docs/`) and remove "not
    published yet" from its OpenTofu page.
