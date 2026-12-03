@@ -466,7 +466,7 @@ jactionlint           # only when .github/ changed (profile in .github/jactionli
 
 ## CI and releases
 
-`.github/workflows/ci.yaml` runs every check above on each pull request and push to main,
+`.github/workflows/ci.yaml` runs every check above on each push to `main` or a version branch,
 the emulator tests on Terraform 1.14 to 1.17 and OpenTofu 1.13, and the acceptance tests against a throwaway
 Coolify that the job starts on its own runner (`.github/scripts/coolify-up.sh`: files from the
 release's commit, a token with `read`, `write` and `delete`; on v4.5 `read`, `write`, `deploy`
@@ -532,8 +532,10 @@ provenance attestations. Rules for every workflow change (`jactionlint` enforces
 Release: `scripts/release.sh X.Y.Z` writes the change files (`.changes/`) into a dated section
 of `CHANGELOG.md`, makes a signed commit and tag, and asks to push them
 ([docs-src/internal/releasing.md](docs-src/internal/releasing.md)). The workflow refuses tags
-that are not release versions, not on main or have no dated changelog section, reuses the CI
-run of the commit on main, and publishes the changelog section as the release text.
+that are not release versions or not on `main` (a pre-release may be on a version branch),
+and on `main` tags without a dated changelog section. It reuses the CI run of the commit on its
+branch and publishes the changelog section as the release text (for a pre-release of a version
+branch: the change files of the branch).
 
 ## Check your work with the devkit
 
