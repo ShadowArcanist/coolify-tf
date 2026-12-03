@@ -3,9 +3,9 @@ package server_test
 import (
 	"testing"
 
-	"github.com/coollabsio/coolify-terraform/internal/acctest"
-	"github.com/coollabsio/coolify-terraform/internal/common"
-	"github.com/coollabsio/coolify-terraform/internal/server"
+	"github.com/coollabsio/terraform-provider-coolify/internal/acctest"
+	"github.com/coollabsio/terraform-provider-coolify/internal/common"
+	"github.com/coollabsio/terraform-provider-coolify/internal/server"
 )
 
 // TestServer_moveState: servers of both community providers, coolify-terraform's destinations and

@@ -4,8 +4,8 @@ import (
 	"context"
 	"maps"
 
-	"github.com/coollabsio/coolify-terraform/internal/client"
-	"github.com/coollabsio/coolify-terraform/internal/common"
+	"github.com/coollabsio/terraform-provider-coolify/internal/client"
+	"github.com/coollabsio/terraform-provider-coolify/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"

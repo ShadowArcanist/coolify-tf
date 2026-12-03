@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coollabsio/coolify-terraform/internal/application"
+	"github.com/coollabsio/terraform-provider-coolify/internal/application"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )

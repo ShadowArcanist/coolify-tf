@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coollabsio/coolify-terraform/internal/common"
+	"github.com/coollabsio/terraform-provider-coolify/internal/common"
 )
 
 // emulatorCall sends a request as the provider does and returns the status and the answer.

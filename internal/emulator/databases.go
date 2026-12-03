@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/coollabsio/terraform-provider-coolify/internal/client"
 )
 
 // Databases copy create_database (PostgreSQL and Redis), database_by_uuid, update_by_uuid and

@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coollabsio/coolify-terraform/internal/client"
-	"github.com/coollabsio/coolify-terraform/internal/emulator"
-	"github.com/coollabsio/coolify-terraform/internal/provider"
+	"github.com/coollabsio/terraform-provider-coolify/internal/client"
+	"github.com/coollabsio/terraform-provider-coolify/internal/emulator"
+	"github.com/coollabsio/terraform-provider-coolify/internal/provider"
 	"golang.org/x/crypto/ssh"
 )
 

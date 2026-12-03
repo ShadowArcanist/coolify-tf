@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coollabsio/coolify-terraform/internal/acctest"
-	"github.com/coollabsio/coolify-terraform/internal/database"
+	"github.com/coollabsio/terraform-provider-coolify/internal/acctest"
+	"github.com/coollabsio/terraform-provider-coolify/internal/database"
 	tfacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"

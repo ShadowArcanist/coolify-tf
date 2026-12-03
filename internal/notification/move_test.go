@@ -3,9 +3,9 @@ package notification_test
 import (
 	"testing"
 
-	"github.com/coollabsio/coolify-terraform/internal/acctest"
-	"github.com/coollabsio/coolify-terraform/internal/common"
-	"github.com/coollabsio/coolify-terraform/internal/notification"
+	"github.com/coollabsio/terraform-provider-coolify/internal/acctest"
+	"github.com/coollabsio/terraform-provider-coolify/internal/common"
+	"github.com/coollabsio/terraform-provider-coolify/internal/notification"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 )
 

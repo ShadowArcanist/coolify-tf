@@ -3,9 +3,9 @@ package database_test
 import (
 	"testing"
 
-	"github.com/coollabsio/coolify-terraform/internal/acctest"
-	"github.com/coollabsio/coolify-terraform/internal/common"
-	"github.com/coollabsio/coolify-terraform/internal/database"
+	"github.com/coollabsio/terraform-provider-coolify/internal/acctest"
+	"github.com/coollabsio/terraform-provider-coolify/internal/common"
+	"github.com/coollabsio/terraform-provider-coolify/internal/database"
 )
 
 // TestDatabase_moveState: each type takes its community type; SierraJC has only PostgreSQL and MySQL.

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coollabsio/coolify-terraform/internal/client"
-	"github.com/coollabsio/coolify-terraform/internal/emulator"
+	"github.com/coollabsio/terraform-provider-coolify/internal/client"
+	"github.com/coollabsio/terraform-provider-coolify/internal/emulator"
 )
 
 // The cloud token of the cloud tests. Coolify checks every new cloud token with the cloud's API,

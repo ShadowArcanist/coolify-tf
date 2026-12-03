@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/coollabsio/coolify-terraform/internal/acctest"
-	"github.com/coollabsio/coolify-terraform/internal/secretmanager"
+	"github.com/coollabsio/terraform-provider-coolify/internal/acctest"
+	"github.com/coollabsio/terraform-provider-coolify/internal/secretmanager"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-testing/compare"
 	tfacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"

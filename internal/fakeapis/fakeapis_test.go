@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coollabsio/coolify-terraform/internal/fakeapis"
+	"github.com/coollabsio/terraform-provider-coolify/internal/fakeapis"
 	"golang.org/x/crypto/ssh"
 )
 

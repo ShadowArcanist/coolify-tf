@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/coollabsio/coolify-terraform/internal/client"
-	"github.com/coollabsio/coolify-terraform/internal/common"
+	"github.com/coollabsio/terraform-provider-coolify/internal/client"
+	"github.com/coollabsio/terraform-provider-coolify/internal/common"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"

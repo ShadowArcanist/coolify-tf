@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/coollabsio/coolify-terraform/internal/common"
+	"github.com/coollabsio/terraform-provider-coolify/internal/common"
 )
 
 // Scheduled tasks copy ScheduledTasksController of Coolify v4.7.10

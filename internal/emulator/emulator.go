@@ -18,7 +18,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/coollabsio/terraform-provider-coolify/internal/client"
 )
 
 // Emulator is the Coolify emulator: an in-memory Coolify API for the emulator tests

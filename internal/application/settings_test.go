@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/coollabsio/coolify-terraform/internal/acctest"
+	"github.com/coollabsio/terraform-provider-coolify/internal/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/compare"
 	tfacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"

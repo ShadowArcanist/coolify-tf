@@ -1,8 +1,8 @@
 package team
 
 import (
-	"github.com/coollabsio/coolify-terraform/internal/client"
-	"github.com/coollabsio/coolify-terraform/internal/common"
+	"github.com/coollabsio/terraform-provider-coolify/internal/client"
+	"github.com/coollabsio/terraform-provider-coolify/internal/common"
 )
 
 // NewTeamResource returns the coolify_team resource: the settings of the token's team

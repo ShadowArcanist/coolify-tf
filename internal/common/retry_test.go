@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/coollabsio/terraform-provider-coolify/internal/client"
 )
 
 // TestRetryOnConflict: a 409 is tried again until it ends or the wait has passed; other errors

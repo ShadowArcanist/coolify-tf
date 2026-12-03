@@ -1,7 +1,7 @@
 package common
 
 import (
-	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/coollabsio/terraform-provider-coolify/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )

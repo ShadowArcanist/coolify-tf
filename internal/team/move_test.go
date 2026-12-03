@@ -3,9 +3,9 @@ package team_test
 import (
 	"testing"
 
-	"github.com/coollabsio/coolify-terraform/internal/acctest"
-	"github.com/coollabsio/coolify-terraform/internal/common"
-	"github.com/coollabsio/coolify-terraform/internal/team"
+	"github.com/coollabsio/terraform-provider-coolify/internal/acctest"
+	"github.com/coollabsio/terraform-provider-coolify/internal/common"
+	"github.com/coollabsio/terraform-provider-coolify/internal/team"
 )
 
 // TestTeam_moveState: coolify-terraform's coolify_team_settings moves into coolify_team.

@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coollabsio/coolify-terraform/internal/client"
-	"github.com/coollabsio/coolify-terraform/internal/emulator"
-	"github.com/coollabsio/coolify-terraform/internal/provider"
+	"github.com/coollabsio/terraform-provider-coolify/internal/client"
+	"github.com/coollabsio/terraform-provider-coolify/internal/emulator"
+	"github.com/coollabsio/terraform-provider-coolify/internal/provider"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"

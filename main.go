@@ -4,7 +4,7 @@ import (
 	"flag"
 	"log"
 
-	"github.com/coollabsio/coolify-terraform/internal/provider"
+	"github.com/coollabsio/terraform-provider-coolify/internal/provider"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6/tf6server"
 )

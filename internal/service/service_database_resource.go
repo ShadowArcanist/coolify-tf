@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 
-	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/coollabsio/terraform-provider-coolify/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"

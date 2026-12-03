@@ -3,9 +3,9 @@ package scheduledtask_test
 import (
 	"testing"
 
-	"github.com/coollabsio/coolify-terraform/internal/acctest"
-	"github.com/coollabsio/coolify-terraform/internal/common"
-	"github.com/coollabsio/coolify-terraform/internal/scheduledtask"
+	"github.com/coollabsio/terraform-provider-coolify/internal/acctest"
+	"github.com/coollabsio/terraform-provider-coolify/internal/common"
+	"github.com/coollabsio/terraform-provider-coolify/internal/scheduledtask"
 )
 
 func TestScheduledTask_moveState(t *testing.T) {

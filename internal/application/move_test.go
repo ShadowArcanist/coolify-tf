@@ -3,9 +3,9 @@ package application_test
 import (
 	"testing"
 
-	"github.com/coollabsio/coolify-terraform/internal/acctest"
-	"github.com/coollabsio/coolify-terraform/internal/application"
-	"github.com/coollabsio/coolify-terraform/internal/common"
+	"github.com/coollabsio/terraform-provider-coolify/internal/acctest"
+	"github.com/coollabsio/terraform-provider-coolify/internal/application"
+	"github.com/coollabsio/terraform-provider-coolify/internal/common"
 )
 
 // TestApplication_moveState: every application type of coolify-terraform moves into

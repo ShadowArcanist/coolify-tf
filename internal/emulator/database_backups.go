@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/coollabsio/coolify-terraform/internal/common"
+	"github.com/coollabsio/terraform-provider-coolify/internal/common"
 )
 
 // Database backups copy the backup methods of DatabasesController of Coolify v4.7.10

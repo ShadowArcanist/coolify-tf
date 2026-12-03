@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/coollabsio/terraform-provider-coolify/internal/client"
 )
 
 // conflictRetryInterval is how long RetryOnConflict waits between tries. Tests make it shorter.

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/coollabsio/coolify-terraform/internal/client"
+	"github.com/coollabsio/terraform-provider-coolify/internal/client"
 )
 
 // The contract check: every request that the provider sends in an emulator test must be one that

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coollabsio/coolify-terraform/internal/emulator"
+	"github.com/coollabsio/terraform-provider-coolify/internal/emulator"
 )
 
 // Coolify checks every integration token with its provider, and a DNS record is created at

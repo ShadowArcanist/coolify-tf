@@ -123,7 +123,7 @@ version branch; they need no change.
 
 Nothing is published before the provider moves to the coollabsio organization. The address
 is already `registry.terraform.io/coollabsio/coolify` (`main.go`), and the Go module is
-`github.com/coollabsio/coolify-terraform`, so states and configurations need no change after
+`github.com/coollabsio/terraform-provider-coolify`, so states and configurations need no change after
 the move.
 
 1. **The repository.** The Terraform Registry publishes a provider from a public GitHub

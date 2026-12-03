@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coollabsio/coolify-terraform/internal/provider"
+	"github.com/coollabsio/terraform-provider-coolify/internal/provider"
 )
 
 // The proof tests check that what Terraform set works on the server, not only that the API took

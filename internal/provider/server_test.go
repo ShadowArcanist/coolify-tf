@@ -3,7 +3,7 @@ package provider_test
 import (
 	"testing"
 
-	"github.com/coollabsio/coolify-terraform/internal/provider"
+	"github.com/coollabsio/terraform-provider-coolify/internal/provider"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 

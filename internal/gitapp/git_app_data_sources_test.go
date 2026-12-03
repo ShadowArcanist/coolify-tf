@@ -5,9 +5,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/coollabsio/coolify-terraform/internal/acctest"
-	"github.com/coollabsio/coolify-terraform/internal/emulator"
-	"github.com/coollabsio/coolify-terraform/internal/gitapp"
+	"github.com/coollabsio/terraform-provider-coolify/internal/acctest"
+	"github.com/coollabsio/terraform-provider-coolify/internal/emulator"
+	"github.com/coollabsio/terraform-provider-coolify/internal/gitapp"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	tfacctest "github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/coollabsio/coolify-terraform/internal/fakeapis"
+	"github.com/coollabsio/terraform-provider-coolify/internal/fakeapis"
 )
 
 // Cloud servers copy createServer and the catalogs of app/Http/Controllers/Api/HetznerController.php,
