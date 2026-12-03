@@ -7,9 +7,9 @@ The team docs (build, test, release, what is still open) start at
 [`docs-src/internal/README.md`](docs-src/internal/README.md). What is still open:
 [`docs-src/internal/open-items.md`](docs-src/internal/open-items.md); remove an item when you finish it.
 
-Each package under `internal/` has its own `AGENTS.md` with the facts of its area; read it when
-you work there. This file has the rules for all areas. Put the facts of a new resource in the
-`AGENTS.md` of its package (a new package gets a new one).
+Each package under `internal/` except `client`, `provider` and `acctest` has its own `AGENTS.md`
+with the facts of its area; read it when you work there. This file has the rules for all areas.
+Put the facts of a new resource in the `AGENTS.md` of its package (a new package gets a new one).
 
 ## Ground rules
 
@@ -65,7 +65,7 @@ internal/client/             hand-written typed API client
   projects.go                one file per API area: types + methods (private_keys.go, ...)
 internal/provider/           provider schema, Configure (endpoint, token, version check), the list of
                              resources and data sources
-internal/<domain>/           one package per API area: project, privatekey, server, application,
+internal/<domain>/           one package per API area, e.g. project, privatekey, server, application,
                              database, service, env, tag (new areas get a new package)
   <name>_resource.go         one file per resource
   <name>_data_source.go      one file per data source (lookups by uuid or name)
@@ -89,7 +89,7 @@ docs-src/internal/           team docs: development, testing, releasing, Coolify
 .changes/                    change files of the next release (scripts/change.sh)
 scripts/                     change.sh, release.sh
 .github/ISSUE_TEMPLATE/      bug report and feature request forms (outside PRs are not accepted)
-tools/                       pinned tools (tfplugindocs, golangci-lint)
+tools/                       pinned tools (tfplugindocs, golangci-lint, govulncheck)
 ```
 
 ## Provider configuration
