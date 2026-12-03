@@ -1,7 +1,7 @@
 # Coolify versions (team only)
 
 The provider supports Coolify v4.5.1 (`client.MinimumVersion`) to v4.7.10 (`client.TestedVersion`,
-`api/README.md`) and refuses older versions. On a newer version it warns once and works. CI runs
+`api/README.md`) and refuses older versions. It does not check a newer version: no warning. CI runs
 the acceptance tests on the newest patch of each minor version: v4.5.3, v4.6.0 and v4.7.10. A
 resource or attribute that a later Coolify added fails at plan time with the version it needs
 (AGENTS.md "Coolify versions" has the rules and helpers).
