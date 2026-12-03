@@ -189,7 +189,7 @@ Every resource must pass these checks. The devkit shows them per resource.
 - The Coolify emulator copies Coolify: if you change it, cite the controller lines in a comment.
 - Commands:
   ```shell
-  go test ./... -count=1                                   # unit + emulator tests
+  go test ./... -count=1 -timeout=15m                      # unit + emulator tests
   TF_ACC=1 go test ./internal/... -run TestAccProject -count=1 -v      # real Coolify
   ```
 
@@ -462,11 +462,16 @@ go build ./...
 go vet ./...
 gofmt -l .            # must print nothing
 make lint             # golangci-lint
-go test ./... -count=1
+go test ./... -count=1 -timeout=15m
 go generate ./...     # then git status must show no changes in docs/ or examples/
+for m in . tools tools/golangci-lint tools/govulncheck; do (cd $m && go mod tidy -diff); done
 go tool -modfile=tools/govulncheck/go.mod govulncheck ./...
+shellcheck --severity=style .github/scripts/*.sh scripts/*.sh   # only when a script changed
 jactionlint           # only when .github/ changed (profile in .github/jactionlint.yaml)
 ```
+
+CI runs all of them. Install jactionlint from [github.com/jdx/jactionlint](https://github.com/jdx/jactionlint)
+and shellcheck from your package manager (CI uses `koalaman/shellcheck` v0.11.0).
 
 ## CI and releases
 
