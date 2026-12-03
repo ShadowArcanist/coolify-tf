@@ -19,6 +19,6 @@ their key data sources.
 - DELETE answers 404 "The resource has no secret manager source." without a link; `{vault.*}`
   env vars stay and fail the next deploy. A token cannot be deleted while links exist (409).
 - `keys` returns only names, sorted; each read calls the secret manager and writes an audit entry.
-  `references` (one `KEY={{vault.KEY}}` env var) and `import` are left out: the env var resources
-  do the same declaratively; `import` can become an action. Tests need a real secret manager:
-  `COOLIFY_TEST_SECRET_MANAGER_*`.
+  `references` (one `KEY={{vault.KEY}}` env var) is left out: the env var resources do the same
+  declaratively. `import` is the action `coolify_import_secret_manager_keys`
+  (`internal/actions/AGENTS.md`). Tests need a real secret manager: `COOLIFY_TEST_SECRET_MANAGER_*`.
