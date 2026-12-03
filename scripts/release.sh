@@ -73,7 +73,7 @@ fi
 mv CHANGELOG.md.new CHANGELOG.md
 git rm --quiet .changes/*.md
 git add CHANGELOG.md
-git commit --quiet -m "chore(release): set the version to $version"
+git commit --quiet -S -m "chore(release): set the version to $version"
 git tag -s "$tag" -m "$tag"
 git show --stat --format='%h %s' HEAD | head -n 5
 echo
