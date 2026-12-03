@@ -4,6 +4,13 @@ dist/
 *.test
 *.exe
 *.dll
+/coolify-terraform
+/terraform-provider-coolify
+__debug_bin*
+
+# Coverage
+*.out
+coverage.*
 
 # Terraform state, plans and working directories (never commit these)
 *.tfstate
@@ -13,11 +20,18 @@ dist/
 .terraform.lock.hcl
 crash.log
 crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
 
 # Secrets (never commit these)
 .env
 .env.*
 *.tfvars
+*.tfvars.json
 !*.tfvars.example
 
 # Editors and OS files
