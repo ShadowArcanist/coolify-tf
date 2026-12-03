@@ -51,12 +51,16 @@ to `main` ([releasing.md](releasing.md#branches)). Do these steps on `main` when
 
 1. Compare the specs: the devkit (`aube run devkit versions`, `aube run devkit spec-diff --from
    v4.7.10 --to <new>`), or a diff of the two `openapi.json` files.
-2. Update `api/openapi.json` and the table in `api/README.md` (tag, commit, sha).
+2. Update `api/openapi.json` and the table in `api/README.md` (tag, commit, sha), and set
+   `client.TestedVersion` to the new tag (`TestTestedVersionMatchesSpec` keeps them equal).
 3. Read the changed controllers; update the emulator, the request types and the controller
    links of the AGENTS.md files (they point to the tag).
-4. CI starts the new version on its own (it reads `api/README.md`); add the new minor version to
-   the matrix in `.github/workflows/ci.yaml`.
-5. Update the supported versions in README.md, `docs-src/public`, a change file (`note`) and this
+4. Update the version that AGENTS.md names (for example "Coolify API quirks (v4.7.10)" and "now
+   `v4.7.10`").
+5. In the acceptance matrix of `.github/workflows/ci.yaml`, add the new version with its full
+   commit (a new patch replaces the line of its minor version), and move the OpenTofu `include`
+   row to it. Only the `migration` job reads the tag and commit from `api/README.md`.
+6. Update the supported versions in README.md, `docs-src/public`, a change file (`note`) and this
    page.
 
 ## Coming: v4.8 (spec diff of v4.8.0-rc.1, 2026-12-01)
