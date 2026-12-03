@@ -18,7 +18,8 @@ you work there. This file has the rules for all areas. Put the facts of a new re
   unclear or wrong, the Coolify source at that tag
   (`routes/api.php`, `app/Http/Controllers/Api/*.php`, `app/Models/*.php`,
   `bootstrap/helpers/api.php`, `app/Support/ValidationPatterns.php`).
-  Read the controller before you model a resource. Link the lines you relied on in your PR.
+  Read the controller before you model a resource. Link the lines you relied on in the
+  `AGENTS.md` of the package (or in an emulator comment).
 - Never copy code from community Coolify providers. Write it fresh.
 - Never put secrets in the repository: no tokens, no `.env`, no Terraform state.
   The provider reads secrets only from its configuration or the environment.
@@ -29,7 +30,12 @@ you work there. This file has the rules for all areas. Put the facts of a new re
   without `coolify_` in kebab case (`project`, `private-key`, `project-environment`, `server`,
   `server-destination`) or the area (`client`, `provider`, `data-sources`, `emulator`, `api`, `acceptance`,
   `workflows`, `agents`, `docs`, `readme`, `changelog`, `release`, `deps`, `tools`, `repo`). Every commit
-  must pass `go build ./...`.
+  is signed (`git commit -S`, or `commit.gpgsign=true`) and must pass `go build ./...`.
+- Push straight to `main`; there are no pull requests. CI runs on every push.
+- Branches: work for the released Coolify versions goes to `main`; work for a coming Coolify
+  version goes to its branch (`v4.8.x`). The merge forward from `main` into the version branches
+  is automatic (`.github/workflows/merge-forward.yaml`). See
+  [releasing.md](docs-src/internal/releasing.md#branches).
 
 ## Stack
 
@@ -107,8 +113,8 @@ The client sends `Authorization: Bearer <token>`, `Accept: application/json`,
      endpoint accepts (they differ: e.g. create often takes `project_uuid`, update does not),
    - methods that call `c.do(...)`.
    - Add the operation ids to `TestRequestsMatchSpec` in `internal/client/client_test.go`.
-     If the spec is wrong and the controller accepts a field the spec lacks, say so in the
-     PR and handle it explicitly in the test.
+     If the spec is wrong and the controller accepts a field the spec lacks, add it to
+     `client.SpecMissingFields` (`internal/client/spec.go`) with the controller line.
 3. Resource (`internal/<domain>/<name>_resource.go`, a new package for a new API area), copy
    `internal/project/project_resource.go`. Shared parts come from `internal/common`; a test
    that needs another domain's config uses `internal/acctest` (put it there if it is missing).
