@@ -2,8 +2,7 @@
 
 ## Supported versions
 
-The provider is not published yet. After the first release, only the newest release gets
-security fixes.
+Only the newest release gets security fixes.
 
 ## Report a vulnerability
 

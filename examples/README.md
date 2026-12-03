@@ -1,6 +1,7 @@
 # Examples
 
-These examples are used in the generated documentation (`docs/`) and can also be run with the Terraform CLI.
+These examples are used in the generated documentation (`docs/`). They are snippets: many refer
+to objects that they do not declare. CI plans each of them against the emulator.
 
 The documentation tool (tfplugindocs) reads these files:
 
