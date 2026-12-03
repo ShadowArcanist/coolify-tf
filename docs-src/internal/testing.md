@@ -43,7 +43,7 @@ Coolify proves that the emulator is right.
 | Fuzz | parsers and validators never panic and agree with an exact model | `fuzz_test.go` (`make fuzz`) |
 | Fault and TLS | broken connections, slow or huge answers, proxy pages, redirects and untrusted certificates end in time with a clear error, and the token never shows | `internal/client/faults_test.go`, `tls_test.go` |
 | Refusal | a token without a permission gets Coolify's message (for example `deploy`); the test asks Coolify first whether the token has it | `_noDeploy` tests, `acctest.WithDeploy` |
-| Migration | `moved {}` from the community provider keeps the object | `TestAccProject_migration` (CI job "Migration from the community provider") |
+| Migration | `moved {}` from the community provider keeps the object | `TestAcc{Project,Application,Postgresql,Service}_migration` (CI job "Migration from the community provider") |
 | Release files | GoReleaser builds and signs every platform, and the files are what the Terraform Registry reads | CI job "Release build (snapshot)" |
 
 ## What CI runs on every push

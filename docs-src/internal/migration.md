@@ -8,9 +8,9 @@ between resource types of different providers when the target resource implement
   `internal/common/move.go`). Facts: `internal/common/AGENTS.md` "Migration from the community
   providers".
 - User guide: `docs-src/public/guides/migrate-from-community-providers.md.tmpl`.
-- Test: `TestAccProject_migration` (skips unless `COOLIFY_TEST_MIGRATION=1`). CI runs it in the
-  `migration` job: a job of its own with no secrets and its own throwaway Coolify, because it
-  runs a third-party provider from the Registry.
+- Tests: `TestAcc{Project,Application,Postgresql,Service}_migration` (skip unless
+  `COOLIFY_TEST_MIGRATION=1`). CI runs them in the `migration` job: a job of its own with no
+  secrets and its own throwaway Coolify, because it runs a third-party provider from the Registry.
 
 ## The community providers (checked 2026-12-01)
 
@@ -26,7 +26,7 @@ first plan sends them again when their version is set).
 
 ## Type mapping
 
-coolify-terraform (`coolify_<type>` → ours):
+The community provider `coolify-terraform/coolify` (`coolify_<type>` → ours):
 
 | Theirs | Ours | Identity to copy |
 |---|---|---|
