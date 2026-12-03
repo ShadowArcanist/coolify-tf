@@ -111,6 +111,7 @@ The client sends `Authorization: Bearer <token>`, `Accept: application/json`,
 1. Read the controller methods for create, get, update and delete at the pinned tag.
    Write down: the `$allowedFields` of create and update, the validation rules,
    what create returns, what GET returns (and what it hides), status codes.
+   Put these facts, with the controller links, in the `AGENTS.md` of the package.
 2. Client (`internal/client/<area>.go`):
    - a response struct with only the fields the provider uses,
    - a `Create…Request` and `Update…Request` struct with **exactly** the fields that
@@ -136,16 +137,24 @@ The client sends `Authorization: Bearer <token>`, `Accept: application/json`,
    - Delete: DELETE; treat 404 as success.
    - Import: `ImportStatePassthroughID` on `uuid`.
    - Normalise what Coolify normalises (see quirks), so the second plan is empty.
+   - An item that a Coolify newer than `client.MinimumVersion` added: `common.RequireVersion`
+     (resource) or `common.RequireAttributeVersions` (attribute), and `acctest.SkipBelow` in its
+     acceptance tests (see "Coolify versions").
 4. Register it in `CoolifyProvider.Resources` (`internal/provider/provider.go`).
 5. Coolify emulator: add the endpoints to `internal/emulator/` (a new `<area>.go` and a route in
    `emulator.go`), copying the controller (allowed fields, validation messages, status codes,
    answer shapes).
-6. Tests (`<name>_resource_test.go`, `package <domain>_test`), see below.
+6. Tests (`<name>_resource_test.go`, `package <domain>_test`), see below. A free-text attribute
+   also gets a field in the `random_test.go` of the package (`acctest.RandomSteps`).
 7. Example `examples/resources/coolify_<name>/resource.tf`, `import.sh` and `import-by-string-id.tf`
-   (an `import` block), then `go generate ./...`.
+   (an `import` block), then `go generate ./...`. When the example must apply, refers to objects
+   that it does not declare, needs a newer Coolify or cannot run, add a line or a fixture in
+   `internal/examples` (its `AGENTS.md`).
 8. A change file: `scripts/change.sh feature <name> "**New Resource:** \`coolify_<name>\`"`
    (every change that a user notices gets one; never edit `CHANGELOG.md` by hand).
-9. Run the checks in "Before you commit".
+9. Update `docs-src/internal/open-items.md`. When you leave out an API operation, add it with the
+   reason to `docs-src/internal/api-coverage.md` and to the devkit's `spec/ignore.json`.
+10. Run the checks in "Before you commit".
 
 ## Resource contract
 
