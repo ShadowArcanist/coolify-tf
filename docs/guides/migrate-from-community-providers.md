@@ -20,7 +20,8 @@ A move copies only the identity of the object (its uuid or id, and the uuids of 
 Terraform refreshes the object, and this provider reads all other values from Coolify. Secrets are
 the exception: see [Secrets](#secrets).
 
-Moves between providers need Terraform 1.8 or later.
+Moves between providers need Terraform 1.8 or newer (this provider needs 1.14). CI tests the
+moves only with Terraform.
 
 ## Steps
 
@@ -32,7 +33,8 @@ Moves between providers need Terraform 1.8 or later.
    terraform {
      required_providers {
        coolify = {
-         source = "coollabsio/coolify"
+         source  = "coollabsio/coolify"
+         version = "~> 0.1.0"
        }
        coolify_legacy = {
          source  = "coolify-terraform/coolify" # or "sierrajc/coolify"

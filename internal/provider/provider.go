@@ -85,7 +85,8 @@ func (p *CoolifyProvider) Metadata(ctx context.Context, req provider.MetadataReq
 func (p *CoolifyProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manage [Coolify](https://coolify.io) resources through the Coolify API.\n\n" +
-			"The provider supports Coolify v" + client.MinimumVersion + " and newer and is tested with every minor version from there. Items that need a newer Coolify than the instance runs fail at plan time with the version they need.\n\n" +
+			"The provider supports Coolify v" + client.MinimumVersion + " and newer and is tested with every minor version from there. Items that need a newer Coolify than the instance runs fail at plan time with the version they need. " +
+			"It needs Terraform 1.14 or newer, or OpenTofu 1.13 or newer (OpenTofu has no `action` blocks, so it cannot use the actions).\n\n" +
 			"**HTTPS and proxies.** The provider checks the certificate of the endpoint with the trust store of the system and never " +
 			"skips that check. For a Coolify with a certificate from a private CA, add the CA to the system's trust store (on Linux " +
 			"`SSL_CERT_FILE` also works). An HTTP proxy is used from `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. Redirects are not " +
@@ -95,8 +96,10 @@ func (p *CoolifyProvider) Schema(ctx context.Context, req provider.SchemaRequest
 			"**Token permissions.** `read`, `write` and `delete` cover most resources. Coolify v4.5 has no `delete` permission: " +
 			"there `write` allows destroying, and destroying an application, database or service also needs `deploy`. Some need more:\n\n" +
 			"- `deploy`: the actions that deploy, start, stop or restart, enabled scheduled tasks, file content of storages, " +
-			"log drains, Sentinel, public databases, registry logins, deleting cloud server machines and `instant_validate`.\n" +
-			"- `read:sensitive`: reading secrets Coolify generated (database passwords and connection URLs) and registry logins. " +
+			"log drains, Sentinel, public databases, registry logins, the proxy configuration, deleting cloud server machines and " +
+			"`instant_validate`.\n" +
+			"- `read:sensitive`: reading secrets Coolify generated (database passwords and connection URLs), registry logins and " +
+			"`wait` of the `coolify_validate_server` action (the validation logs). " +
 			"Without it the provider keeps secrets from the configuration and shows generated ones as null.\n" +
 			"- `write:sensitive` and a root-team token: the instance email settings (`coolify_setting_email`).\n" +
 			"- A team admin or owner: S3 storages, cloud tokens, integration tokens, notification settings and some application, " +
@@ -112,8 +115,8 @@ func (p *CoolifyProvider) Schema(ctx context.Context, req provider.SchemaRequest
 			},
 			"token": schema.StringAttribute{
 				MarkdownDescription: "Coolify API token. Create one in the Coolify UI under **Keys & Tokens > API tokens** " +
-					"with the `read`, `write` and `delete` permissions (`delete` is needed to destroy resources; Coolify v4.5 has no " +
-					"`delete`, there `write` allows it). " +
+					"with the `root` permission, or with only what your configuration needs (see **Token permissions** above; " +
+					"Coolify v4.5 has no `delete`, there `write` allows destroying). " +
 					"Can also be set with the `" + EnvToken + "` environment variable (recommended, so the token is not in your configuration).",
 				Optional:  true,
 				Sensitive: true,

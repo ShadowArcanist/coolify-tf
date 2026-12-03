@@ -18,8 +18,8 @@ domain and an environment variable.
 
 ## 1. Create an API token
 
-In Coolify, open **Keys & Tokens > API Tokens** and create a token with the `root` permission.
-It can do everything that the provider does.
+In Coolify, open **Keys & Tokens > API tokens** and create a token with the `root` permission.
+It can do everything that your team role allows.
 
 A `root` token can also read the passwords that Coolify generates (for example of a database), so
 Terraform keeps them in its state: keep the state in a safe place. For a token with fewer
@@ -38,7 +38,8 @@ export COOLIFY_TOKEN="<your token>"
 terraform {
   required_providers {
     coolify = {
-      source = "coollabsio/coolify"
+      source  = "coollabsio/coolify"
+      version = "~> 0.1.0"
     }
   }
 }
@@ -117,11 +118,15 @@ Trigger the action from a `terraform_data`, as here, not from `coolify_applicati
 action that is triggered by the resource it names fails with "action reference cycle" when that
 resource changes in a later apply.
 
+OpenTofu: leave out the `action` and `terraform_data` blocks, and deploy in the Coolify UI or with
+the API.
+
 ## Next steps
 
 * Secrets: use the write-only attributes (`value_wo` with `value_wo_version`, `*_wo`) so that
   Terraform never stores them in the state or the plan.
 * Databases, services, servers and settings: see the resources in this documentation.
-* Existing objects: import them with an `import` block; each resource page shows its import ID.
+* Existing objects: import them with an `import` block; the page of each resource shows its import
+  ID, if it has one.
 * Community provider: see [Migrate from the community providers](migrate-from-community-providers.md).
 * Problems: see [Troubleshooting](troubleshooting.md).
