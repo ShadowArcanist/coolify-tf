@@ -28,7 +28,7 @@ Coolify proves that the emulator is right.
 | import | an import by uuid gives the same state as the create |
 | delete, disappears | a destroy removes it; an object deleted in the Coolify UI is created again by the next plan |
 | sensitive | secrets are sensitive in the schema; secrets that Coolify hides have a write-only pair (`<name>_wo`) |
-| accepted | Coolify accepts every request: the emulator fails a test on any 4xx or 5xx except 404 |
+| accepted | Coolify accepts every request: the emulator fails a test on any 4xx or 5xx except a 404 on GET or DELETE |
 | validation | a value that Coolify refuses fails at plan time, with Coolify's own rule (`_validation`) |
 
 ## Other kinds of tests
