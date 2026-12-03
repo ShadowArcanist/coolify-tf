@@ -25,9 +25,15 @@ export COOLIFY_TOKEN=...   # never commit this
 make testacc
 ```
 
+Give your test instance the rate limits of CI (`.github/scripts/coolify-up.sh`): add
+`API_RATE_LIMIT=2000` and `API_FAILED_REQUEST_RATE_LIMIT=1000` to its `.env`
+(`/data/coolify/source/.env`) and restart Coolify. With the defaults (200 requests and 30 failed
+requests per minute) the tests are slow, and on v4.7 and newer the refusal tests block the token
+for 1 to 15 minutes.
+
 Some acceptance tests need more than a `read`/`write`/`delete` token or an outside account. They
-skip unless these optional variables are set (CI sets only the SSH pair; outside CI, the server tests
-skip without it):
+skip unless these optional variables are set. CI sets them for the jobs that need them
+(`.github/scripts/coolify-up.sh`, `fake-apis.sh`, `ci-services.sh`); outside CI, set them yourself:
 
 | Variables | Turn on |
 |---|---|
