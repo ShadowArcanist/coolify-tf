@@ -46,8 +46,8 @@ Also for this package:
 - Does not move: shared variables with scope `environment` (their value is a name or a uuid),
   storage backup schedules (Coolify cannot read them), `resource_tag` (use `tags`), SierraJC's
   `application_envs`/`service_envs`, and the action-like resources: `removed {}` and import.
-  The end-to-end test `TestAccProject_migration` (coolify-terraform 0.1.37 from the Registry)
-  runs only with `COOLIFY_TEST_MIGRATION=1`.
+  The end-to-end tests below (coolify-terraform 0.1.37 from the Registry) run only with
+  `COOLIFY_TEST_MIGRATION=1`.
 
 End-to-end migration tests: `TestAcc{Project,Application,Postgresql,Service}_migration`
 (`acctest.MigrationSteps`, `acctest.LegacyProviderVersion`); the CI job `migration` runs all of
