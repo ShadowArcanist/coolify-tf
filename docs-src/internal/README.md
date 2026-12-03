@@ -14,7 +14,7 @@ Docs for the Coolify team that works on the provider. Users never see them: thei
 | [`api-coverage.md`](api-coverage.md) | Which API operations the provider leaves out on purpose, and why. |
 | [`open-items.md`](open-items.md) | What is still open: provider gaps, Coolify bugs we reported, decisions to make. |
 | [`migration.md`](migration.md) | The move from the community providers (`moved {}`): their types and ours. |
-| The devkit | A web UI and command line that runs the checks of a resource, the tests and Terraform scenarios against a real Coolify, records every API call, and compares Coolify versions. It becomes open source as `github.com/coollabsio/coolify-terraform-devkit`; clone it next to this repository as `terraform-devkit`. AGENTS.md ("Check your work with the devkit") lists its commands. |
+| The devkit | A web UI and command line that runs the checks of a resource, the tests and Terraform scenarios against a real Coolify, records every API call, and compares Coolify versions. Optional: `go test` and CI run every check. It becomes open source as `github.com/coollabsio/coolify-terraform-devkit`; clone it next to this repository as `terraform-devkit`. It expects this repository at `../coolify-terraform` (else set `DEVKIT_PROVIDER_REPO` in its `.env`). Its README has the setup (Node, aube, an instance and its token in `.env`). AGENTS.md ("Check your work with the devkit") lists its commands. |
 | [`../../AGENTS.md`](../../AGENTS.md) | The rules for people and AI agents: how to add a resource, the resource contract, test patterns, Coolify API quirks, CI rules. Read it before you change code. |
 
 ## Where things are
