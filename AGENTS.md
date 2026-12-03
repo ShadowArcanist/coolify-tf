@@ -26,10 +26,14 @@ you work there. This file has the rules for all areas. Put the facts of a new re
 - Keep it simple: hand-written resources, plain Go, no code generators, no helper
   layers "for later". Copy the shape of `coolify_project` for a new resource.
 - Commits: one-line conventional subject with a scope, `type(scope): summary`
-  (`feat(server): add the coolify_server resource`), no body, no trailers. Scope: the resource
-  without `coolify_` in kebab case (`project`, `private-key`, `project-environment`, `server`,
-  `server-destination`) or the area (`client`, `provider`, `data-sources`, `emulator`, `api`, `acceptance`,
-  `workflows`, `agents`, `docs`, `readme`, `changelog`, `release`, `deps`, `tools`, `repo`). Every commit
+  (`feat(server): add the coolify_server resource`), no body, no trailers. Types: `feat`, `fix`,
+  `docs`, `test`, `ci`, `refactor`, `chore`, `build`. Scope: the resource without `coolify_` in
+  kebab case (`project`, `private-key`, `project-environment`, `server`, `application-env`) or the
+  area: a package (`client`, `provider`, `emulator`, `common`, `acctest`, `actions`, `examples`,
+  `fake-apis`), `acceptance`, `data-sources`, `api` (`api/`), `agents` (the AGENTS.md files),
+  `internal` (`docs-src/internal`), `guides` (`docs-src/public`), `readme`, `changelog`, `scripts`
+  (`scripts/`, `.github/scripts/`), `workflows` (`.github/workflows/`; the history also has `ci`,
+  but `workflows` more often), `release`, `deps`, `tools`, `repo`. Every commit
   is signed (`git commit -S`, or `commit.gpgsign=true`) and must pass `go build ./...`.
 - Push straight to `main`; there are no pull requests. CI runs on every push.
 - Branches: work for the released Coolify versions goes to `main`; work for a coming Coolify
