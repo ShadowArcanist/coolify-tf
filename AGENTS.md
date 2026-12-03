@@ -559,9 +559,12 @@ branch: the change files of the branch).
 
 ## Check your work with the devkit
 
-The devkit is the team's web UI and command line for the provider against a real Coolify. It
-becomes open source as `github.com/coollabsio/coolify-terraform-devkit`; clone it next to this
-repository: `git clone https://github.com/coollabsio/coolify-terraform-devkit ../terraform-devkit`.
+The devkit is the team's web UI and command line for the provider against a real Coolify. It is
+optional: `go test` and CI run every check. It becomes open source as
+`github.com/coollabsio/coolify-terraform-devkit`; clone it next to this repository:
+`git clone https://github.com/coollabsio/coolify-terraform-devkit ../terraform-devkit`. It expects
+this repository at `../coolify-terraform` (else set `DEVKIT_PROVIDER_REPO` in its `.env`). Setup
+(Node, aube, an instance and its token in `.env`) is in the devkit's README.
 The command line runs the same checks as its UI. Run it from the devkit folder; `--json` prints one JSON document (progress goes to stderr). Exit code:
 0 ok, 1 a check or run failed, 2 wrong use. Tokens never leave the devkit: acceptance tests and
 Terraform runs go through its recording proxy.
