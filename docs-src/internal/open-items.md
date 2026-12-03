@@ -13,7 +13,7 @@ is done, and keep the facts in the `AGENTS.md` of its package.
 | `coolify_database_backup`: a data source | Only when users ask: the resource reads its backup from the list of its database. |
 | A server and its destination in one apply | The destination create fails with 400 "Server is not functional." until the server validation ends. Today: the `coolify_validate_server` action with `wait`. A `wait_for_validation` attribute on `coolify_server` would make it one step. |
 | Environment variables: the bulk endpoint (`PATCH .../envs/bulk`) as one resource for many variables | Only when users ask: one resource per variable works. |
-| More data sources: lists (`coolify_servers`, `coolify_projects`, `coolify_private_keys`), `coolify_version`, `coolify_s3_storage`, `coolify_tags` | Add one only when a resource or a real use case needs it. Name lookups list, filter by exact name and need exactly one match. |
+| More data sources: lists (`coolify_servers`, `coolify_projects`, `coolify_private_keys`), `coolify_version`, `coolify_tags` | Add one only when a resource or a real use case needs it. Name lookups list, filter by exact name and need exactly one match. |
 | List resources (Terraform 1.14 `terraform query`) | They let users find and import existing objects in bulk. |
 | Configurable timeouts (`terraform-plugin-framework-timeouts`) | For long operations (server validation, deploys with `wait`). A new dependency: agree on the name and version first. |
 | Emulator: one helper for the two domain-conflict checks (`application_compose.go`, `serviceURLConflicts` in `services.go`) | They copy two controller paths; share them when one changes. |
@@ -30,13 +30,6 @@ The provider works around each one. Remove the workaround when Coolify fixes the
 
 ## Decisions to make
 
-- **Pre-releases for a coming Coolify version.** Proposal: a branch `release/coolify-<x.y>`
-  (for example `release/coolify-4.8`) follows the coming version and gets pre-releases
-  (`-alpha.N` while that Coolify is unreleased, `-rc.N` while it is a release candidate), with
-  the provider's own semver. When that Coolify is released, the branch merges into `main`. Then
-  `release.yaml` must also accept a pre-release tag on a `release/*` branch (today: only tags
-  on `main`). No automatic builds: the Terraform Registry lists every GitHub release as a
-  version.
 - **A warning for a new Coolify release.** Nothing tests a new Coolify version before the team
   adds it to the CI matrix. Option: a scheduled job that compares the newest release's spec with
   `api/openapi.json` and opens an issue.
